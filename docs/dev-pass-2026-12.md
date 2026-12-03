@@ -46,9 +46,11 @@ Every claim below links to a test, a measurement, or a screenshot.
 ### Curriculum (user report)
 Stage 4 "Letter Sound Trail" is now **"Middle Sound Trail"**. World 1's guardian tested middle sounds that no stage taught. The words are unchanged, so saved review history holds. `tests/curriculum.test.js` checks that no guardian tests an untaught skill; it fails on the old data.
 
+**Boss letter-sound question (user report).** The question read "LETTER-SOUND SOUND" with no position named, but only the middle letter counted as correct. It now asks "Which letter makes the /t/ sound?", plays that sound, and the answer can be the first, middle or last letter. In words with a repeated sound such as *pop*, only the sound that appears once is asked. Evidence: `tests/patterns.test.js` (3 tests; 2 fail on the old code) and `docs/screenshots/battle-letter-sound.png`.
+
 ## Results
 
-Tests: **166/166 pass** (`npm test`). Lint: 0 errors. Smoke: all checks pass.
+Tests: **169/169 pass** (`npm test`). Lint: 0 errors. Smoke: all checks pass.
 
 Autopilot (all 30 stages × 4 sizes; rhythm and clumsy run 8 times each):
 

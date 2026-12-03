@@ -185,3 +185,50 @@ test('the skills actually spread across different mechanics', () => {
   assert.ok(used.size >= 4,
     `expected the campaign to exercise several mechanics, saw: ${[...used].join(', ')}`);
 });
+
+test('a letter-sound question names the sound, and the answer is not always the middle', () => {
+  // Reported from play: the prompt said "letter-sound sound" and only the
+  // middle letter counted. The question must say what to find, and the
+  // right answer must be wherever that sound is.
+  const word = { word: 'map', phonemes: ['m', 'a', 'p'] };
+  const seen = new Set();
+  for (const r of [0, 0.4, 0.9]) {
+    const round = P.soundStrike.build(word, { which: 'letter-sound', phase: 1, rng: () => r });
+    const ph = round.phonemes[round.answerIdx];
+    assert.match(P.soundStrike.instruction(round), new RegExp(`Which letter makes the /${ph}/ sound\\?`));
+    assert.doesNotMatch(P.soundStrike.instruction(round), /letter-sound/);
+    // Striking that letter is right; striking the middle when it is not asked is wrong.
+    const hit = round.runes.find(t => t.ph === ph);
+    assert.strictEqual(P.soundStrike.resolve(round, hit.id).correct, true);
+    for (const t of round.runes.filter(t => t.ph !== ph)) {
+      assert.strictEqual(P.soundStrike.resolve(round, t.id).correct, false);
+    }
+    seen.add(round.answerIdx);
+  }
+  assert.strictEqual(seen.size, 3, 'first, middle and last can all be asked');
+  // The sound itself is what is spoken, not the whole word.
+  const round = P.soundStrike.build(word, { which: 'letter-sound', phase: 1, rng: () => 0 });
+  const said = [];
+  P.soundStrike.speak(round, { playPhoneme: p => said.push(['ph', p]), playWord: w => said.push(['w', w]) });
+  assert.deepStrictEqual(said, [['ph', 'm']]);
+});
+
+test('a letter-sound question never asks for a sound the word has twice', () => {
+  const word = { word: 'pop', phonemes: ['p', 'o', 'p'] };
+  for (const r of [0, 0.5, 0.99]) {
+    const round = P.soundStrike.build(word, { which: 'letter-sound', phase: 1, rng: () => r });
+    assert.strictEqual(round.phonemes[round.answerIdx], 'o');
+  }
+  assert.strictEqual(P.soundStrike.canBuild({ word: 'aa', phonemes: ['a', 'a'] }, { which: 'letter-sound' }), false);
+});
+
+test('every curriculum word on a letter-sound stage gets an unambiguous question', () => {
+  for (const stage of PHONICS_DATA.stageList.filter(s => (s.activities || []).includes('letter-sound'))) {
+    for (const w of stage.words) {
+      if (!P.soundStrike.canBuild(w, { which: 'letter-sound' })) continue; // falls back to another activity
+      const round = P.soundStrike.build(w, { which: 'letter-sound', phase: 1 });
+      const ph = round.phonemes[round.answerIdx];
+      assert.strictEqual(round.phonemes.filter(p => p === ph).length, 1, `${stage.name}: ${w.word}`);
+    }
+  }
+});
