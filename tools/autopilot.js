@@ -52,6 +52,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
+const { summarize } = require('./autopilotSummary');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
@@ -283,6 +284,16 @@ function playStage([stage, policy, seed, maxFrames]) {
       const c = r.clumsy.filter(x => x.clear).length;
       if (c < CLUMSY_RUNS - 1) fails.push(`${at}: a clumsy player finished only ${c}/${CLUMSY_RUNS}`);
     }
+    // Aggregate thresholds (docs/autopilot/thresholds.json): a slow slide
+    // across many stages fails CI even when no single stage breaks a rule.
+    const th = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/autopilot/thresholds.json'), 'utf8'));
+    const agg = summarize(rows);
+    const check = (ok, msg) => { if (!ok) fails.push(msg); };
+    check(agg.sightedCleanShare >= th.sightedCleanShareMin, `sighted clean share ${agg.sightedCleanShare} < ${th.sightedCleanShareMin}`);
+    check(agg.clumsyClearShare >= th.clumsyClearShareMin, `clumsy clear share ${agg.clumsyClearShare} < ${th.clumsyClearShareMin}`);
+    check(agg.clumsyMeanHeartsLost <= th.clumsyMeanHeartsLostMax, `clumsy hearts lost ${agg.clumsyMeanHeartsLost} > ${th.clumsyMeanHeartsLostMax}`);
+    check(agg.clumsyMeanFalls <= th.clumsyMeanFallsMax, `clumsy falls ${agg.clumsyMeanFalls} > ${th.clumsyMeanFallsMax}`);
+    check(agg.sightedMedianSecs <= th.sightedMedianSecsMax, `sighted median ${agg.sightedMedianSecs}s > ${th.sightedMedianSecsMax}s`);
     if (fails.length) { console.error('\nGATE FAILED\n  ' + fails.join('\n  ')); process.exit(1); }
     console.log('Gate passed.');
   }

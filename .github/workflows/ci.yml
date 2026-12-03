@@ -62,11 +62,17 @@ jobs:
         # Plays every stage at four screen sizes with simulated players. Fails
         # if a stage can be cleared without input or by holding right, if a
         # careful player cannot clear it without falling, or if a clumsy one
-        # (a stand-in for a young child) clears it fewer than 7 times in 8.
+        # (a stand-in for a young child) clears it fewer than 7 times in 8,
+        # or if an aggregate in docs/autopilot/thresholds.json slips.
         run: node tools/autopilot.js --sizes 900x520,390x844,1280x720,740x360 --gate --out autopilot.json
+      - name: Compare with the recorded results
+        if: always()
+        run: node tools/autopilot-compare.js docs/autopilot/after.json autopilot.json > autopilot-compare.json
       - name: Keep the level results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: autopilot-results
-          path: autopilot.json
+          path: |
+            autopilot.json
+            autopilot-compare.json
