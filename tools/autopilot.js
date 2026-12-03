@@ -25,8 +25,11 @@
  *                anywhere from 20px late to 70px early, held for a random
  *                4–14 frames, plus the odd jump for no reason. After a
  *                fall or a hit it tries again differently and a little
- *                steadier, as a child who just got it wrong would. Run with 8 seeds. Real
- *                playtests are rare; this is the stand-in.
+ *                steadier (15% per mistake, never better than half its
+ *                starting noise: children do not become precise just
+ *                by failing). Run with 8 seeds. Real playtests are rare;
+ *                this is the stand-in, and it is generous in one way a
+ *                child is not: it knows where everything is.
  *
  * A well-made stage is cleared by `sighted` without a fall or a hit, by
  * `clumsy` nearly always (falls are fine: they cost a retry, not a heart),
@@ -36,8 +39,11 @@
  *   npm run autopilot -- --stages 1,6,30
  *   npm run autopilot -- --stages 6 --sizes 900x520,390x844,1280x720,740x360
  *
- * Report only, not a CI gate (yet): the numbers are the baseline that
- * handcrafted level work should move.
+ * `--gate` turns it into a CI check: it exits 1 if any stage is cleared
+ * by `idle` or `hold-right`, not cleared cleanly by `sighted`, or cleared
+ * by `clumsy` fewer than 7 times in 8. The beat-jumper is reported, not
+ * gated: an introductory stage may stay easy. `--out file.json` saves
+ * every run for comparison between releases.
  */
 'use strict';
 const http = require('http');
@@ -99,12 +105,12 @@ function playStage([stage, policy, seed, maxFrames]) {
   const K = p.k || 1;
   // After each mistake (a fall, or getting hurt) the child tries again
   // differently, and a little steadier: timing is re-rolled and the
-  // noise shrinks by a quarter.
+  // noise shrinks by 15%, down to half at most.
   let steadiness = 1, seenMistakes = 0;
   const lead = (key, base) => {
     if (!clumsy) return base * K;
     const mistakes = (r.pitFalls || 0) + hits;
-    if (mistakes !== seenMistakes) { seenMistakes = mistakes; leads.clear(); steadiness *= 0.75; }
+    if (mistakes !== seenMistakes) { seenMistakes = mistakes; leads.clear(); steadiness = Math.max(0.5, steadiness * 0.85); }
     if (!leads.has(key)) leads.set(key, (base + (rand() * 90 - 20) * steadiness) * K);
     return leads.get(key);
   };
@@ -260,4 +266,21 @@ function playStage([stage, policy, seed, maxFrames]) {
     + `, ${rows.filter(r => r.sighted.clear && !r.sighted.falls && !r.sighted.hits).length} without a fall or a hit`);
   console.log(`clumsy      clears ${total('clumsy')}/${runs * CLUMSY_RUNS}`);
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows));
+  const outAt = process.argv.indexOf('--out');
+  if (outAt > 0) require('fs').writeFileSync(process.argv[outAt + 1], JSON.stringify(rows, null, 1));
+
+  if (process.argv.includes('--gate')) {
+    const fails = [];
+    for (const r of rows) {
+      const at = `stage ${r.stage} at ${r.size}`;
+      if (r.idle.clear) fails.push(`${at}: cleared without touching anything`);
+      if (r.hold.clear) fails.push(`${at}: cleared by holding right, never jumping`);
+      if (!r.sighted.clear) fails.push(`${at}: a careful player could not finish (${r.sighted.outcome} at x=${r.sighted.at})`);
+      else if (r.sighted.falls) fails.push(`${at}: a careful player fell ${r.sighted.falls}x (gaps ${JSON.stringify(r.sighted.byGap)})`);
+      const c = r.clumsy.filter(x => x.clear).length;
+      if (c < CLUMSY_RUNS - 1) fails.push(`${at}: a clumsy player finished only ${c}/${CLUMSY_RUNS}`);
+    }
+    if (fails.length) { console.error('\nGATE FAILED\n  ' + fails.join('\n  ')); process.exit(1); }
+    console.log('Gate passed.');
+  }
 })().catch(e => { console.error(e); process.exit(1); });

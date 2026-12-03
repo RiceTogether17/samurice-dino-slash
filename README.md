@@ -78,7 +78,11 @@ stand-in for a child: jumps early or late, taps instead of holding, sometimes
 jumps for no reason, and gets steadier after each fall). The bar is that a
 careful player clears every stage cleanly, a clumsy one clears nearly always,
 and blind play costs many falls. Narrow it with `--stages 6,7` and
-`--sizes 390x844,1280x720`.
+`--sizes 390x844,1280x720`. CI runs it with `--gate` at four screen sizes
+and fails the build if a stage stops meeting that bar (the beat-jumper is
+reported, not gated: an introductory stage may stay easy). The bots read
+the engine's state directly, so they test whether a stage *can* be played,
+not whether a child can read it — that still needs a real child.
 
 Echo Duel is the one to try first: letting a non-rhyme through is how you
 answer it, so *not acting* is a real move.

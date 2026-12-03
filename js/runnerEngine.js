@@ -685,6 +685,7 @@ class PhonemeCoin {
     this.hint     = hint;
     this.word     = word;
     this.collected = false;
+    this.r        = R_COIN_R; // handcrafted stages scale it with the screen
     this.sx       = 0;
     this._bob     = Math.random() * Math.PI * 2; // phase offset for bobbing
     this._age     = 0;
@@ -704,7 +705,7 @@ class PhonemeCoin {
     const b   = player.body();
     const dx  = cx - Math.max(b.x, Math.min(cx, b.x + b.w));
     const dy  = cy - Math.max(b.y, Math.min(cy, b.y + b.h));
-    return Math.sqrt(dx * dx + dy * dy) < R_COIN_R + 6;
+    return Math.sqrt(dx * dx + dy * dy) < this.r * 1.18;
   }
 
   draw(ctx, audio) {
@@ -712,7 +713,7 @@ class PhonemeCoin {
     const bob = Math.sin(this._age * 0.07 + this._bob) * 5;
     const cy  = this.worldY + bob;
     const cx  = this.sx;
-    const r   = R_COIN_R;
+    const r   = this.r;
     // Coins are the most numerous entity on screen; pre-rendering each
     // phoneme's coin once (gradients + glow + text) turns two radial
     // gradients per coin per frame into a single drawImage.
@@ -2305,8 +2306,10 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     const sounds = word.sight ? [word.word] : word.phonemes;
     sounds.forEach((ph, pIdx) => {
       const pos = along(pts, sounds.length === 1 ? 0.5 : pIdx / (sounds.length - 1));
-      items.coins.push(new PhonemeCoin(
-        Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word));
+      const coin = new PhonemeCoin(
+        Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word);
+      coin.r = Math.round(R_COIN_R * k); // the same size against Riku on any screen
+      items.coins.push(coin);
     });
   });
 
@@ -2599,25 +2602,16 @@ class RunnerEngine {
       }
     }
 
-    // Fell into a gap: lift Riku back to the near bank. No heart is lost;
-    // the retry is the cost, and the tip says what to try differently.
-    if (this.player._inPit && this.player.y + this.player.h > this.groundY + R_GROUND_H) {
-      this._rescueFromPit(this.player._inPit);
-      return;
-    }
-
     if (!this.player.alive) {
       this._screenShake = 20;
       // Checkpoint respawn: use it if activated and player has extra lives
       if (this._checkpointWorldX !== null && this.lives > 1) {
         this.lives--;
         this.player.hp          = 2;
-        this.player.worldX      = this._checkpointWorldX;
-        this.player.vy          = 0;
-        this.player.vx          = 0;
-        this.player.onGround    = true;
+        // Fully on the ground at the checkpoint, whatever he died doing:
+        // mid-jump, riding a raft, sliding on ice, over a gap.
+        this._setDown(this._checkpointWorldX);
         this.player.invincible  = 120;
-        this.player.groundPounding = false;
         this.player._groundPoundLanded = false;
         // Clear all power-up state so bonuses don't carry over after death
         this.player.powerUp      = null;
@@ -2630,6 +2624,14 @@ class RunnerEngine {
         return;
       }
       this._end('death');
+      return;
+    }
+
+    // (After the death check: out of hearts beats out of luck.)
+    // Fell into a gap: lift Riku back to the near bank. No heart is lost;
+    // the retry is the cost, and the tip says what to try differently.
+    if (this.player._inPit && this.player.y + this.player.h > this.groundY + R_GROUND_H) {
+      this._rescueFromPit(this.player._inPit);
       return;
     }
 
@@ -2903,6 +2905,27 @@ class RunnerEngine {
     }
   }
 
+  // Stand Riku still on solid ground at worldX, with nothing left over
+  // from what he was doing: used by pit rescues and checkpoint respawns.
+  _setDown(worldX) {
+    const p = this.player;
+    p.worldX = worldX;
+    p.screenX = worldX - this.camOffset;
+    p.y = (p.floorY(this.groundY) ?? this.groundY) - p.h;
+    p.vx = 0; p.vy = 0;
+    p.onGround = true;
+    p._inPit = null;
+    p._standingOn = null;
+    p._onIcyPlatform = false;
+    p._jumpBuffer = 0;
+    p._coyoteFrames = 0;
+    p._holdingJump = false;
+    p.groundPounding = false;
+    // A bridge that crumbled must be there for the next try, or a gap
+    // crossed only by a cracking bridge becomes impossible after one fall.
+    for (const q of this.platforms) if (q.fragile && (q.broken || q.breakTimer >= 0)) q.restore();
+  }
+
   _rescueFromPit(pit) {
     const p = this.player;
     // Stand on solid ground before the gap, with a run-up. If that spot is
@@ -2913,19 +2936,11 @@ class RunnerEngine {
       if (!hit) break;
       x = hit.x - p.w - 30;
     }
-    p.worldX = Math.max(0, x);
-    p.y = (p.floorY(this.groundY) ?? this.groundY) - p.h;
-    p.vx = 0; p.vy = 0;
-    p.onGround = true;
-    p._inPit = null;
-    p._standingOn = null;
-    p._jumpBuffer = 0;
-    p.groundPounding = false;
-    p.invincible = Math.max(p.invincible, 60);
+    // No invincibility here: a rescue helps with the gap, not with
+    // enemies, or jumping in on purpose would be a way past them. (Layout
+    // tests keep walking enemies 200px clear of every gap's edges.)
+    this._setDown(Math.max(0, x));
     this.pitFalls++;
-    // A bridge that crumbled must be there for the next try, or a gap
-    // crossed only by a cracking bridge becomes impossible after one fall.
-    for (const q of this.platforms) if (q.fragile && (q.broken || q.breakTimer >= 0)) q.restore();
     if (this.audio) this.audio.sfxSpring?.();
     // A steady banner, and said aloud: most players of World 2 are not
     // reading fluently yet. Spoken on the first fall at a gap and then

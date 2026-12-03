@@ -37,16 +37,48 @@ test('authored stages place every word sound, after a safe start, before the fla
   }
 });
 
-test('no authored gap is impossible: wide ones have a raft or steps across', () => {
-  for (const [id, layout] of Object.entries(STAGE_LAYOUTS)) {
-    for (const pit of layout.pits) {
-      if (pit.w <= BOOSTED_JUMP) continue;
-      const raft = (layout.rafts || []).some(r => r.from <= pit.x + 30 && r.to + r.w >= pit.x + pit.w - 30);
-      const steps = (layout.platforms || []).filter(p => p.x < pit.x + pit.w && p.x + p.w > pit.x);
-      assert.ok(raft || steps.length, `stage ${id}: gap at ${pit.x} (${pit.w}px) has no way across`);
+// What Riku can stand on near x in a layout: ground (where there is no
+// gap), raised terrain, platforms, the top of a lift's run, a raft's path.
+function supportsOf(L) {
+  const out = [];
+  const pits = [...L.pits].sort((a, b) => a.x - b.x);
+  let gx = 0;
+  for (const p of pits) { out.push({ x0: gx, x1: p.x, up: 0 }); gx = p.x + p.w; }
+  out.push({ x0: gx, x1: L.length, up: 0 });
+  for (const t of L.terrain || []) out.push({ x0: t.x, x1: t.x + t.w, up: t.up });
+  for (const p of L.platforms || []) out.push({ x0: p.x, x1: p.x + p.w, up: p.up });
+  for (const l of L.lifts || []) out.push({ x0: l.x, x1: l.x + l.w, up: l.to });
+  for (const r of L.rafts || []) out.push({ x0: r.from, x1: r.to + r.w, up: r.up || 0, raft: true });
+  return out;
+}
+const surfaceAt = (L, x) => Math.max(0, ...(L.terrain || []).filter(t => x >= t.x && x < t.x + t.w).map(t => t.up));
+const gapDist = (x, s) => Math.max(0, s.x0 - x, x - s.x1);
+
+test('every gap can be crossed by a chain of jumps from where Riku stands', () => {
+  // An unboosted jump covers ~310px; leave a little. A word's boost
+  // (~470px) is a bonus, never something a gap may require.
+  const HOP = 290, RISE = 210;
+  for (const [id, L] of Object.entries(STAGE_LAYOUTS)) {
+    for (const pit of L.pits) {
+      if ((L.rafts || []).some(r => r.from <= pit.x + 30 && r.to + r.w >= pit.x + pit.w - 30)) continue;
+      const near = { x0: -Infinity, x1: pit.x, up: surfaceAt(L, pit.x - 1) };
+      const far = { x0: pit.x + pit.w, x1: Infinity, up: surfaceAt(L, pit.x + pit.w + 1) };
+      const steps = (L.platforms || []).filter(p => p.x < pit.x + pit.w && p.x + p.w > pit.x)
+        .map(p => ({ x0: p.x, x1: p.x + p.w, up: p.up }));
+      const nodes = [near, ...steps, far];
+      const seen = new Set([near]);
+      const queue = [near];
+      while (queue.length) {
+        const a = queue.shift();
+        for (const b of nodes) {
+          if (seen.has(b) || b.x0 - a.x1 > HOP || b.up - a.up > RISE) continue;
+          seen.add(b); queue.push(b);
+        }
+      }
+      assert.ok(seen.has(far), `stage ${id}: no chain of jumps across the ${pit.w}px gap at ${pit.x}`);
     }
-    // Ground between gaps must hold a boosted landing with time to react.
-    const pits = [...layout.pits].sort((a, b) => a.x - b.x);
+    // Ground between gaps must hold a landing with time to react.
+    const pits = [...L.pits].sort((a, b) => a.x - b.x);
     for (let i = 1; i < pits.length; i++) {
       const land = pits[i].x - (pits[i - 1].x + pits[i - 1].w);
       assert.ok(land >= 300, `stage ${id}: only ${land}px of ground between gaps at ${pits[i].x}`);
@@ -89,15 +121,18 @@ test('enemies patrol clear of gap edges, so a landing never lands on one', () =>
   }
 });
 
-test('every word sits on a path a player takes: no sound above the reach of a jump', () => {
+test('every sound is in reach of something nearby: a jump from a surface, or a spring', () => {
+  // Checked against what is within one jump of the coin, not against the
+  // highest thing anywhere in the stage.
+  const NEAR = 320, JUMP = 222, SPRING = 372;
   for (const [id, L] of Object.entries(STAGE_LAYOUTS)) {
-    const supports = [0, ...(L.terrain || []).map(t => t.up), ...(L.platforms || []).map(p => p.up),
-      ...(L.lifts || []).map(l => l.to)];
-    const springs = (L.springs || []).length > 0;
+    const supports = supportsOf(L);
     for (const slot of L.words) {
       for (const pt of slot) {
-        const reach = Math.max(...supports.filter(u => u <= pt.up + 1)) + (springs ? 380 : 222);
-        assert.ok(pt.up <= reach, `stage ${id}: a sound at ${pt.x} is ${pt.up}px up, out of reach`);
+        const fromSurface = supports.some(s => gapDist(pt.x, s) <= NEAR && pt.up - s.up <= JUMP);
+        const fromSpring = (L.springs || []).some(sp => gapDist(pt.x, { x0: sp.x, x1: sp.x + (sp.w || 84) }) <= NEAR
+          && pt.up - surfaceAt(L, sp.x) <= SPRING);
+        assert.ok(fromSurface || fromSpring, `stage ${id}: the sound at x=${pt.x}, ${pt.up}px up, is out of reach`);
       }
     }
   }
@@ -207,6 +242,7 @@ test('a stage scales with the screen: twice as tall plays twice as big', () => {
   assert.equal(b.totalWidth, a.totalWidth * 2);
   assert.deepEqual(b.pits.map(p => [p.x, p.w]), a.pits.map(p => [p.x * 2, p.w * 2]));
   assert.deepEqual(b.terrain.map(t => t.up), a.terrain.map(t => t.up * 2));
+  assert.equal(b.coins[0].r, a.coins[0].r * 2, 'coins too');
   const pa = new RunnerPlayer(520 - R_GROUND_H, 900, 520, {}, {});
   const pb = new RunnerPlayer(1040 - R_GROUND_H, 900, 1040, {}, {});
   const apex = p => { const g = p.y + p.h; p.jump(); let top = 0; for (let i = 0; i < 80; i++) { p.update(p._groundY, []); top = Math.max(top, g - (p.y + p.h)); } return top; };
@@ -227,4 +263,59 @@ test('a rising lift catches Riku on a tall screen, even just above the ground', 
   p.update(g, [lift]);
   assert.equal(p._standingOn, lift);
   assert.equal(p.y + p.h, lift.sy);
+});
+
+// Dying anywhere must respawn Riku standing still on the ground at the
+// checkpoint, with nothing carried over from how he died.
+function dieAndRespawn(stageId, setup) {
+  const e = makeEngine(stageId);
+  const p = e.player;
+  e._checkpointWorldX = e.checkpoint ? e.checkpoint.worldX : 2000;
+  e.lives = 3;
+  setup(e, p);
+  p.hp = 0;
+  e.update(1 / 60);
+  return { e, p };
+}
+
+function assertStanding(e, p, why) {
+  assert.equal(p.worldX, e._checkpointWorldX, `${why}: at the checkpoint`);
+  assert.equal(p.y + p.h, (p.floorY(e.groundY) ?? e.groundY), `${why}: feet on the floor`);
+  assert.equal(p.vx, 0); assert.equal(p.vy, 0);
+  assert.equal(p._standingOn, null, `${why}: not riding anything`);
+  assert.equal(p._inPit, null, `${why}: not in a gap`);
+  assert.equal(p.groundPounding, false);
+  assert.equal(p._onIcyPlatform, false, `${why}: not sliding`);
+  assert.ok(p.hp > 0 && e.lives === 2, `${why}: one life spent`);
+}
+
+test('respawn after dying on a raft, mid-jump, ground-pounding, on ice or over a gap', () => {
+  const cases = {
+    'riding a raft': [6, (e, p) => { const r = e.movingPlatforms[0]; p._standingOn = r; p.y = r.sy - p.h; p.vx = 4; }],
+    'mid-jump': [6, (e, p) => { p.y -= 150; p.vy = -12; p.onGround = false; p._holdingJump = true; }],
+    'ground-pounding': [6, (e, p) => { p.y -= 100; p.groundPounding = true; p.vy = 16; }],
+    'sliding on ice': [21, (e, p) => { p._onIcyPlatform = true; p.vx = 8; }],
+    'over a gap': [6, (e, p) => { const g = e.pits[0]; p.worldX = g.x + 10; p._inPit = g; p.y = e.groundY + 30; }],
+  };
+  for (const [why, [id, setup]] of Object.entries(cases)) {
+    const { e, p } = dieAndRespawn(id, setup);
+    assertStanding(e, p, why);
+  }
+});
+
+test('respawn after a bridge collapsed: the bridge is back', () => {
+  const { e } = dieAndRespawn(7, e => {
+    for (const q of e.platforms.filter(q => q.fragile)) { q.breakTimer = 0; q.updateFragile(); q.updateFragile(); }
+  });
+  assert.ok(e.platforms.filter(q => q.fragile).every(q => !q.broken && q.worldY === q._homeY));
+});
+
+test('a pit rescue gives no protection from enemies', () => {
+  const e = makeEngine(6);
+  const p = e.player;
+  const gap = e.pits[0];
+  p.worldX = gap.x + 40; p.y = groundY + R_GROUND_H; p.vy = 10; p._inPit = gap;
+  e.update(1 / 60);
+  assert.equal(e.pitFalls, 1);
+  assert.equal(p.invincible, 0);
 });
