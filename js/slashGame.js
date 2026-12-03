@@ -1080,7 +1080,9 @@ class SlashGame {
     const dJ = document.getElementById('dpadJump');
     const dpadMove = document.getElementById('runnerControls')?.querySelector('.dpad-move');
     if (dpadMove) dpadMove.style.visibility = '';
-    if (dL && dR && dJ) this.runner.bindDpad(dL, dR, dJ);
+    const dS = document.getElementById('dpadSlash');
+    if (dS) dS.style.display = '';
+    if (dL && dR && dJ) this.runner.bindDpad(dL, dR, dJ, document.getElementById('dpadSlash'));
     this._showDpad();
     this._showPauseBtn();
     // Start stage music
@@ -3010,6 +3012,8 @@ class SlashGame {
     if (rc) rc.classList.remove('hidden');
     const dpadMove = rc?.querySelector('.dpad-move');
     if (dpadMove) dpadMove.style.visibility = 'hidden'; // hide L/R, keep layout
+    const dS = document.getElementById('dpadSlash');
+    if (dS) dS.style.display = 'none'; // the endless runner has no sword
     this.endlessRunner = new EndlessRunnerEngine(
       this.canvas, this.sprites, this.audio, this.progress,
       this.W, this.H

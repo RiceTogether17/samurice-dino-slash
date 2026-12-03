@@ -664,6 +664,19 @@ body {
     border-radius: 50%;
     box-shadow: 0 5px 0 rgba(0,0,80,0.6), inset 0 1px 0 rgba(255,255,255,0.2);
 }
+.dpad-actions {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    pointer-events: auto;
+}
+/* Smaller than JUMP and tucked beside it: jump stays the main thumb. */
+.dpad-slash {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    margin-bottom: 6px;
+}
 .dpad-jump:active,
 .dpad-jump.held {
     background: rgba(80,150,255,0.55);
@@ -3236,4 +3249,5 @@ body { background: #101b25; }
 }
 .dpad-btn { background: rgba(16,35,44,.86); border: 2px solid rgba(242,193,78,.55); box-shadow: 0 4px 0 rgba(5,14,19,.8); }
 .dpad-jump { background: linear-gradient(145deg, #bb4838, #762c28); border-color: #e6bc72; }
+.dpad-slash { background: linear-gradient(145deg, #5f7f8c, #2c4450); border-color: #cfe3ea; }
 .dpad-btn.held, .dpad-btn:active { background: #385b61; }

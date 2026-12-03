@@ -11,7 +11,7 @@
  *
  *   idle         touch nothing
  *   hold-right   hold right, never jump
- *   rhythm       hold right, tap jump every 40 frames. Run at 8 timing
+ *   rhythm       hold right, tap jump (and swing the sword) every 40 frames. Run at 8 timing
  *                offsets and reported as a clear rate: against moving
  *                parts a blind rhythm sometimes gets lucky, so one run
  *                says little; how often it gets lucky is the measure.
@@ -19,7 +19,7 @@
  * and two that look:
  *
  *   sighted      a careful player: jumps at edges, walls and enemies,
- *                waits for rafts and lifts, rides them still. Springs fire
+ *                cuts bamboo groves, waits for rafts and lifts, rides them still. Springs fire
  *                when walked onto, so it needs no rule for those.
  *   clumsy       the same plan, carried out like a young child: each jump
  *                anywhere from 20px late to 70px early, held for a random
@@ -136,6 +136,7 @@ function playStage([stage, policy, seed, maxFrames]) {
     if (policy === 'rhythm') {
       if ((f + seed) % 40 === 0) p.jump();
       if ((f + seed) % 40 === 12) p.releaseJump();
+      if ((f + seed) % 40 === 24) p.slash(); // mashes every button, sword too
     }
     if (policy === 'sighted' || clumsy) {
       if (held > 0 && --held === 0) p.releaseJump();
@@ -171,7 +172,9 @@ function playStage([stage, policy, seed, maxFrames]) {
         const lift = wall && lifts.find(l => l.worldX + l.w >= wall.x - 40 && l.worldX < wall.x);
         const pitAfterTerrain = terrUnder && pits.find(q => Math.abs(q.x - (terrUnder.x + terrUnder.w)) < 40 * K);
 
-        if (lift && wall.up > 200 * K && front + slide >= lift.worldX - 40 * K) {
+        if (wall && wall.bamboo && front >= wall.x - lead('cut' + wall.x, 30)) {
+          p.slash();                    // a grove: cut it (retries until it falls)
+        } else if (lift && wall.up > 200 * K && front + slide >= lift.worldX - 40 * K) {
           // Wait for the lift at the bottom, then hop on.
           r.keys.right = false;
           const atBottom = lift.worldY >= lift._originY + lift._amplitude - 6;

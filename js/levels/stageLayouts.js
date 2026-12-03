@@ -13,7 +13,9 @@
 // Each world brings one new idea, met in five beats (Discover,
 // Practice, Explore, Challenge, Guardian), and keeps the old ones:
 //   1 Rice Paddy   jump *up*: terraces and stairs; stomp; springs
-//   2 Bamboo       gaps, islands, rafts, bamboo that cracks underfoot
+//   2 Bamboo       gaps, islands, rafts, bamboo that cracks underfoot;
+//                  groves too tall to jump, cut with Riku's sword
+//                  (one grove in each later world keeps the sword in use)
 //   3 Blossom      lifts and springs to high walls; birds to walk under
 //   4 Ruins        spiny dinos (jump over, not on); crumbling stone
 //   5 Mountain     ice: stop early, you slide
@@ -145,6 +147,15 @@ function course() {
       L.terrain.push({ x: wx, w: wallW, up: wallUp });
       word(w, [{ x: lx + 80, up: 60 }, { x: lx + 80, up: wallUp * 0.6 }, { x: wx + wallW / 2, up: wallUp }]);
       x = wx + wallW + 260; return c;
+    },
+    // A bamboo grove too tall to jump: the only way on is Riku's sword.
+    // The word's middle sound hangs inside the grove, so it is collected
+    // through the gap the cut opens.
+    grove(len = 600, w = false) {
+      const gx = x + len / 2 - 45;
+      L.terrain.push({ x: gx, w: 90, up: 320, bamboo: true });
+      word(w, [{ x: gx - 150, up: 0 }, { x: gx + 45, up: 30 }, { x: gx + 240, up: 0 }]);
+      x += len; return c;
     },
     // A dino on open ground; the word arcs over it like a stomp.
     stomp(len = 760, w = false) {
@@ -309,7 +320,7 @@ const STAGE_LAYOUTS = {
     .ditch(240, true)
     .done(),
   8: course()
-    .ditch(220, true)
+    .grove(600, true)                // Bamboo Slash, first met
     .river(640, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .gorge([60, 130, 60], true)
@@ -323,12 +334,12 @@ const STAGE_LAYOUTS = {
     .river(680, true, { thorns: true })
     .rest(400, { checkpoint: true })
     .gorge([70, 140, 70], true)
-    .stomp(760, true)
+    .grove(600, true)
     .ditch(260, true)
     .stairs([70, 140], 220, true)
     .done(),
   10: course()                       // guardian: all of World 2
-    .walk(400, true)
+    .grove(600, true)
     .ditch(220, true)
     .crack(4, true, 'The bamboo cracks — keep moving!')
     .island(240, 460, 240, true)
@@ -365,7 +376,7 @@ const STAGE_LAYOUTS = {
     .rest(400, { checkpoint: true })
     .gorge([70, 140, 70], true)
     .springWall(320, 320, true)
-    .stomp(760, true)
+    .grove(600, true)
     .crack(3, true)
     .done(),
   14: course()
@@ -426,7 +437,7 @@ const STAGE_LAYOUTS = {
     .springWall(300, 360, true)
     .terraceFoe(110, 860, true, 'spiny')
     .island(240, 460, 240, true)
-    .stomp(760, true)
+    .grove(600, true)
     .done(),
   20: course()                       // guardian
     .walk(400)
@@ -457,7 +468,7 @@ const STAGE_LAYOUTS = {
     .river(680, true, { icyBank: true })
     .rest(400, { checkpoint: true, block: 'powerup' })
     .liftWall(320, 360, true)
-    .stomp(760, true)
+    .grove(600, true)
     .springWall(300, 360, true)
     .done(),
   23: course()
@@ -493,7 +504,7 @@ const STAGE_LAYOUTS = {
 
   // ── World 6 · Volcanic Peak · everything, over lava ─────────
   26: course()
-    .walk(500, true)
+    .grove(600, true)
     .ditch(220, true)
     .river(640, true)
     .rest(400, { checkpoint: true })
@@ -520,7 +531,7 @@ const STAGE_LAYOUTS = {
     .done(),
   29: course()
     .crack(4, true, 'The rock crumbles — keep moving!')
-    .stomp(760, true)
+    .grove(600, true)
     .river(700, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .island(260, 460, 260, true)

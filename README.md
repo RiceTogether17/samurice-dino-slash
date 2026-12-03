@@ -14,12 +14,13 @@ Deployed on GitHub Pages:
 
 **Desktop**
 - Arrow keys — move / jump
+- X, J or K — slash (cuts bamboo, defeats dinos)
 - Enter — confirm
 - Escape / P — pause
 - Q (while paused) — quit to map
 
 **Mobile**
-- On-screen D-pad — move & jump
+- On-screen D-pad — move & jump; ⚔ SLASH beside JUMP
 - Tap phoneme tiles in order to blend words
 
 ## Game Modes
@@ -60,11 +61,16 @@ old ones:
 | World | New idea |
 |---|---|
 | 1 Rice Paddy | jumping *up*: terraces, stairs, stomping, springs (no gaps yet) |
-| 2 Bamboo | gaps, islands, rafts, then bamboo bridges that crack underfoot |
+| 2 Bamboo | gaps, islands, rafts, bamboo bridges that crack underfoot, and **Bamboo Slash**: groves too tall to jump, cut with Riku's sword |
 | 3 Blossom | lifts and springs to walls too tall to jump; birds to walk under |
 | 4 Ruins | spiny dinos to jump over, not on |
 | 5 Mountain | ice: stop early, because you slide |
 | 6 Volcano | all of it, over lava |
+
+Riku is a samurai, so the sword is a platforming tool, not decoration:
+SLASH (the ⚔ button, or X/J/K) cuts bamboo groves and defeats walking and
+shell dinos. Spiny dinos only clang: spines mean jump over. After World 2,
+one grove per world keeps the sword in use.
 
 Falling into a gap costs a retry, never a heart: Riku is lifted back to the
 near bank, crumbled bridges come back, and a tip says what to try. The whole

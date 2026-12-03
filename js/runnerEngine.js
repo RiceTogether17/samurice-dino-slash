@@ -27,6 +27,7 @@ const R_MAX_SPD    = 6.0;   // max run speed
 const R_FRICTION   = 0.78;  // velocity multiplier when no key held
 const R_BOOST_DUR  = 240;   // frames of speed boost after full-word collect
 const R_COIN_R     = 34;    // coin collision radius
+const R_SLASH_FRAMES = 16;  // one sword swing
 const R_LEVEL_W    = 7800;  // world width per level (px)
 const R_WORDS_PER_STAGE = 8; // words shown in each runner level
 
@@ -117,6 +118,8 @@ class RunnerPlayer {
     this._frame  = 0;
     this._runCycle = 0;
     this._facing = 1;   // 1=right, -1=left
+    this._slashFrames   = 0;  // >0 while the sword swing plays
+    this._slashCooldown = 0;
     // Variable jump
     this._holdingJump  = false;
     this._jumpFrames   = 0;
@@ -226,6 +229,27 @@ class RunnerPlayer {
     }
   }
 
+  // ── Sword ─────────────────────────────────────────────────
+  // A swing lasts R_SLASH_FRAMES; it cuts during the middle of it, in an
+  // arc reaching a little past his nose. Short cooldown, so mashing the
+  // button is no better than one clean swing.
+  slash(audio) {
+    if (this._slashCooldown > 0) return false;
+    this._slashFrames = R_SLASH_FRAMES;
+    this._slashCooldown = R_SLASH_FRAMES + 6;
+    if (audio) audio.sfxSlash?.();
+    return true;
+  }
+
+  // World-space rect the blade covers this frame, or null between cuts.
+  slashRect() {
+    const f = R_SLASH_FRAMES - this._slashFrames;
+    if (this._slashFrames <= 0 || f < 3 || f > 11) return null;
+    const reach = this.w * 0.75;
+    const x = this._facing === 1 ? this.worldX + this.w * 0.5 : this.worldX + this.w * 0.5 - reach;
+    return { x, y: this.y + this.h * 0.1, w: reach, h: this.h * 0.9 };
+  }
+
   // Top of the solid ground under Riku's feet: the highest raised terrain
   // they overlap, else the ground line, else null when over a gap.
   floorY(groundY) {
@@ -265,6 +289,8 @@ class RunnerPlayer {
     if (this._powerUpTimer === 0 && ['chili','rice-rocket','rhyme-cape','glyph-boots'].includes(this.powerUp)) { this.powerUp = null; }
     if (this._starTimer > 0)   { this._starTimer--;   if (this._starTimer === 0 && (this.powerUp === 'star' || this.powerUp === 'boss-star')) this.powerUp = null; }
     if (this._jumpBuffer > 0)  this._jumpBuffer--;
+    if (this._slashFrames > 0)   this._slashFrames--;
+    if (this._slashCooldown > 0) this._slashCooldown--;
 
     // Variable jump: track hold duration
     if (this._holdingJump) {
@@ -462,7 +488,8 @@ class RunnerPlayer {
       const dw = normW * sqX * (1 + landAmt);
       const dh = normH * sqY * (1 - landAmt * 0.85);
       // Centre horizontally; anchor at feet (sprite bottom = y + this.h)
-      const stateName = !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
+      const stateName = this._slashFrames > 0 ? 'slash'
+        : !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
       const usedSheet = this.sheetAnimator.draw(ctx, stateName, dx + (this.w - dw) / 2, y + (this.h - dh), dw, dh, this._frame, 10);
       // The art has transparent space under Riku's feet (measured: idle 29%,
       // walk 25%, jump 15.5% of the frame). Without this he hovered ~40px
@@ -2436,7 +2463,7 @@ class RunnerEngine {
   }
 
   // ── Bind D-pad button elements (called by SlashGame after creating runner) ──
-  bindDpad(leftBtn, rightBtn, jumpBtn) {
+  bindDpad(leftBtn, rightBtn, jumpBtn, slashBtn = null) {
     // Abort any previous set of d-pad listeners before adding new ones
     if (this._dpadAbort) this._dpadAbort.abort();
     this._dpadAbort = new AbortController();
@@ -2462,6 +2489,15 @@ class RunnerEngine {
     jumpBtn.addEventListener('touchcancel', endJump, sig);
     jumpBtn.addEventListener('mousedown',  doJump,  sig);
     jumpBtn.addEventListener('mouseup',    endJump, sig);
+    if (slashBtn) {
+      const doSlash = (e) => { e.preventDefault(); this.player.slash(this.audio); slashBtn.classList.add('held'); };
+      const endSlash = () => slashBtn.classList.remove('held');
+      slashBtn.addEventListener('touchstart', doSlash, { passive: false, signal: this._dpadAbort.signal });
+      slashBtn.addEventListener('touchend',   endSlash, sig);
+      slashBtn.addEventListener('touchcancel', endSlash, sig);
+      slashBtn.addEventListener('mousedown',  doSlash, sig);
+      slashBtn.addEventListener('mouseup',    endSlash, sig);
+    }
   }
 
   // ── Keyboard input ────────────────────────────────────────────
@@ -2472,6 +2508,7 @@ class RunnerEngine {
       if (this._paused) return; // swallow all other input while paused
       if (isJump(e)) { e.preventDefault(); this.player.jump(this.audio); }
       if (e.code === 'ArrowDown'  || e.code === 'KeyS') { e.preventDefault(); this.player.groundPound(); }
+      if ((e.code === 'KeyX' || e.code === 'KeyJ' || e.code === 'KeyK') && !e.repeat) { e.preventDefault(); this.player.slash(this.audio); }
       if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.keys.right = true; }
       if (e.code === 'ArrowLeft'  || e.code === 'KeyA') { this.keys.left  = true; }
     };
@@ -2705,6 +2742,8 @@ class RunnerEngine {
       }
     });
     ArrayOps.compact(this.powerUps, pu => !pu.collected || pu._age < 5);
+
+    this._resolveSlash();
 
     // Ground minions
     this.minions.forEach(m => {
@@ -2953,6 +2992,103 @@ class RunnerEngine {
     this._tip = { text, age: 0 };
     pit._falls = (pit._falls || 0) + 1;
     if (pit._falls % 3 === 1) this.audio?.speak?.(text.replace(/—/g, ','));
+  }
+
+  // ── Bamboo Slash ─────────────────────────────────────────────
+  // What one sword swing does this frame: cuts bamboo groves (terrain
+  // with `bamboo`) and defeats walking and shell dinos. Spiny dinos
+  // only clang: spines mean hands off, sword or not.
+  _resolveSlash() {
+    const p = this.player;
+    // First sight of a grove: say what the sword is for.
+    if (!this._bambooTold) {
+      const grove = this.terrain.find(t => t.bamboo && t.x - p.worldX < this.W * 0.55 && t.x > p.worldX);
+      if (grove) {
+        this._bambooTold = true;
+        const text = 'Too tall to jump — SLASH to cut the bamboo!';
+        this._tip = { text, age: 0 };
+        this.audio?.speak?.(text.replace(/—/g, ','));
+      }
+    }
+    const r = p.slashRect();
+    if (!r) return;
+    const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for (let i = this.terrain.length - 1; i >= 0; i--) {
+      const t = this.terrain[i];
+      if (!t.bamboo || !meets(r, { x: t.x, y: this.groundY - t.up, w: t.w, h: t.up })) continue;
+      this.terrain.splice(i, 1);           // the same array the player walks on
+      (this._fallenBamboo ||= []).push({ ...t, age: 0 });
+      this._screenShake = Math.max(this._screenShake, 8);
+      this.bambooCut = (this.bambooCut || 0) + 1;
+      this.particles.push(new RunnerParticle(t.x - this.camOffset + t.w / 2, this.groundY - t.up * 0.6, '🎋 SLICE!', '#C5E1A5', -4));
+    }
+    const rs = { ...r, x: r.x - this.camOffset };   // enemies live in screen space
+    for (const m of this.minions) {
+      if (!m.defeated && meets(rs, m.hitRect())) { m.defeat(); this._doStomp(m.sx, m.groundY); }
+    }
+    for (const sd of this.shellDinos) {
+      if (!sd.defeated && meets(rs, { x: sd.sx, y: sd.groundY, w: sd.w, h: sd.h })) { sd.defeat(); this._doStomp(sd.sx, sd.groundY); }
+    }
+    if (p._slashFrames === R_SLASH_FRAMES - 3) {   // first cutting frame: once a swing
+      const sp = this.spinyDinos.find(e => !e.defeated && meets(rs, { x: e.sx, y: e.groundY, w: e.w, h: e.h }));
+      if (sp) this.particles.push(new RunnerParticle(sp.sx, sp.groundY - 20, '🛡️ CLANG! Jump over spines', '#FF5252', -4));
+    }
+  }
+
+  // A grove that stands is a wall of stalks; a cut one topples away.
+  _drawBamboo(ctx, t, fall = 0) {
+    const sx = t.x - this.camOffset, base = this.groundY;
+    if (sx > this.W + 40 || sx + t.w < -40) return;
+    const n = Math.max(3, Math.round(t.w / 18));
+    const sw = t.w / n;
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const cx = sx + sw * (i + 0.5);
+      const hgt = t.up * (0.88 + 0.12 * Math.sin(i * 2.7 + t.x));
+      ctx.save();
+      ctx.translate(cx, base);
+      if (fall) {
+        // cut near the base: the top half tips over and fades
+        ctx.globalAlpha = Math.max(0, 1 - fall / 40);
+        ctx.translate(0, -hgt * 0.15);
+        ctx.rotate(Math.min(1.4, fall * 0.06) * (i % 2 ? 1 : 0.8));
+        ctx.translate(0, hgt * 0.15);
+      }
+      const g = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
+      g.addColorStop(0, '#3E7B32'); g.addColorStop(0.5, '#7CB342'); g.addColorStop(1, '#33691E');
+      ctx.fillStyle = g;
+      ctx.fillRect(-sw * 0.36, -hgt, sw * 0.72, fall ? hgt * 0.85 : hgt);
+      ctx.fillStyle = 'rgba(30,60,20,0.75)';
+      for (let y = 30; y < hgt - 10; y += 46) ctx.fillRect(-sw * 0.4, -y, sw * 0.8, 3); // nodes
+      ctx.restore();
+      if (fall) { // the stump stays
+        ctx.fillStyle = '#558B2F';
+        ctx.fillRect(cx - sw * 0.36, base - hgt * 0.15, sw * 0.72, hgt * 0.15);
+      }
+    }
+    ctx.restore();
+  }
+
+  // The swing itself: a bright crescent in front of Riku.
+  _drawSlashArc(ctx) {
+    const p = this.player;
+    if (p._slashFrames <= 0) return;
+    const f = (R_SLASH_FRAMES - p._slashFrames) / R_SLASH_FRAMES;
+    const cx = p.screenX + p.w / 2, cy = p.y + p.h * 0.55;
+    const rad = p.w * 0.72;
+    const dir = p._facing;
+    const a0 = -1.2 + f * 2.2;
+    ctx.save();
+    ctx.globalAlpha = Math.sin(f * Math.PI);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(4, p.w * 0.06);
+    ctx.shadowColor = '#B3E5FC'; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    if (dir === 1) ctx.arc(cx, cy, rad, a0 - 0.9, a0);
+    else ctx.arc(cx, cy, rad, Math.PI - a0, Math.PI - a0 + 0.9);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawTip(ctx) {
@@ -3238,6 +3374,7 @@ class RunnerEngine {
 
     // Player (on top of everything)
     this.player.draw(ctx, this.sprites);
+    this._drawSlashArc(ctx);
 
     // Equipped hat — rides on Riku's head (tilts slightly while running)
     if (this._hatSprite && this._hatSprite.complete && this._hatSprite.naturalWidth > 0) {
@@ -3548,7 +3685,12 @@ class RunnerEngine {
     const soil = [['#96754E','#443A29'], ['#547565','#243B36'], ['#926375','#49384B'], ['#8A8478','#3F3A36'], ['#778F9B','#374A5B'], ['#5A3A36','#24161A']][world - 1];
     const cap = ['#7CB342', '#4E8F3A', '#F48FB1', '#A1887F', '#F5FBFF', '#3E2723'][world - 1];
     const gc = this.stage.groundColor || '#5a8a3c';
+    if (this._fallenBamboo) {
+      for (const t of this._fallenBamboo) this._drawBamboo(ctx, t, ++t.age);
+      ArrayOps.compact(this._fallenBamboo, t => t.age < 40);
+    }
     for (const t of this.terrain) {
+      if (t.bamboo) { this._drawBamboo(ctx, t); continue; }
       const sx = t.x - this.camOffset;
       if (sx > this.W || sx + t.w < 0) continue;
       const top = this.groundY - t.up;

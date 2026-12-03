@@ -45,13 +45,13 @@ function supportsOf(L) {
   let gx = 0;
   for (const p of pits) { out.push({ x0: gx, x1: p.x, up: 0 }); gx = p.x + p.w; }
   out.push({ x0: gx, x1: L.length, up: 0 });
-  for (const t of L.terrain || []) out.push({ x0: t.x, x1: t.x + t.w, up: t.up });
+  for (const t of L.terrain || []) if (!t.bamboo) out.push({ x0: t.x, x1: t.x + t.w, up: t.up });
   for (const p of L.platforms || []) out.push({ x0: p.x, x1: p.x + p.w, up: p.up });
   for (const l of L.lifts || []) out.push({ x0: l.x, x1: l.x + l.w, up: l.to });
   for (const r of L.rafts || []) out.push({ x0: r.from, x1: r.to + r.w, up: r.up || 0, raft: true });
   return out;
 }
-const surfaceAt = (L, x) => Math.max(0, ...(L.terrain || []).filter(t => x >= t.x && x < t.x + t.w).map(t => t.up));
+const surfaceAt = (L, x) => Math.max(0, ...(L.terrain || []).filter(t => !t.bamboo && x >= t.x && x < t.x + t.w).map(t => t.up));
 const gapDist = (x, s) => Math.max(0, s.x0 - x, x - s.x1);
 
 test('every gap can be crossed by a chain of jumps from where Riku stands', () => {
@@ -100,7 +100,7 @@ test('no gap is impossible from where Riku stands: walls and rises fit the jump'
       // what Riku stands on just left of this block
       const before = terrain.find(u => u.x + u.w === t.x);
       const rise = t.up - (before ? before.up : 0);
-      if (rise <= JUMP_UP) continue;
+      if (rise <= JUMP_UP || t.bamboo) continue; // a grove is cut, not climbed
       const spring = (L.springs || []).some(sp => sp.x + (sp.w || 84) >= t.x - 10 && sp.x < t.x);
       const lift = (L.lifts || []).some(l => l.x + l.w >= t.x - 10 && l.x < t.x && l.to >= t.up);
       assert.ok(spring || lift, `stage ${id}: ${rise}px wall at ${t.x} with no spring or lift`);
@@ -318,4 +318,52 @@ test('a pit rescue gives no protection from enemies', () => {
   e.update(1 / 60);
   assert.equal(e.pitFalls, 1);
   assert.equal(p.invincible, 0);
+});
+
+// ── Bamboo Slash ─────────────────────────────────────────────
+function walkInto(e, frames, keys = { right: true }) {
+  for (let i = 0; i < frames; i++) { Object.assign(e.keys, keys); e.update(1 / 60); }
+}
+
+test('a bamboo grove is a wall until Riku cuts it, then the way is open', () => {
+  const e = makeEngine(8);
+  const p = e.player;
+  const grove = e.terrain.find(t => t.bamboo);
+  assert.ok(grove, 'stage 8 has a grove');
+  p.worldX = grove.x - p.w - 60; e.camOffset = Math.max(0, p.worldX - 200);
+  walkInto(e, 60);
+  const inset = Math.round(p.w * 0.2);
+  assert.equal(p.worldX, grove.x - p.w + inset, 'stopped by the stalks');
+  p.jump(); walkInto(e, 60);
+  assert.ok(p.worldX + p.w - inset <= grove.x + 1, 'too tall to jump over');
+  walkInto(e, 30, {});
+  assert.equal(p.slash(), true);
+  walkInto(e, 16, {});
+  assert.ok(!e.terrain.includes(grove), 'cut down');
+  assert.equal(e.bambooCut, 1);
+  walkInto(e, 60);
+  assert.ok(p.worldX > grove.x, 'and walked through');
+});
+
+test('the sword defeats walking dinos but only clangs off spiny ones', () => {
+  const e = makeEngine(17);
+  const p = e.player;
+  const put = foe => { p.worldX = foe.worldX - p.w * 0.6; e.camOffset = p.worldX - 200; p.screenX = p.worldX - e.camOffset; foe.updateScreen(e.camOffset); };
+  const spiny = e.spinyDinos[0];
+  put(spiny); spiny.vx = 0;
+  p.slash();
+  for (let i = 0; i < 16; i++) { p._slashFrames--; p._slashCooldown--; spiny.updateScreen(e.camOffset); e._resolveSlash(); }
+  assert.equal(spiny.defeated, false, 'spines win');
+  const minion = e.minions[0];
+  put(minion); minion.vx = 0;
+  p._slashCooldown = 0; p.slash();
+  for (let i = 0; i < 16; i++) { p._slashFrames--; minion.updateScreen(e.camOffset); e._resolveSlash(); }
+  assert.equal(minion.defeated, true);
+});
+
+test('mashing the sword is no faster than swinging it', () => {
+  const p = new RunnerPlayer(groundY, 900, H, {}, {});
+  let swings = 0;
+  for (let i = 0; i < 120; i++) { if (p.slash()) swings++; p.update(groundY, []); }
+  assert.ok(swings <= 6, `${swings} swings in two seconds`);
 });
