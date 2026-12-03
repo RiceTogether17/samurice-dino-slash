@@ -129,6 +129,10 @@ class RunnerPlayer {
     this._groundPoundLanded = false;
     this._starTimer         = 0;   // frames of star-power remaining
     this._landSquash        = 0;   // frames of landing squash animation
+    // Gaps in the ground (world-x spans), set by the engine from the level.
+    this.pits        = [];
+    this._inPit      = null;  // the pit Riku has dropped below the rim of
+    this._standingOn = null;  // platform under his feet, so a raft can carry him
     // Score & lives tracked externally by RunnerEngine
   }
 
@@ -188,6 +192,27 @@ class RunnerPlayer {
       if (Math.abs(this.vx) < 0.2) this.vx = 0;
     }
     this.worldX = Math.max(0, Math.min(this.worldX + this.vx, levelW - this.w));
+    // Below the rim of a gap the pit walls are solid: no walking out sideways.
+    if (this._inPit) {
+      const inset = this._footInset();
+      const lo = this._inPit.x - inset;
+      const hi = this._inPit.x + this._inPit.w - this.w + inset;
+      if (this.worldX < lo) { this.worldX = lo; this.vx = 0; }
+      else if (this.worldX > hi) { this.worldX = hi; this.vx = 0; }
+    }
+  }
+
+  // Feet are narrower than the sprite. A gap is only fallen into when both
+  // feet are over it, which keeps edges forgiving for small hands.
+  _footInset() { return Math.round(this.w * 0.2); }
+
+  pitUnder() {
+    if (!this.pits.length) return null;
+    const inset = this._footInset();
+    const l = this.worldX + inset;
+    const r = this.worldX + this.w - inset;
+    for (const p of this.pits) if (l >= p.x && r <= p.x + p.w) return p;
+    return null;
   }
 
   // Vertical physics update
@@ -217,17 +242,22 @@ class RunnerPlayer {
     // Ground landing
     const gnd = groundY - this.h;
     this.onGround = false;
-    if (this.y >= gnd) {
+    const pit = this.pitUnder();
+    if (pit && this.y + this.h > groundY + 2) this._inPit = pit;
+    else if (this._inPit && this.y + this.h <= groundY) this._inPit = null;
+    if (!pit && !this._inPit && this.y >= gnd) {
       this.y = gnd; this.vy = 0; this.onGround = true;
     }
 
     // Platform landing
     this._onIcyPlatform = false;
+    this._standingOn = null;
     if (this.vy >= 0) {
       for (const p of platforms) {
         if (p.broken) continue; // fallen bamboo no longer supports
         if (this._overlapsPlatform(p)) {
           this.y = p.sy - this.h; this.vy = 0; this.onGround = true;
+          this._standingOn = p;
           if (p.fragile && p.breakTimer < 0) p.breakTimer = 45; // crack!
           if (p.icy) this._onIcyPlatform = true;
           break;
@@ -373,7 +403,11 @@ class RunnerPlayer {
       // Centre horizontally; anchor at feet (sprite bottom = y + this.h)
       const stateName = !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
       const usedSheet = this.sheetAnimator.draw(ctx, stateName, dx + (this.w - dw) / 2, y + (this.h - dh), dw, dh, this._frame, 10);
-      if (!usedSheet) ctx.drawImage(sp, dx + (this.w - dw) / 2, y + (this.h - dh), dw, dh);
+      // The art has transparent space under Riku's feet (measured: idle 29%,
+      // walk 25%, jump 15.5% of the frame). Without this he hovered ~40px
+      // over the ground — harmless on a flat floor, misleading at a gap's edge.
+      const footPad = !this.onGround ? 0.155 : (walking ? 0.25 : 0.291);
+      if (!usedSheet) ctx.drawImage(sp, dx + (this.w - dw) / 2, y + (this.h - dh) + dh * footPad, dw, dh);
     } else {
       this._drawFallback(ctx, dx, y);
     }
@@ -1291,14 +1325,15 @@ class EndFlag {
 // Oscillates horizontally or vertically — classic Mario challenge.
 // ─────────────────────────────────────────────────────────────
 class MovingPlatform extends RunnerPlatform {
-  constructor(worldX, worldY, w, style, moveType, amplitude, speed = 0.022) {
+  constructor(worldX, worldY, w, style, moveType, amplitude, speed = 0.022, phase = null) {
     super(worldX, worldY, w, style);
     this._moveType  = moveType;   // 'h' | 'v'
     this._amplitude = amplitude;
     this._speed     = speed;
     this._originX   = worldX;
     this._originY   = worldY;
-    this._phase     = Math.random() * Math.PI * 2;
+    // A handcrafted level fixes the phase so the raft is where it was designed to be.
+    this._phase     = phase ?? Math.random() * Math.PI * 2;
     this._age       = 0;
   }
 
@@ -1964,6 +1999,8 @@ const COLLECTED = c => c.collected;
 // question blocks, power-ups, and flying enemies for a stage.
 // ─────────────────────────────────────────────────────────────
 function generateRunnerLevel(stageData, canvasH, sprites) {
+  const layouts = (typeof window !== 'undefined' && window.STAGE_LAYOUTS) || {};
+  if (layouts[stageData.id]) return buildAuthoredLevel(layouts[stageData.id], stageData, canvasH, sprites);
   const groundY    = canvasH - R_GROUND_H;
   const journey = stageData.journey;
   const words = stageData.words.slice(0, journey?.words || R_WORDS_PER_STAGE);
@@ -2103,6 +2140,75 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// AUTHORED LEVEL BUILDER
+// Turns a handcrafted layout (js/levels/stageLayouts.js) into the
+// same item lists the generator returns, then places the stage's
+// words into the layout's word slots.
+// ─────────────────────────────────────────────────────────────
+function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
+  const groundY = canvasH - R_GROUND_H;
+  // Riku's middle when he stands on the ground (his height is 0.32H).
+  const standMid = Math.round(canvasH * 0.16);
+  const minionSp = sprites && (sprites[`mini-w${stageData.world}`] ||
+                               sprites['dino-minion'] || sprites['minion-dino']);
+  const minionSize = Math.max(110, Math.round(canvasH * 0.28));
+  const checkpointSp = sprites && sprites['checkpoint-flag'];
+  const items = {
+    platforms: [], coins: [], minions: [], flag: null,
+    movingPlatforms: [], questionBlocks: [], powerUps: [], flyingEnemies: [],
+    springs: [], checkpoint: null,
+    shellDinos: [], spinyDinos: [], bombMinions: [],
+    pits: (layout.pits || []).map(p => ({ ...p })),
+    // Thorny branches hanging from above: pass under them by NOT jumping.
+    thorns: (layout.thorns || []).map(t => ({ up: 0, ...t })),
+  };
+
+  for (const p of layout.platforms || []) {
+    items.platforms.push(new RunnerPlatform(p.x, groundY - p.up, p.w, p.style || 'rice'));
+  }
+  for (const r of layout.rafts || []) {
+    const amp = (r.to - r.from) / 2;
+    // phase -π/2 puts the raft at `from`, the near bank, when the level starts
+    items.movingPlatforms.push(new MovingPlatform(
+      r.from + amp, groundY - r.up, r.w, 'dojo', 'h', amp, r.speed || 0.018, -Math.PI / 2));
+  }
+
+  // Spread n coins evenly along a slot's polyline.
+  const along = (pts, t) => {
+    if (pts.length === 1) return pts[0];
+    const seg = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)));
+    const u = t * (pts.length - 1) - seg;
+    const a = pts[seg], b = pts[seg + 1];
+    return { x: a.x + (b.x - a.x) * u, up: a.up + (b.up - a.up) * u };
+  };
+  const words = stageData.words.slice(0, layout.words.length);
+  words.forEach((word, wIdx) => {
+    const pts = layout.words[wIdx];
+    const sounds = word.sight ? [word.word] : word.phonemes;
+    sounds.forEach((ph, pIdx) => {
+      const pos = along(pts, sounds.length === 1 ? 0.5 : pIdx / (sounds.length - 1));
+      items.coins.push(new PhonemeCoin(
+        Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word));
+    });
+  });
+
+  for (const m of layout.minions || []) {
+    const minion = new MinionDino(m.x, groundY, null, minionSp, minionSize);
+    if (m.from != null) minion._patrolMin = m.from;
+    if (m.to != null) minion._patrolMax = m.to - minionSize;
+    items.minions.push(minion);
+  }
+  for (const b of layout.blocks || []) {
+    const y = b.up != null ? groundY - b.up : groundY - Math.round(canvasH * 0.42);
+    items.questionBlocks.push(new QuestionBlock(b.x, y, b.reward || 'coin'));
+  }
+  if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, checkpointSp);
+  items.flag = new EndFlag(layout.flag, groundY);
+  items.totalWidth = layout.length;
+  return items;
+}
+
+// ─────────────────────────────────────────────────────────────
 // RUNNER ENGINE — main class
 // ─────────────────────────────────────────────────────────────
 class RunnerEngine {
@@ -2143,8 +2249,12 @@ class RunnerEngine {
     this.bombMinions      = level.bombMinions || [];
     this.flag             = level.flag;
     this.levelW           = level.totalWidth;
+    this.pits             = level.pits || [];
+    this.thorns           = level.thorns || [];
+    this.pitFalls         = 0;
 
     this.player    = new RunnerPlayer(this.groundY, W, H, sprites, this.spriteSheets);
+    this.player.pits = this.pits;
     this._equippedEffects = this.progress?.getEquippedEffects?.() || {};
     if (this._equippedEffects.runnerDoubleJump) this.player.canDoubleJump = true;
 
@@ -2303,7 +2413,14 @@ class RunnerEngine {
 
     // Update static + moving platforms
     this.platforms.forEach(p => { p.updateFragile(); p.updateScreen(this.camOffset); });
-    this.movingPlatforms.forEach(mp => { mp.update(); mp.updateScreen(this.camOffset); });
+    this.movingPlatforms.forEach(mp => {
+      const before = mp.worldX;
+      mp.update();
+      // A raft carries whoever is standing on it.
+      if (this.player._standingOn === mp) this.player.worldX += mp.worldX - before;
+      mp.updateScreen(this.camOffset);
+    });
+    this.player.screenX = this.player.worldX - this.camOffset;
 
     // All platforms for physics
     const allPlat = [...this.platforms, ...this.movingPlatforms];
@@ -2328,6 +2445,32 @@ class RunnerEngine {
     if (this.player.onGround && Math.abs(this.player.vx) > 1.8 && this._age % 5 === 0) {
       this.dustParticles.push(new DustParticle(
         this.player.screenX + this.player.w / 2, pFeet));
+    }
+
+    // Hanging thorns: their tips sit just above Riku's head when he stands
+    // on the surface below, so the way past is to stay still.
+    for (const t of this.thorns) {
+      const p = this.player;
+      const tip = this._thornTipY(t);
+      if (p.worldX + 10 < t.x + t.w && p.worldX + p.w - 10 > t.x && this._headY() < tip) {
+        if (p._starTimer > 0 || !p.takeDamage(this.audio)) break;
+        // Pushed straight down, not back: back could mean into the river.
+        p.vy = Math.max(p.vy, 4);
+        p.vx = 0;
+        this._hitStop = 6;
+        this._screenShake = 12;
+        this._hurtFlash = 1;
+        this._tip = { text: t.hint || 'Ouch! Stay still under the thorns', age: 0 };
+        this.particles.push(new RunnerParticle(p.screenX, p.y - 10, '-1 \u2764', '#FF5252', -3.4, 0, 30));
+        break;
+      }
+    }
+
+    // Fell into a gap: lift Riku back to the near bank. No heart is lost;
+    // the retry is the cost, and the tip says what to try differently.
+    if (this.player._inPit && this.player.y + this.player.h > this.groundY + R_GROUND_H) {
+      this._rescueFromPit(this.player._inPit);
+      return;
     }
 
     if (!this.player.alive) {
@@ -2595,6 +2738,85 @@ class RunnerEngine {
     ArrayOps.compact(this._shockwaveRings, NOT_DEAD);
   }
 
+  // Riku's art fills only the lower ~55% of his box when standing, so a
+  // hazard from above is judged against his visible head, not the box top.
+  _headY() { return this.player.y + this.player.h * 0.42; }
+  _thornTipY(t) { return this.groundY - t.up - this.player.h * 0.58 - 26; }
+
+  _drawThorns(ctx) {
+    for (const t of this.thorns) {
+      const sx = t.x - this.camOffset;
+      if (sx > this.W || sx + t.w < 0) continue;
+      const tip = this._thornTipY(t);
+      const stalks = Math.max(2, Math.round(t.w / 46));
+      for (let i = 0; i < stalks; i++) {
+        const x = sx + (i + 0.5) * (t.w / stalks);
+        const bottom = tip - (i % 2) * 14 + Math.sin(this._age * 0.03 + i) * 3;
+        ctx.fillStyle = '#3E6B2E';
+        ctx.fillRect(x - 6, 0, 12, bottom);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        for (let y = 40; y < bottom - 10; y += 46) ctx.fillRect(x - 7, y, 14, 3); // bamboo nodes
+        // thorn cluster at the tip
+        ctx.fillStyle = '#B23A48';
+        ctx.beginPath();
+        ctx.moveTo(x - 14, bottom - 16); ctx.lineTo(x - 4, bottom + 14); ctx.lineTo(x, bottom - 6);
+        ctx.lineTo(x + 4, bottom + 14); ctx.lineTo(x + 14, bottom - 16); ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
+  _rescueFromPit(pit) {
+    const p = this.player;
+    // Stand on solid ground before the gap, with a run-up. If that spot is
+    // itself over a gap (an island), back up past that one too.
+    let x = pit.x - p.w - 30;
+    for (let guard = 0; guard < this.pits.length; guard++) {
+      const hit = this.pits.find(q => x < q.x + q.w && x + p.w > q.x);
+      if (!hit) break;
+      x = hit.x - p.w - 30;
+    }
+    p.worldX = Math.max(0, x);
+    p.y = this.groundY - p.h;
+    p.vx = 0; p.vy = 0;
+    p.onGround = true;
+    p._inPit = null;
+    p._standingOn = null;
+    p._jumpBuffer = 0;
+    p.groundPounding = false;
+    p.invincible = Math.max(p.invincible, 60);
+    this.pitFalls++;
+    if (this.audio) this.audio.sfxSpring?.();
+    // A steady banner, and said aloud: most players of World 2 are not
+    // reading fluently yet. Spoken on the first fall at a gap and then
+    // every third, so a child stuck on one gap is not nagged each time.
+    const text = pit.hint || 'Splash! Hold jump to leap farther';
+    this._tip = { text, age: 0 };
+    pit._falls = (pit._falls || 0) + 1;
+    if (pit._falls % 3 === 1) this.audio?.speak?.(text.replace(/—/g, ','));
+  }
+
+  _drawTip(ctx) {
+    const tip = this._tip;
+    if (!tip) return;
+    if (++tip.age > 200) { this._tip = null; return; }
+    const alpha = Math.min(1, tip.age / 8, (200 - tip.age) / 30);
+    const size = Math.max(15, Math.min(22, Math.round(this.W / 30)));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `900 ${size}px ${window.UI?.THEME?.font || 'system-ui'}`;
+    const w = Math.min(this.W - 32, ctx.measureText(tip.text).width + 40);
+    const h = size + 22;
+    const x = (this.W - w) / 2;
+    const y = Math.round(this.H * 0.2);
+    ctx.fillStyle = 'rgba(8,30,44,0.82)';
+    ctx.strokeStyle = 'rgba(128,216,255,0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill(); ctx.stroke();
+    if (window.UI) UI.text(ctx, tip.text, this.W / 2, y + h / 2, w - 24, size, '#E1F5FE', 'center');
+    ctx.restore();
+  }
+
   // ── Stomp an enemy (shared for ground + flying) ──────────────
   _doStomp(ex, ey) {
     this._stompCombo++;
@@ -2809,6 +3031,7 @@ class RunnerEngine {
       const qb = this.questionBlocks[i];
       if (qb.isVisible(this.W)) qb.draw(ctx);
     }
+    if (this.thorns.length) this._drawThorns(ctx);
 
     // Coins
     for (let i = 0; i < this.coins.length; i++) {
@@ -3150,10 +3373,53 @@ class RunnerEngine {
       ctx.lineTo(x + 12, gy + 16);
       ctx.fill();
     }
+
+    for (const pit of this.pits) {
+      const sx = pit.x - this.camOffset;
+      if (sx > W || sx + pit.w < 0) continue;
+      this._drawPit(ctx, sx, pit.w, gy, gc);
+    }
+  }
+
+  // A gap reads as a gap: dark banks falling to moving water, with the
+  // grass lip drawn over the edge so the rim is obvious.
+  _drawPit(ctx, sx, w, gy, gc) {
+    const bottom = this.H;
+    if (!this._pitGrad || this._pitGradY !== gy) {
+      const g = ctx.createLinearGradient(0, gy, 0, bottom);
+      g.addColorStop(0, '#1b2a22');
+      g.addColorStop(1, '#070d0a');
+      const water = ctx.createLinearGradient(0, gy + R_GROUND_H * 0.5, 0, bottom);
+      water.addColorStop(0, '#4aa3c7');
+      water.addColorStop(1, '#1b4a66');
+      this._pitGrad = g; this._waterGrad = water; this._pitGradY = gy;
+    }
+    ctx.fillStyle = this._pitGrad;
+    ctx.fillRect(sx, gy, w, bottom - gy);
+    const wy = gy + R_GROUND_H * 0.5 + Math.sin(this._age * 0.05) * 2;
+    ctx.fillStyle = this._waterGrad;
+    ctx.fillRect(sx, wy, w, bottom - wy);
+    // ripples drifting downstream
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < Math.ceil(w / 70); i++) {
+      const rx = sx + ((i * 70 + this._age * 0.7) % w);
+      ctx.fillRect(rx, wy + 6 + (i % 3) * 9, Math.min(22, sx + w - rx), 2);
+    }
+    // bank walls
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(sx, gy, 8, bottom - gy);
+    ctx.fillRect(sx + w - 8, gy, 8, bottom - gy);
+    // grass lips curling over each rim
+    ctx.fillStyle = gc;
+    ctx.beginPath();
+    ctx.roundRect(sx - 6, gy, 14, 16, [0, 0, 8, 0]);
+    ctx.roundRect(sx + w - 8, gy, 14, 16, [0, 0, 0, 8]);
+    ctx.fill();
   }
 
   // ── HUD ──────────────────────────────────────────────────────
   _drawHUD(ctx) {
+    this._drawTip(ctx);
     const p = this.player;
     ctx.save();
     const W = this.W, compact = W < 600;

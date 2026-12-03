@@ -49,6 +49,16 @@ grid of buttons:
 | 🛡️ **Echo Duel** | Deflect the words that rhyme — **let the others fly past** | Rhyme |
 | ⚡ **Flash Guard** | The word flashes, then hides; strike the shield that carried it | Sight words |
 
+**Handcrafted runner stages.** Most runner stages are still generated from
+their word list, one section per word, which makes a level with no shape of
+its own (a blind "hold right and jump on a beat" bot clears 29 of 30). Stage
+6, *River Crossing*, is the first built the other way round: the terrain is
+designed first, as gaps, an island, a raft under hanging thorns and bamboo
+steps, and the words are placed into it so each word's sounds trace the path
+to take. Falling in costs a retry, never a heart. Layouts live in
+[`js/levels/stageLayouts.js`](js/levels/stageLayouts.js); check one with
+`npm run autopilot -- --stages 6`, which plays it blind and sighted.
+
 Echo Duel is the one to try first: letting a non-rhyme through is how you
 answer it, so *not acting* is a real move.
 
@@ -108,6 +118,7 @@ npm run lint          # eslint
 npm run profile       # measure frame cost in headless Chromium
 npm run perf:check    # the performance budget CI enforces
 npm run screenshot    # capture gameplay stills for visual review
+npm run autopilot     # can a player who isn't looking clear each runner stage?
 ```
 
 After changing art or audio:
