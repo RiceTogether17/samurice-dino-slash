@@ -9,5 +9,13 @@ const Settings = {
   setRelaxed(on) {
     try { localStorage.setItem('samurice_relaxed', on ? '1' : '0'); } catch (_) { /* private mode */ }
   },
+  // Giri, the companion who chips in after repeated mistakes. On unless
+  // turned off: his help is offered, never required.
+  giri() {
+    try { return localStorage.getItem('samurice_giri') !== '0'; } catch (_) { return true; }
+  },
+  setGiri(on) {
+    try { localStorage.setItem('samurice_giri', on ? '1' : '0'); } catch (_) { /* private mode */ }
+  },
 };
 if (typeof window !== 'undefined') window.Settings = Settings;

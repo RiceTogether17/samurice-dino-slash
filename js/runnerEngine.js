@@ -628,6 +628,7 @@ class RunnerPlatform {
   isVisible(canvasW) { return this.sx + this.w > -10 && this.sx < canvasW + 10; }
 
   draw(ctx, tileSprites) {
+    if (this.hidden) return;
     ctx.save();
     // Cracking bamboo: jitter + fade; broken: falls with spin-less drop
     if (this.fragile && this.breakTimer >= 0 && !this.broken) {
@@ -669,6 +670,18 @@ class RunnerPlatform {
   }
 
   _drawFallback(ctx) {
+    if (this.style === 'bamboo') {
+      // A felled giant stalk lying across a gap: one green trunk with nodes.
+      const g = ctx.createLinearGradient(0, this.sy, 0, this.sy + this.h);
+      g.addColorStop(0, '#9CCC65'); g.addColorStop(0.5, '#689F38'); g.addColorStop(1, '#33691E');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.roundRect(this.sx, this.sy, this.w, this.h, this.h / 2); ctx.fill();
+      ctx.fillStyle = 'rgba(30,60,10,0.55)';
+      for (let nx = this.sx + 40; nx < this.sx + this.w - 10; nx += 70) ctx.fillRect(nx, this.sy, 3, this.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(this.sx + 6, this.sy + 3, this.w - 12, 2);
+      return;
+    }
     if (this.style === 'rice') {
       // Rice bundle: warm yellow-green, rounded
       ctx.fillStyle = '#8BC34A';
@@ -2271,7 +2284,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   // physics all scale with height, so scaling the layout too makes a stage
   // play the same on every screen.
   const k = canvasH / 520;
-  const SCALED = new Set(['x', 'w', 'up', 'from', 'to', 'on', 'flag', 'checkpoint', 'length']);
+  const SCALED = new Set(['x', 'w', 'up', 'from', 'to', 'on', 'flag', 'checkpoint', 'length', 'x0', 'x1']);
   const scale = v => (Array.isArray(v) ? v.map(scale)
     : v && typeof v === 'object'
       ? Object.fromEntries(Object.entries(v).map(([key, val]) =>
@@ -2305,6 +2318,9 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   for (const p of layout.platforms || []) {
     const plat = new RunnerPlatform(p.x, groundY - p.up, p.w, p.style || 'rice');
     plat.h = Math.round(plat.h * k);
+    // A bridge that is not there yet: the giant bamboo it is made of
+    // still stands. Cutting the stalk fells it into place (see _fell).
+    if (p.felled) { plat.felled = true; plat.hidden = true; plat.broken = true; }
     plat.fragile = !!p.fragile;
     plat.icy = !!p.icy;
     items.platforms.push(plat);
@@ -2373,6 +2389,10 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, sp('checkpoint-flag'));
   items.flag = new EndFlag(layout.flag, groundY);
   items.totalWidth = layout.length;
+  items.secret = layout.secret ? { ...layout.secret } : null;
+  items.chambers = (layout.chambers || []).map(c => ({ ...c }));
+  items.bossGate = !!layout.bossGate;
+  items.giri = !!layout.giri;
   // Walkers and flyers cover ground at the same pace against Riku's run
   // (which is k-scaled) on any screen, so a timing that works works everywhere.
   for (const list of [items.minions, items.shellDinos, items.spinyDinos, items.flyingEnemies]) {
@@ -2417,6 +2437,12 @@ class RunnerEngine {
     this.flyingEnemies    = level.flyingEnemies;
     this.springs          = level.springs;
     this.checkpoint       = level.checkpoint;
+    this.secret           = level.secret || null;     // a hidden room's floor span
+    this.secretFound      = false;
+    this.chambers         = level.chambers || [];
+    this._bossGate        = !!level.bossGate;          // boss arrives in-world
+    this._giriOn          = !!level.giri && (typeof Settings === 'undefined' || Settings.giri());
+    this._bambooPush      = 0;
     this._checkpointWorldX = null;  // set when checkpoint is activated
     this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
@@ -2581,6 +2607,8 @@ class RunnerEngine {
     // boss fight uses. It is what makes a hit register as a hit.
     if (this._hitStop > 0) { this._hitStop--; return; }
     this._age++;
+    if (this._gateIntro) { this._updateGateIntro(); return; }
+    this._updateShowcase();
 
     // Screen shake decay
     if (this._screenShake > 0) this._screenShake--;
@@ -2932,7 +2960,14 @@ class RunnerEngine {
 
     // Flag
     this.flag.updateScreen(this.camOffset);
-    if (this.flag.check(this.player)) { this._end('flag'); return; }
+    if (this.flag.check(this.player)) {
+      if (this._bossGate) {
+        // The arrival owns the screen: no stale tip or Giri line over it.
+        this._gateIntro = { age: 0 }; this.player.vx *= 0.5; this._tip = null; this._giri = null;
+        return;
+      }
+      this._end('flag'); return;
+    }
 
     // Particles
     this.particles.forEach(p => p.update());
@@ -3023,6 +3058,7 @@ class RunnerEngine {
     this._tip = { text, age: 0 };
     pit._falls = (pit._falls || 0) + 1;
     if (pit._falls % 3 === 1) this.audio?.speak?.(text.replace(/—/g, ','));
+    if (pit._falls >= 3) this._giriHelpAtGap(pit);
   }
 
   // ── Bamboo Slash ─────────────────────────────────────────────
@@ -3047,6 +3083,7 @@ class RunnerEngine {
     for (let i = this.terrain.length - 1; i >= 0; i--) {
       const t = this.terrain[i];
       if (!t.bamboo || !meets(r, { x: t.x, y: this.groundY - t.up, w: t.w, h: t.up })) continue;
+      if (t.fells) { this._startFell(t); continue; }
       this.terrain.splice(i, 1);           // the same array the player walks on
       (this._fallenBamboo ||= []).push({ ...t, age: 0 });
       this._screenShake = Math.max(this._screenShake, 8);
@@ -3383,7 +3420,7 @@ class RunnerEngine {
 
     // Flag
     if (this.flag.sx < this.W + 100 && this.flag.sx > -100) {
-      this.flag.draw(ctx, this.groundY);
+      if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY);
     }
 
     // Phase 7: shockwave rings drawn behind dust (ground-level ellipses)
@@ -3720,7 +3757,9 @@ class RunnerEngine {
       for (const t of this._fallenBamboo) this._drawBamboo(ctx, t, ++t.age);
       ArrayOps.compact(this._fallenBamboo, t => t.age < 40);
     }
+    this._drawChambers(ctx);
     for (const t of this.terrain) {
+      if (t.bamboo && t._felling != null) { this._drawFelling(ctx, t); continue; }
       if (t.bamboo) { this._drawBamboo(ctx, t); continue; }
       const sx = t.x - this.camOffset;
       if (sx > this.W || sx + t.w < 0) continue;
@@ -3814,6 +3853,8 @@ class RunnerEngine {
     ctx.restore();
 
     // ── Pause overlay (drawn after HUD so it covers everything)
+    this._drawGateIntro(ctx);
+    this._drawGiri(ctx);
     if (this._paused) { this._drawPauseOverlay(ctx); }
 
     // ── Boost bar (center-bottom when active)
@@ -5686,3 +5727,243 @@ class EndlessRunnerEngine {
 }
 // Endless pauses with the same panel as the campaign.
 EndlessRunnerEngine.prototype._drawPauseOverlay = RunnerEngine.prototype._drawPauseOverlay;
+
+// ─────────────────────────────────────────────────────────────
+// BAMBOO DOJO SHOWCASE — the giant bamboo that falls as a bridge, the
+// secret room, the boss who arrives in the level, and Giri.
+// Only stages whose layout asks for them use these (stage 10 for now).
+// ─────────────────────────────────────────────────────────────
+const R_FELL_FRAMES = 30;    // a cut giant stalk takes half a second to fall
+const R_GATE_INTRO  = 170;   // frames of the boss's arrival before the fight
+const R_GIRI_SHOW   = 260;   // frames a Giri line stays up
+
+Object.assign(RunnerEngine.prototype, {
+  // Cut: the stalk stays a wall while it topples, so Riku cannot walk into
+  // the gap before the bridge is there.
+  _startFell(t) {
+    if (t._felling != null) return;
+    t._felling = 0;
+    this._screenShake = Math.max(this._screenShake, 8);
+    this.bambooCut = (this.bambooCut || 0) + 1;
+    this.particles.push(new RunnerParticle(t.x - this.camOffset + t.w / 2, this.groundY - this.H * 0.45, '🎋 TIMBER!', '#C5E1A5', -3));
+    this.audio?.sfxGroundPound?.();
+  },
+
+  _fell(t) {
+    const i = this.terrain.indexOf(t);
+    if (i >= 0) this.terrain.splice(i, 1);
+    // The bridge is the hidden platform that starts at the stalk's foot.
+    const bridge = this.platforms
+      .filter(q => q.felled && q.hidden && q.worldX >= t.x - t.w && q.worldX <= t.x + t.w * 2)
+      .sort((a, b) => Math.abs(a.worldX - t.x) - Math.abs(b.worldX - t.x))[0];
+    if (bridge) { bridge.hidden = false; bridge.broken = false; }
+    this.timberFelled = (this.timberFelled || 0) + 1;
+    this._screenShake = Math.max(this._screenShake, 16);
+    for (let n = 0; n < 8 && bridge; n++) {
+      this.dustParticles.push(new DustParticle(bridge.sx + (bridge.w * n) / 8, this.groundY));
+    }
+  },
+
+  _updateShowcase() {
+    for (const t of this.terrain) {
+      if (t._felling != null && ++t._felling >= R_FELL_FRAMES) { this._fell(t); break; }
+    }
+    // Secret room: found by standing on its floor.
+    const p = this.player;
+    if (this.secret && !this.secretFound && p.onGround && !p._standingOn) {
+      const cx = p.worldX + p.w / 2;
+      if (cx > this.secret.x0 && cx < this.secret.x1) {
+        this.secretFound = true;
+        this.score += 500;
+        this.particles.push(new RunnerParticle(this.W / 2, this.H * 0.3, '🏯 SECRET DOJO! +500', '#FFD54F', -2.5, 0, 90));
+        this._tip = { text: 'You found the secret dojo!', age: 0 };
+        this.audio?.sfxCheckpoint?.();
+        this.progress?.recordSecret?.(this.stage.id);
+        this._giriSay('A secret room! I always knew you were nosy.', 'secret');
+      }
+    }
+    if (!this._giriOn) return;
+    if (this._giri && this._giri.age < R_GIRI_SHOW) this._giri.age++;
+    // Pushing at bamboo without swinging: Giri has a word.
+    const ahead = this.terrain.find(t => t.bamboo && t._felling == null
+      && Math.abs(t.x - (p.worldX + p.w - p._footInset())) < 14 * p.k);
+    if (ahead && this.keys.right && p.onGround && !(p._slashFrames > 0)) {
+      if (++this._bambooPush === 150) {
+        this._giriSay('Psst, Riku! Bamboo is scared of swords. Press SLASH!', 'bamboo');
+      }
+    } else if (!ahead) this._bambooPush = 0;
+    // Hearts lost: after the second, a hint about whoever is nearest.
+    if (this._lastHp != null && p.hp < this._lastHp) {
+      this._hurts = (this._hurts || 0) + 1;
+      if (this._hurts % 2 === 0) {
+        const near = list => list.some(e => !e.defeated && Math.abs(e.sx - p.screenX) < this.W * 0.3);
+        if (near(this.spinyDinos)) this._giriSay('Spiny dinos are pointy on top. Jump OVER, not on!', 'spiny');
+        else this._giriSay('Ouch! Jump on dinos from above, or SLASH them.', 'hurt' + this._hurts);
+      }
+    }
+    this._lastHp = p.hp;
+  },
+
+  // Giri's line: once per topic, shown for a few seconds, read aloud.
+  _giriSay(text, topic) {
+    if (!this._giriOn) return false;
+    this._giriSaid ||= new Set();
+    if (this._giriSaid.has(topic)) return false;
+    this._giriSaid.add(topic);
+    this._giri = { text, age: 0 };
+    this.giriLines = (this.giriLines || 0) + 1;
+    this.audio?.speak?.(text);
+    return true;
+  },
+
+  // Third fall at the same gap: Giri lends a hand. A rice-ball step in the
+  // middle of the gap halves the jump; over a river he just says to wait.
+  _giriHelpAtGap(pit) {
+    if (!this._giriOn || pit._giriStep) return;
+    const raft = this.movingPlatforms.some(mp => mp.worldX < pit.x + pit.w && mp.worldX + mp.w > pit.x);
+    if (raft) { this._giriSay('The raft is slow. Like me before breakfast. Wait for it!', 'raft'); return; }
+    const k = this.player.k || 1;
+    const w = Math.round(110 * k);
+    const step = new RunnerPlatform(Math.round(pit.x + pit.w / 2 - w / 2), this.groundY - Math.round(40 * k), w, 'rice');
+    step.h = Math.round(20 * k);
+    step.giri = true;
+    step.updateScreen(this.camOffset);
+    this.platforms.push(step);
+    pit._giriStep = step;
+    this.giriSteps = (this.giriSteps || 0) + 1;
+    this._giri = null; this._giriSaid?.delete('gap');
+    this._giriSay('I made you a rice-ball step. Please do not eat it.', 'gap');
+  },
+
+  // The boss lands at the dojo gate; the fight follows without a cut to
+  // black (SlashGame skips its title card for a boss-gate stage).
+  _updateGateIntro() {
+    const g = this._gateIntro, p = this.player;
+    g.age++;
+    p.vx *= 0.85;
+    p.applyInput({}, this.levelW);
+    p.update(this.groundY, this.platforms);
+    p.screenX = p.worldX - this.camOffset;
+    if (g.age === 60) { this._screenShake = 22; this.audio?.sfxGroundPound?.(); }
+    if (this._screenShake > 0) this._screenShake--;
+    if (g.age >= R_GATE_INTRO) this._end('flag');
+  },
+
+  _drawGateIntro(ctx) {
+    const g = this._gateIntro;
+    if (!g) return;
+    const W = this.W, H = this.H, gy = this.groundY;
+    const spr = this.sprites?.[this.stage.bossFile];
+    const bh = H * 0.42, bw = spr && spr.naturalWidth ? bh * spr.naturalWidth / spr.naturalHeight : bh;
+    const bx = Math.min(W - bw - 20, this.flag.sx - bw * 0.2);
+    // Drops from the sky, lands at frame 60, then stands.
+    const t = Math.min(1, g.age / 60);
+    const by = (gy - bh) * (t * t) - bh * (1 - t * t);
+    ctx.save();
+    ctx.fillStyle = `rgba(20,0,10,${Math.min(0.35, g.age / 200)})`;
+    ctx.fillRect(0, 0, W, H);
+    if (spr && spr.complete && spr.naturalWidth) ctx.drawImage(spr, bx, by, bw, bh);
+    if (g.age > 60) {
+      const a = Math.min(1, (g.age - 60) / 20);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(10,6,14,0.85)';
+      ctx.fillRect(0, H * 0.08, W, H * 0.14);
+      ctx.fillStyle = '#FFD54F';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(H * 0.06)}px sans-serif`;
+      ctx.fillText(`${this.stage.bossName || 'The Guardian'} blocks the dojo!`, W / 2, H * 0.15);
+    }
+    // The last moments brighten to white; the battle fades in from it.
+    if (g.age > R_GATE_INTRO - 30) {
+      ctx.globalAlpha = (g.age - (R_GATE_INTRO - 30)) / 30;
+      ctx.fillStyle = '#FFF8E1';
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  },
+
+  // A torii: two red posts, two beams. Drawn at the flag's place.
+  _drawDojoGate(ctx) {
+    const k = this.player.k || 1, gy = this.groundY;
+    const x = this.flag.sx, w = 150 * k, h = 250 * k, post = 16 * k;
+    ctx.save();
+    ctx.fillStyle = '#C62828';
+    ctx.fillRect(x, gy - h, post, h);
+    ctx.fillRect(x + w - post, gy - h, post, h);
+    ctx.fillRect(x - 20 * k, gy - h - 4 * k, w + 40 * k, 18 * k);
+    ctx.fillRect(x - 4 * k, gy - h * 0.78, w + 8 * k, 12 * k);
+    ctx.fillStyle = '#212121';
+    ctx.fillRect(x - 24 * k, gy - h - 12 * k, w + 48 * k, 9 * k);
+    ctx.restore();
+  },
+
+  _drawFelling(ctx, t) {
+    const pivotX = t.x + t.w / 2 - this.camOffset;
+    const u = Math.min(1, t._felling / R_FELL_FRAMES);
+    ctx.save();
+    ctx.translate(pivotX, this.groundY);
+    ctx.rotate((Math.PI / 2) * u * u);             // slow start, fast finish
+    ctx.translate(-pivotX, -this.groundY);
+    this._drawBamboo(ctx, t);
+    ctx.restore();
+  },
+
+  // The room under a walkway: a dark wooden interior with lanterns, so
+  // a player walking above can see there is something down there.
+  _drawChambers(ctx) {
+    for (const c of this.chambers) {
+      const x0 = c.x0 - this.camOffset, x1 = c.x1 - this.camOffset;
+      if (x1 < 0 || x0 > this.W) continue;
+      const top = this.groundY - c.up;
+      ctx.save();
+      ctx.fillStyle = 'rgba(40,24,16,0.82)';
+      ctx.fillRect(x0, top, x1 - x0, c.up);
+      ctx.strokeStyle = 'rgba(120,80,50,0.5)'; ctx.lineWidth = 2;
+      for (let x = x0 + 40; x < x1; x += 80) { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, this.groundY); ctx.stroke(); }
+      const k = this.player.k || 1;
+      for (let x = x0 + 90; x < x1 - 40; x += 240) {
+        const glow = 0.6 + 0.2 * Math.sin(this._age * 0.05 + x);
+        ctx.fillStyle = `rgba(255,152,0,${glow})`;
+        ctx.beginPath(); ctx.ellipse(x, top + 50 * k, 12 * k, 16 * k, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+  },
+
+  // Giri's line in a bubble at the bottom left. Giri's own art is drawn
+  // only if it is in the sprite set (assets/sprites/giri.webp): this code
+  // does not invent a look for an established character.
+  _drawGiri(ctx) {
+    const g = this._giri;
+    if (!g || g.age >= R_GIRI_SHOW) return;
+    const H = this.H, W = this.W;
+    const a = Math.min(1, g.age / 12, (R_GIRI_SHOW - g.age) / 20);
+    const spr = this.sprites?.giri;
+    const art = spr && spr.complete && spr.naturalWidth ? H * 0.16 : 0;
+    const fs = Math.max(13, Math.round(H * 0.034));
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = `bold ${fs}px sans-serif`;
+    const maxW = Math.min(W * 0.62, 520);
+    const words = g.text.split(' '), lines = [];
+    let line = '';
+    for (const w of words) {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+    }
+    lines.push(line);
+    const bw = maxW + 24, bh = (lines.length + 1) * fs * 1.25 + 16;
+    // Top centre, under the tip banner: clear of Riku, the stage label
+    // and the touch controls, which all live along the bottom.
+    const x = (W - bw) / 2 + art / 2, y = H * 0.31;
+    if (art) ctx.drawImage(spr, x - art - 6, y, art * spr.naturalWidth / spr.naturalHeight, art);
+    ctx.fillStyle = 'rgba(255,253,245,0.96)';
+    ctx.strokeStyle = '#5D4037'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, bw, bh, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#BF360C'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('Giri', x + 12, y + 8);
+    ctx.fillStyle = '#3E2723';
+    lines.forEach((l, i) => ctx.fillText(l, x + 12, y + 8 + (i + 1) * fs * 1.25));
+    ctx.restore();
+  },
+});

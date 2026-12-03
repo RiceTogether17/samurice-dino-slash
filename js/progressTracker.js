@@ -556,6 +556,17 @@ class ProgressTracker {
     this._save();
   }
 
+  // A stage's secret room, found at least once. Shown nowhere yet beyond
+  // the moment itself; kept so a later map can mark it.
+  recordSecret(stageId) {
+    this.data.secrets ||= {};
+    if (this.data.secrets[stageId]) return false;
+    this.data.secrets[stageId] = Date.now();
+    this._save();
+    return true;
+  }
+  hasSecret(stageId) { return !!this.data.secrets?.[stageId]; }
+
   recordRunnerComplete(stageId, coinsCollected) {
     const s = this.getStage(stageId);
     s.coinsCollected = Math.max(s.coinsCollected, coinsCollected);

@@ -823,6 +823,11 @@ class SlashGame {
         Settings.setRelaxed(!Settings.relaxed());
         return;
       }
+      const gt = this._giriToggleRect;
+      if (gt && mx >= gt.x && mx <= gt.x + gt.w && my >= gt.y && my <= gt.y + gt.h) {
+        Settings.setGiri(!Settings.giri());
+        return;
+      }
       const ids = PHONICS_DATA.stagesInWorld(this._worldSel + 1);
       const cards = this._stageCardRects || [];
       cards.forEach((r, i) => {
@@ -1795,6 +1800,9 @@ class SlashGame {
     this._stageBackRect = UI.ghost(ctx, '‹ Worlds', 56, 10);
     const relaxed = Settings.relaxed();
     this._relaxedToggleRect = UI.ghost(ctx, relaxed ? 'Relaxed: ON' : 'Relaxed: OFF', W - 180, 10);
+    // Giri's help after repeated mistakes: on unless a family turns it off.
+    const [gx, gy] = W < 600 ? [W - 180, H - 52] : [W - 320, 10]; // narrow: clear of the back button
+    this._giriToggleRect = UI.ghost(ctx, Settings.giri() ? 'Giri: ON' : 'Giri: OFF', gx, gy);
     UI.heading(ctx, world.name, W, W < 600 ? 61 : 43, { size: Math.min(27, W * 0.056) });
     UI.text(ctx, world.skill, W / 2, W < 600 ? 111 : 94, W - 32, 12, UI.THEME.gold, 'center');
     const listX = wide ? Math.round(W * 0.42) : 16;
@@ -1924,6 +1932,14 @@ class SlashGame {
       this._lastRunnerHp = this.runner?.player?.hp ?? 0;
       this.progress.recordRunnerComplete(this.stageId, this.runner.getCollectedCount());
       const scoreMsg = this._lastRunnerScore > 0 ? `\n⭐ Runner Score: ${this._lastRunnerScore.toLocaleString()}` : '';
+      if (this.runner._bossGate) {
+        // The boss already arrived in the level (RunnerEngine._drawGateIntro)
+        // and the screen is white: no title card, straight into the fight,
+        // which fades in from there.
+        this.runner.destroy(); this.runner = null; this._hideDpad();
+        this._startBattle(coins);
+        return;
+      }
       this._startTransition(
         `🦖 ${PHONICS_DATA.stageList[this.stageId - 1].bossName} appears!\n⚔️ Time to BLEND!${scoreMsg}`,
         () => this._startBattle(coins),
