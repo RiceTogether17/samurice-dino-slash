@@ -201,7 +201,7 @@ class EndlessBattleEngine {
     // them through the gate, but must never be scored as their blending.
     // (result 'assisted')
     if (this._autoBlend) { this._result = 'assisted'; this._showResult(false); return; }
-    const timeUsed = (performance.now() - this._startTime) / 1000;
+    const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
     const isPerfect = timeUsed < this.timeLimit * 0.5 && this._wrongCount === 0;
     this._result = isPerfect ? 'perfect' : 'good';
     this._showResult(isPerfect);
@@ -299,7 +299,7 @@ class EndlessBattleEngine {
       document.removeEventListener('keydown', this._kbHandler);
       this._kbHandler = null;
     }
-    const timeUsed = (performance.now() - this._startTime) / 1000;
+    const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
     this.overlay.classList.remove('active');
     this.overlay.innerHTML = '';
     if (this.onDone) this.onDone(this._result, timeUsed);

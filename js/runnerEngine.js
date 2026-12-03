@@ -2400,6 +2400,7 @@ class RunnerEngine {
     this.springs          = level.springs;
     this.checkpoint       = level.checkpoint;
     this._checkpointWorldX = null;  // set when checkpoint is activated
+    this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
     this.minions          = level.minions;
     this.shellDinos       = level.shellDinos  || [];
@@ -2428,7 +2429,8 @@ class RunnerEngine {
     this.timeLeft          = 120;
     // Relaxed Mode promises "no time pressure" — that must include the
     // runner, not just the battle. Timer neither ticks nor displays.
-    this._relaxedMode      = localStorage.getItem('samurice_relaxed') === '1';
+    // (Unset means ON, as the menu button and the battles have always shown.)
+    this._relaxedMode      = Settings.relaxed();
 
     // Equipped shop items render in-game so purchases feel real:
     // hat on Riku's head, companion trailing behind, sword icon in HUD.
@@ -2441,6 +2443,7 @@ class RunnerEngine {
     // Score, lives, combo stomp
     this.score      = 0;
     this.lives      = 3;
+    this._startWorldX = this.player?.worldX ?? Math.round(this.W * 0.12);
     this._stompCombo = 0;
     this._stompComboTimer = 0;
     this._screenShake = 0;   // frames of screen shake remaining
@@ -2482,7 +2485,7 @@ class RunnerEngine {
     hold(leftBtn,  'left');
     hold(rightBtn, 'right');
     // Jump: variable height — press to jump, release to cut
-    const doJump  = (e) => { e.preventDefault(); this.player.jump(this.audio); jumpBtn.classList.add('held'); };
+    const doJump  = (e) => { e.preventDefault(); if (this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
     const endJump = (e) => { e.preventDefault(); this.player.releaseJump(); jumpBtn.classList.remove('held'); };
     jumpBtn.addEventListener('touchstart', doJump,  { passive: false, signal: this._dpadAbort.signal });
     jumpBtn.addEventListener('touchend',   endJump, { passive: false, signal: this._dpadAbort.signal });
@@ -2646,13 +2649,15 @@ class RunnerEngine {
 
     if (!this.player.alive) {
       this._screenShake = 20;
-      // Checkpoint respawn: use it if activated and player has extra lives
-      if (this._checkpointWorldX !== null && this.lives > 1) {
+      // A spare life always means another try: from the checkpoint if he
+      // reached it, else from the start. (The HUD shows "3 lives"; before,
+      // dying ahead of the checkpoint ended the stage with lives left.)
+      if (this.lives > 1) {
         this.lives--;
         this.player.hp          = 2;
         // Fully on the ground at the checkpoint, whatever he died doing:
         // mid-jump, riding a raft, sliding on ice, over a gap.
-        this._setDown(this._checkpointWorldX);
+        this._setDown(this._checkpointWorldX ?? this._startWorldX);
         this.player.invincible  = 120;
         this.player._groundPoundLanded = false;
         // Clear all power-up state so bonuses don't carry over after death
@@ -4399,6 +4404,7 @@ class EndlessRunnerEngine {
 
     // Flags
     this.done    = false;
+    this._paused = false;
     this.outcome = null; // 'gate' | 'dead'
     this._pendingGateData = null; // word data for battle
 
@@ -4411,7 +4417,9 @@ class EndlessRunnerEngine {
     this._dpadAbort = new AbortController();
     const sig = { signal: this._dpadAbort.signal };
     const onKey = (e) => {
-      if (Input.actionOf(e.code) !== 'jump') return;
+      const a = Input.actionOf(e.code);
+      if (a === 'pause') { e.preventDefault(); if (e.type === 'keydown' && !e.repeat) this._togglePause(); return; }
+      if (a !== 'jump' || this._paused) return;
       e.preventDefault();
       if (e.type === 'keydown' && !e.repeat) this.player.jump(this.audio);
       if (e.type === 'keyup') this.player.releaseJump();
@@ -4442,7 +4450,7 @@ class EndlessRunnerEngine {
     this._dpadAbort = new AbortController();
     const sig = { signal: this._dpadAbort.signal };
     // Only jump button matters for endless
-    const doJump  = (e) => { e.preventDefault(); this.player.jump(this.audio); jumpBtn.classList.add('held'); };
+    const doJump  = (e) => { e.preventDefault(); if (this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
     const endJump = (e) => { e.preventDefault(); this.player.releaseJump(); jumpBtn.classList.remove('held'); };
     jumpBtn.addEventListener('touchstart', doJump,  { passive:false, signal:this._dpadAbort.signal });
     jumpBtn.addEventListener('touchend',   endJump, sig);
@@ -4855,8 +4863,15 @@ class EndlessRunnerEngine {
   }
 
   // ── Main update ──────────────────────────────────────────────
+  // Pause, as in the campaign. The pause button and auto-pause on a
+  // hidden tab both called this, and it did not exist (a TypeError).
+  _togglePause() {
+    this._paused = !this._paused;
+    if (this._paused) this.player.releaseJump?.();
+  }
+
   update(dt = 1 / 60) {
-    if (this.done) return;
+    if (this.done || this._paused) return;
     const dtScale = Math.max(0.5, Math.min(2.0, dt * 60));
     this._age += dtScale;
 
@@ -5160,6 +5175,11 @@ class EndlessRunnerEngine {
 
   // ── Drawing ───────────────────────────────────────────────────
   draw() {
+    this._drawScene();
+    if (this._paused) this._drawPauseOverlay(this.ctx);
+  }
+
+  _drawScene() {
     const ctx  = this.ctx;
     const W    = this.W, H = this.H;
     const zone = this._currentZone;
@@ -5643,3 +5663,5 @@ class EndlessRunnerEngine {
     if (this._dpadAbort) this._dpadAbort.abort();
   }
 }
+// Endless pauses with the same panel as the campaign.
+EndlessRunnerEngine.prototype._drawPauseOverlay = RunnerEngine.prototype._drawPauseOverlay;

@@ -114,7 +114,7 @@
       // Relaxed mode is the default for new readers: runes hold position
       // instead of advancing, so nothing is lost by thinking for a while.
       this.relaxed = true;
-      try { this.relaxed = localStorage.getItem('samurice_relaxed') !== '0'; } catch (_) {}
+      this.relaxed = typeof Settings !== 'undefined' ? Settings.relaxed() : true;
 
       // Each mechanic is taught once, the first time it ever appears. Without
       // this a child meets "cut the word between its sounds" with no idea

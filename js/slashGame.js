@@ -820,8 +820,7 @@ class SlashGame {
       // Relaxed mode toggle (top-right button)
       const rt = this._relaxedToggleRect;
       if (rt && mx >= rt.x && mx <= rt.x + rt.w && my >= rt.y && my <= rt.y + rt.h) {
-        const next = localStorage.getItem('samurice_relaxed') === '1' ? '0' : '1';
-        localStorage.setItem('samurice_relaxed', next);
+        Settings.setRelaxed(!Settings.relaxed());
         return;
       }
       const ids = PHONICS_DATA.stagesInWorld(this._worldSel + 1);
@@ -1418,7 +1417,7 @@ class SlashGame {
   // ── Auto-pause when page becomes hidden ──────────────────────
   _autoPauseOnHidden() {
     const s = this.state;
-    const isGameplay = s === 'runner' || s === 'battle' || s === 'endless-runner' || s === 'endless-battle';
+    const isGameplay = s === 'runner' || s === 'battle' || s === 'review' || s === 'endless-runner' || s === 'endless-battle';
     if (!isGameplay) return;
     if (s === 'runner' && this.runner && !this.runner._paused) {
       this.runner._paused = true;
@@ -1430,6 +1429,9 @@ class SlashGame {
     }
     if (s === 'endless-runner' && this.endlessRunner && !this.endlessRunner._paused) {
       this.endlessRunner._paused = true;
+    }
+    if (s === 'review' && this.review && !this.review._paused) {
+      this.review._paused = true;
     }
     // endless-battle has no explicit pause but its timer is performance.now() based;
     // nothing more to do — user must manually resume via pause button.
@@ -1791,7 +1793,7 @@ class SlashGame {
     UI.scene(ctx, this.sprites[first.bg], W, H, this._sceneHolders.stageSelect, `stages-${world.id}`, 0.8);
     const wide = W >= 720;
     this._stageBackRect = UI.ghost(ctx, '‹ Worlds', 56, 10);
-    const relaxed = localStorage.getItem('samurice_relaxed') !== '0';
+    const relaxed = Settings.relaxed();
     this._relaxedToggleRect = UI.ghost(ctx, relaxed ? 'Relaxed: ON' : 'Relaxed: OFF', W - 180, 10);
     UI.heading(ctx, world.name, W, W < 600 ? 61 : 43, { size: Math.min(27, W * 0.056) });
     UI.text(ctx, world.skill, W / 2, W < 600 ? 111 : 94, W - 32, 12, UI.THEME.gold, 'center');
@@ -3859,6 +3861,11 @@ document.addEventListener('keydown', (e) => {
       _slashGameInstance.runner._togglePause();
     } else if (s === 'battle' && _slashGameInstance.battle) {
       _slashGameInstance.battle._togglePause();
+    } else if (s === 'review' && _slashGameInstance.review) {
+      _slashGameInstance.review._togglePause();
+    } else if (s === 'endless-runner' && _slashGameInstance.endlessRunner) {
+      // Same key, same pause, in every mode (Endless had only its button).
+      _slashGameInstance.endlessRunner._togglePause();
     }
   }
   // Q while paused → quit to world map

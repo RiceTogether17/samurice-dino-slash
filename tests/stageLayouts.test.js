@@ -8,10 +8,11 @@ const { STAGE_LAYOUTS } = loadScript('js/levels/stageLayouts.js', { capture: ['S
 
 const noop = () => {};
 const { ArrayOps } = loadScript('js/core/arrays.js');
+const { Settings } = loadScript('js/core/settings.js', { capture: ['Settings'] });
 const engine = loadScript('js/runnerEngine.js', {
   capture: ['generateRunnerLevel', 'RunnerPlayer', 'RunnerEngine', 'MovingPlatform', 'R_GROUND_H'],
   STAGE_LAYOUTS,
-  ArrayOps,
+  ArrayOps, Settings,
   document: { addEventListener: noop, removeEventListener: noop },
   AbortController: class { constructor() { this.signal = {}; } abort() {} },
 });
