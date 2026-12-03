@@ -1195,16 +1195,7 @@ class SlashGame {
 
   _updateReview() {
     if (!this.review) { this.state = 'mode-select'; return; }
-    const STEP = 1 / 60;
-    const dt = this._frameDtSec || STEP;
-    this._reviewAccum = Math.min((this._reviewAccum || 0) + dt, STEP * 3);
-    let steps = 0;
-    while (this._reviewAccum >= STEP && steps < 2) {
-      this.review.update(STEP);
-      this._reviewAccum -= STEP;
-      steps++;
-    }
-    if (steps === 0) { this.review.update(dt); this._reviewAccum = 0; }
+    this._simulate('review', step => this.review.update(step));
     this.review.draw();
     if (!this.review.done) return;
 
@@ -1461,6 +1452,13 @@ class SlashGame {
                 this.state === 'endless-runner' || this.state === 'endless-battle')) {
       this.audio.stopMusic();
     }
+  }
+
+  // One fixed-step clock per mode, shared logic for all of them.
+  _simulate(mode, fn) {
+    const clocks = this._clocks || (this._clocks = {});
+    const clock = clocks[mode] || (clocks[mode] = new FixedStep());
+    return clock.advance(this._frameDtSec || 1 / 60, fn);
   }
 
   // ── MAIN LOOP ─────────────────────────────────────────────────
@@ -1902,25 +1900,9 @@ class SlashGame {
       return;
     }
 
-    // Fixed-step physics. Entity motion is tuned in per-frame units, so
-    // driving it straight from wall-clock dt makes the game literally run
-    // slower whenever frames are dropped. Stepping a fixed 1/60 s and
-    // carrying the remainder keeps play at real-time pace instead.
-    //
-    // Catch-up is capped at two steps: past that, a device that cannot keep
-    // up would be asked to simulate ever more per frame, fall further behind,
-    // and spiral. Better to let a genuinely slow device run slightly slow.
-    const STEP = 1 / 60;
-    this._runnerAccum = Math.min((this._runnerAccum || 0) + _dt, STEP * 3);
-    let steps = 0;
-    while (this._runnerAccum >= STEP && steps < 2) {
-      this.runner.update(STEP);
-      this._runnerAccum -= STEP;
-      steps++;
-    }
-    // Never skip a frame entirely — a dt shorter than one step still needs
-    // the world advanced once, or input would feel dropped.
-    if (steps === 0) { this.runner.update(_dt); this._runnerAccum = 0; }
+    // Fixed-step physics (see js/core/fixedStep.js): motion is tuned in
+    // per-frame units, so it must advance in whole 1/60s steps.
+    this._simulate('runner', step => this.runner.update(step));
     this.runner.draw();
     this._updateTutorial(_dt);
     this._drawTutorialOverlay(this.ctx);
@@ -2105,19 +2087,9 @@ class SlashGame {
   // ── BATTLE UPDATE ────────────────────────────────────────────
   _updateBattle() {
     if (!this.battle) return;
-    // Combat is real-time now, so it needs the same fixed-step treatment the
-    // runner has: sounds close on the player at a rate that must not depend
-    // on how many frames the device managed to draw.
-    const STEP = 1 / 60;
-    const dt = this._frameDtSec || STEP;
-    this._battleAccum = Math.min((this._battleAccum || 0) + dt, STEP * 3);
-    let steps = 0;
-    while (this._battleAccum >= STEP && steps < 2) {
-      this.battle.update(STEP);
-      this._battleAccum -= STEP;
-      steps++;
-    }
-    if (steps === 0) { this.battle.update(dt); this._battleAccum = 0; }
+    // Combat is real-time: sounds close on the player at a rate that must
+    // not depend on how many frames the device managed to draw.
+    this._simulate('battle', step => this.battle.update(step));
     this.battle.draw();
     if (this.audio && this.battle?.bossMaxHp) {
       const intensity = 1 - (this.battle.bossHp / this.battle.bossMaxHp);
@@ -3039,7 +3011,10 @@ class SlashGame {
   _updateEndlessRunner() {
     const runner = this.endlessRunner;
     if (!runner) { this.state = 'mode-select'; return; }
-    runner.update(this._frameDtSec || (1 / 60));
+    // Same clock as the campaign: the endless run's jumps are per-frame
+    // physics, and its scroll used a dt scale; one fixed step keeps the two
+    // in agreement at any refresh rate.
+    this._simulate('endless', step => { if (!runner.done) runner.update(step); });
     if (runner.done) {
       if (runner.outcome === 'gate' && runner.hasPendingGate()) {
         this._startEndlessBattle();
@@ -3095,14 +3070,15 @@ class SlashGame {
     const runner = this.endlessRunner;
     const word = this.endlessBattle?.word;
     const isPerfect = result === 'perfect';
-    const success = result === 'perfect' || result === 'good';
-    // Record blend in progress
-    if (word) this.progress.recordBlend(null, word.word, success, isPerfect);
-    // Update combo in runner
-    if (runner && success) {
-      runner.addCombo(isPerfect, word?.word);
-    } else if (runner && !success) {
-      runner.breakCombo();
+    // An auto-blend power-up built the word: the run goes on through the
+    // gate, but nothing is recorded as the child's own blending — no blend
+    // count, no achievement progress, no combo either way.
+    const assisted = result === 'assisted';
+    const success = assisted || result === 'perfect' || result === 'good';
+    if (word && !assisted) this.progress.recordBlend(null, word.word, success, isPerfect);
+    if (runner && !assisted) {
+      if (success) runner.addCombo(isPerfect, word?.word);
+      else runner.breakCombo();
     }
     // Check perfect run count for achievements
     if (runner) this.progress.recordPerfectBlends(runner._perfectBlends);

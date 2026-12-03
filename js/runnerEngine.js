@@ -2502,20 +2502,25 @@ class RunnerEngine {
 
   // ── Keyboard input ────────────────────────────────────────────
   _bindInput() {
-    const isJump = (e) => e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW';
+    // Keys come from the shared map (js/core/input.js).
+    const act = (e) => Input.actionOf(e.code);
     this._kd = (e) => {
-      if (e.code === 'KeyP') { e.preventDefault(); this._togglePause(); return; }
+      const a = act(e);
+      if (!a) return;
+      e.preventDefault();
+      if (a === 'pause') { if (!e.repeat) this._togglePause(); return; }
       if (this._paused) return; // swallow all other input while paused
-      if (isJump(e)) { e.preventDefault(); this.player.jump(this.audio); }
-      if (e.code === 'ArrowDown'  || e.code === 'KeyS') { e.preventDefault(); this.player.groundPound(); }
-      if ((e.code === 'KeyX' || e.code === 'KeyJ' || e.code === 'KeyK') && !e.repeat) { e.preventDefault(); this.player.slash(this.audio); }
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.keys.right = true; }
-      if (e.code === 'ArrowLeft'  || e.code === 'KeyA') { this.keys.left  = true; }
+      if (a === 'jump' && !e.repeat) this.player.jump(this.audio);
+      if (a === 'down' && !e.repeat) this.player.groundPound();
+      if (a === 'slash' && !e.repeat) this.player.slash(this.audio);
+      if (a === 'right') this.keys.right = true;
+      if (a === 'left')  this.keys.left  = true;
     };
     this._ku = (e) => {
-      if (isJump(e)) { this.player.releaseJump(); }  // variable jump
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
-      if (e.code === 'ArrowLeft'  || e.code === 'KeyA') this.keys.left  = false;
+      const a = act(e);
+      if (a === 'jump')  this.player.releaseJump();  // variable jump
+      if (a === 'right') this.keys.right = false;
+      if (a === 'left')  this.keys.left  = false;
     };
     document.addEventListener('keydown', this._kd);
     document.addEventListener('keyup',   this._ku);
@@ -4406,10 +4411,10 @@ class EndlessRunnerEngine {
     this._dpadAbort = new AbortController();
     const sig = { signal: this._dpadAbort.signal };
     const onKey = (e) => {
-      if (['Space','ArrowUp','KeyW'].includes(e.code)) {
-        if (e.type === 'keydown' && !e.repeat) this.player.jump(this.audio);
-        if (e.type === 'keyup') this.player.releaseJump();
-      }
+      if (Input.actionOf(e.code) !== 'jump') return;
+      e.preventDefault();
+      if (e.type === 'keydown' && !e.repeat) this.player.jump(this.audio);
+      if (e.type === 'keyup') this.player.releaseJump();
     };
     window.addEventListener('keydown', onKey, sig);
     window.addEventListener('keyup',   onKey, sig);
@@ -4494,7 +4499,11 @@ class EndlessRunnerEngine {
 
   _generateNextChunk() {
     const dist = this._distM;
-    const x    = this._nextChunkX;
+    // _nextChunkX is a world position; everything below places things in
+    // screen space (they scroll left by dx each frame). Using the world
+    // position directly put each chunk ever further off the right edge as
+    // a run went on — ~60,000px off-screen by 1,000m.
+    const x    = this._nextChunkX - this._worldX;
     this._nextChunkX += E_CHUNK_W;
     this._chunksSinceGate++;
     this._chunksSinceHazard++;

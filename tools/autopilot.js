@@ -136,7 +136,7 @@ function playStage([stage, policy, seed, maxFrames]) {
     if (policy === 'rhythm') {
       if ((f + seed) % 40 === 0) p.jump();
       if ((f + seed) % 40 === 12) p.releaseJump();
-      if ((f + seed) % 40 === 24) p.slash(); // mashes every button, sword too
+      if ((f + seed) % 40 === 24) p.slash?.(); // mashes every button, sword too
     }
     if (policy === 'sighted' || clumsy) {
       if (held > 0 && --held === 0) p.releaseJump();
@@ -173,7 +173,7 @@ function playStage([stage, policy, seed, maxFrames]) {
         const pitAfterTerrain = terrUnder && pits.find(q => Math.abs(q.x - (terrUnder.x + terrUnder.w)) < 40 * K);
 
         if (wall && wall.bamboo && front >= wall.x - lead('cut' + wall.x, 30)) {
-          p.slash();                    // a grove: cut it (retries until it falls)
+          p.slash?.();                    // a grove: cut it (retries until it falls)
         } else if (lift && wall.up > 200 * K && front + slide >= lift.worldX - 40 * K) {
           // Wait for the lift at the bottom, then hop on.
           r.keys.right = false;

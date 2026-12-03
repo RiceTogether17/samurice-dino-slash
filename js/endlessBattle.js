@@ -197,6 +197,10 @@ class EndlessBattleEngine {
   }
 
   _finish() {
+    // The Onigiri Auto power-up built this word, not the child: it gets
+    // them through the gate, but must never be scored as their blending.
+    // (result 'assisted')
+    if (this._autoBlend) { this._result = 'assisted'; this._showResult(false); return; }
     const timeUsed = (performance.now() - this._startTime) / 1000;
     const isPerfect = timeUsed < this.timeLimit * 0.5 && this._wrongCount === 0;
     this._result = isPerfect ? 'perfect' : 'good';
