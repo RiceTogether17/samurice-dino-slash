@@ -49,15 +49,36 @@ grid of buttons:
 | 🛡️ **Echo Duel** | Deflect the words that rhyme — **let the others fly past** | Rhyme |
 | ⚡ **Flash Guard** | The word flashes, then hides; strike the shield that carried it | Sight words |
 
-**Handcrafted runner stages.** Most runner stages are still generated from
-their word list, one section per word, which makes a level with no shape of
-its own (a blind "hold right and jump on a beat" bot clears 29 of 30). Stage
-6, *River Crossing*, is the first built the other way round: the terrain is
-designed first, as gaps, an island, a raft under hanging thorns and bamboo
-steps, and the words are placed into it so each word's sounds trace the path
-to take. Falling in costs a retry, never a heart. Layouts live in
-[`js/levels/stageLayouts.js`](js/levels/stageLayouts.js); check one with
-`npm run autopilot -- --stages 6`, which plays it blind and sighted.
+**Handcrafted runner stages.** All 30 campaign stages are designed as
+places first, with the words placed into them afterwards. A word's
+sound-coins trace the move the terrain asks for: an arc over a gap, a climb
+up a lift, a ride across a river. (The old generator laid one section per
+word, so the words *were* the level, and a blind "hold right and jump on a
+beat" bot cleared 29 of 30.) Each world brings one new idea and keeps the
+old ones:
+
+| World | New idea |
+|---|---|
+| 1 Rice Paddy | jumping *up*: terraces, stairs, stomping, springs (no gaps yet) |
+| 2 Bamboo | gaps, islands, rafts, then bamboo bridges that crack underfoot |
+| 3 Blossom | lifts and springs to walls too tall to jump; birds to walk under |
+| 4 Ruins | spiny dinos to jump over, not on |
+| 5 Mountain | ice: stop early, because you slide |
+| 6 Volcano | all of it, over lava |
+
+Falling into a gap costs a retry, never a heart: Riku is lifted back to the
+near bank, crumbled bridges come back, and a tip says what to try. The whole
+layout and Riku's physics scale with screen height, so a stage plays the same
+on a phone and a laptop. Layouts live in
+[`js/levels/stageLayouts.js`](js/levels/stageLayouts.js).
+
+`npm run autopilot` plays every stage with simulated players: blind
+(holding right, or jumping on a beat), careful (looks ahead), and clumsy (a
+stand-in for a child: jumps early or late, taps instead of holding, sometimes
+jumps for no reason, and gets steadier after each fall). The bar is that a
+careful player clears every stage cleanly, a clumsy one clears nearly always,
+and blind play costs many falls. Narrow it with `--stages 6,7` and
+`--sizes 390x844,1280x720`.
 
 Echo Duel is the one to try first: letting a non-rhyme through is how you
 answer it, so *not acting* is a real move.

@@ -16,17 +16,21 @@
  *                parts a blind rhythm sometimes gets lucky, so one run
  *                says little; how often it gets lucky is the measure.
  *
- * and one that looks, as a stand-in for a careful child:
+ * and two that look:
  *
- *   sighted      jump at the end of whatever it is standing on; at a gap
- *                with a raft, wait for the raft, hop on, ride still, hop off
+ *   sighted      a careful player: jumps at edges, walls and enemies,
+ *                waits for rafts and lifts, rides them still. Springs fire
+ *                when walked onto, so it needs no rule for those.
+ *   clumsy       the same plan, carried out like a young child: each jump
+ *                anywhere from 20px late to 70px early, held for a random
+ *                4–14 frames, plus the odd jump for no reason. After a
+ *                fall it tries again differently and a little steadier, as
+ *                a child following the tip would. Run with 8 seeds. Real
+ *                playtests are rare; this is the stand-in.
  *
- *                It reads terrain only: it does not dodge or stomp enemies,
- *                so on stages built around enemies it dies to them. Read a
- *                `sighted` loss there as a gap in the bot, not in the stage.
- *
- * A well-made stage is cleared by `sighted` without falls, and rarely or
- * never by the blind three. Falls (into gaps) cost a retry, not a heart.
+ * A well-made stage is cleared by `sighted` without a fall or a hit, by
+ * `clumsy` nearly always (falls are fine: they cost a retry, not a heart),
+ * and rarely by the blind three.
  *
  *   npm run autopilot                       all 30 stages at 900x520
  *   npm run autopilot -- --stages 1,6,30
@@ -54,6 +58,7 @@ const STAGES = arg('--stages', null)?.split(',').map(Number).filter(Boolean)
   || Array.from({ length: 30 }, (_, i) => i + 1);
 const SIZES = arg('--sizes', '900x520').split(',').map(v => v.split('x').map(Number));
 const RHYTHM_OFFSETS = [0, 5, 10, 15, 20, 25, 30, 35];
+const CLUMSY_RUNS = 8;
 const MAX_FRAMES = 60 * 180;
 
 function serve(root) {
@@ -70,7 +75,7 @@ function serve(root) {
 }
 
 /** Runs in the page: play one stage with one policy, fast-forwarded. */
-function playStage([stage, policy, offset, maxFrames]) {
+function playStage([stage, policy, seed, maxFrames]) {
   const g = _slashGameInstance;
   g.stageId = stage;
   g._startRunner();
@@ -79,48 +84,113 @@ function playStage([stage, policy, offset, maxFrames]) {
   r._relaxedMode = false;          // timer on, so "idle" can actually lose
   const p = r.player;
   let hits = 0;
+  const hitsAt = [];
   const takeDamage = p.takeDamage.bind(p);
-  p.takeDamage = a => { const took = takeDamage(a); if (took) hits++; return took; };
+  p.takeDamage = a => { const took = takeDamage(a); if (took) { hits++; hitsAt.push(Math.round(p.worldX)); } return took; };
+
+  // Deterministic noise for the clumsy policy.
+  let rng = (seed * 2654435761 + 1) >>> 0;
+  const rand = () => { rng = (rng * 1664525 + 1013904223) >>> 0; return rng / 4294967296; };
+  const clumsy = policy === 'clumsy';
+  const leads = new Map();
+  // How early (px before the spot a careful player would pick) to act on
+  // obstacle `key`. Clumsy picks once per obstacle: from 20px late to 70px early.
+  // Distances are in layout px (a 520px-tall screen); K converts.
+  const K = p.k || 1;
+  // After each fall the child tries again differently, and a little
+  // steadier (the tip says what to change): timing is re-rolled and the
+  // noise shrinks by a quarter per fall.
+  let steadiness = 1, seenFalls = 0;
+  const lead = (key, base) => {
+    if (!clumsy) return base * K;
+    if ((r.pitFalls || 0) !== seenFalls) { seenFalls = r.pitFalls; leads.clear(); steadiness *= 0.75; }
+    if (!leads.has(key)) leads.set(key, (base + (rand() * 90 - 20) * steadiness) * K);
+    return leads.get(key);
+  };
+  const holdFor = full => (clumsy ? Math.round(full - rand() * 10 * steadiness) : full);
 
   const inset = Math.round(p.w * 0.2);
   const pits = r.pits || [];
-  // Where the thing Riku stands on ends, looking ahead from his front foot.
-  const supportEnd = () => {
-    if (p._standingOn) return p._standingOn.worldX + p._standingOn.w;
-    const front = p.worldX + p.w - inset;
-    const ahead = pits.filter(q => q.x + 4 >= front - 40).sort((a, b) => a.x - b.x)[0];
-    return ahead ? ahead.x : Infinity;
-  };
-  const raftOver = pit => r.movingPlatforms.find(m => m.worldX >= pit.x - 20 && m.worldX < pit.x + pit.w);
+  const terrain = r.terrain || [];
+  const G = r.groundY;
+  const lifts = r.movingPlatforms.filter(m => m._moveType === 'v');
+  const rafts = r.movingPlatforms.filter(m => m._moveType !== 'v');
+  const raftOver = pit => rafts.find(m => m._originX - m._amplitude >= pit.x - 30 * K && m._originX - m._amplitude < pit.x + pit.w);
+  const enemies = () => [
+    ...r.minions.map(e => ({ e, top: e.groundY, stomp: true })),
+    ...r.shellDinos.map(e => ({ e, top: e.groundY, stomp: true })),
+    ...r.spinyDinos.map(e => ({ e, top: e.groundY, stomp: false })),
+  ].filter(o => !o.e.defeated);
 
   let f = 0, held = 0;
+  const jump = (h) => { p.jump(); held = h; };
   while (!r.done && f < maxFrames) {
     r.keys.right = policy !== 'idle';
     if (policy === 'rhythm') {
-      if ((f + offset) % 40 === 0) p.jump();
-      if ((f + offset) % 40 === 12) p.releaseJump();
+      if ((f + seed) % 40 === 0) p.jump();
+      if ((f + seed) % 40 === 12) p.releaseJump();
     }
-    if (policy === 'sighted') {
+    if (policy === 'sighted' || clumsy) {
       if (held > 0 && --held === 0) p.releaseJump();
       const front = p.worldX + p.w - inset;
-      const raft = r.movingPlatforms.includes(p._standingOn) ? p._standingOn : null;
-      if (raft) {
-        // Ride still; hop off once the raft reaches the far bank.
-        const pit = pits.find(q => raft.worldX >= q.x - 20 && raft.worldX < q.x + q.w);
+      const back = p.worldX + inset;
+      const feet = p.y + p.h;
+      const ride = r.movingPlatforms.includes(p._standingOn) ? p._standingOn : null;
+      if (ride && ride._moveType !== 'v') {
+        // Raft: ride still; hop off once it reaches the far bank.
+        const pit = pits.find(q => ride.worldX >= q.x - 30 * K && ride.worldX < q.x + q.w);
         r.keys.right = false;
-        if (pit && raft.worldX + raft.w >= pit.x + pit.w - 12 && p.onGround) {
-          r.keys.right = true; p.jump(); held = 6;
-        }
+        // (never later than the raft's furthest reach, or it rides forever)
+        const reach = ride._originX + ride._amplitude + ride.w - 4 * K;
+        const at = pit ? Math.min(reach, pit.x + pit.w - lead('off' + pit.x, 12)) : Infinity;
+        if (ride.worldX + ride.w >= at && p.onGround) { r.keys.right = true; jump(6); }
+      } else if (ride) {
+        // Lift: ride up; step off onto the ledge once above it.
+        const ledge = terrain.find(t => t.x >= ride.worldX + ride.w - 10 * K && t.x < ride.worldX + ride.w + 60 * K);
+        r.keys.right = !!ledge && ride.worldY < G - ledge.up - 6 * K;
       } else if (p.onGround) {
-        const end = supportEnd();
-        const pit = pits.find(q => Math.abs(q.x - end) < 2);
-        const ferry = pit && raftOver(pit);
-        if (ferry && front >= end - 30) {
-          // Wait at the bank until the raft is right there, then a small hop on.
+        // Nearest thing ahead that asks for an action.
+        const wall = terrain.filter(t => t.x >= front - 4 && G - t.up < feet - 6).sort((a, b) => a.x - b.x)[0];
+        const pitAhead = pits.filter(q => q.x + 4 >= front - 40 * K && q.x + q.w > back).sort((a, b) => a.x - b.x)[0];
+        const platEnd = p._standingOn ? p._standingOn.worldX + p._standingOn.w : Infinity;
+        const terrUnder = terrain.find(t => back < t.x + t.w && front > t.x && Math.abs(G - t.up - feet) < 3);
+        const foe = enemies().map(o => ({ ...o, d: o.e.worldX - front }))
+          .filter(o => o.d > -20 * K && o.d < 220 * K && Math.abs(o.top + o.e.h - feet) < 30 * K)
+          .sort((a, b) => a.d - b.d)[0];
+        // On ice, stopping takes room: Riku slides vx / (1 - 0.965) px. A
+        // careful player sees the ice coming, not only once standing on it.
+        const icyAhead = p._onIcyPlatform || terrain.some(t => t.icy && t.x < front + 260 * K && t.x + t.w > front);
+        const slide = icyAhead ? Math.max(0, p.vx) / 0.035 : 0;
+        const lift = wall && lifts.find(l => l.worldX + l.w >= wall.x - 40 && l.worldX < wall.x);
+        const pitAfterTerrain = terrUnder && pits.find(q => Math.abs(q.x - (terrUnder.x + terrUnder.w)) < 40 * K);
+
+        if (lift && wall.up > 200 * K && front + slide >= lift.worldX - 40 * K) {
+          // Wait for the lift at the bottom, then hop on.
           r.keys.right = false;
-          if (ferry.worldX <= pit.x + 25) { r.keys.right = true; p.jump(); held = 5; }
-        } else if (front >= end - 24) {
-          p.jump(); held = 14;
+          const atBottom = lift.worldY >= lift._originY + lift._amplitude - 6;
+          if (atBottom && front >= lift.worldX - 30 * K) { r.keys.right = true; jump(5); }
+          else if (front < lift.worldX - 30 * K) r.keys.right = true;
+        } else if (pitAhead && raftOver(pitAhead) && front + slide >= pitAhead.x - 30 * K) {
+          const ferry = raftOver(pitAhead);
+          r.keys.right = false;
+          if (ferry.worldX <= pitAhead.x + 25 * K) { r.keys.right = true; jump(5); }
+        } else if (foe && foe.d < Math.max(30 * K, lead('foe' + foe.e.worldX, foe.stomp ? 95 : 130) * Math.abs(p.vx) / (6 * K))) {
+          // (timed to his speed: slower means jump closer)
+          jump(holdFor(14));
+        } else if (wall && front >= wall.x - lead('wall' + wall.x, 30) && wall.up - (terrUnder ? terrUnder.up : 0) <= 210 * K) {
+          jump(holdFor(14));
+        } else if (pitAhead && !p._standingOn && front >= pitAhead.x - lead('pit' + pitAhead.x, 24)) {
+          jump(holdFor(14));
+        } else if (pitAfterTerrain && front >= terrUnder.x + terrUnder.w - lead('tend' + terrUnder.x, 24)) {
+          jump(holdFor(14));
+        } else if (front >= platEnd - lead('plat' + platEnd, 24) && !r.platforms.concat(r.movingPlatforms)
+          .some(q => q !== p._standingOn && !q.broken && q.worldX <= platEnd + 30 * K && q.worldX + q.w > platEnd
+            && Math.abs(q.worldY - p._standingOn.worldY) < 30 * K)
+          && pits.some(q => q.x <= platEnd + 10 * K && q.x + q.w > platEnd)) {
+          // End of a platform with a gap below and nothing alongside to walk onto.
+          jump(holdFor(14));
+        } else if (clumsy && rand() < 1 / 240) {
+          jump(holdFor(10));           // a jump for no reason, as children do
         }
       }
     }
@@ -129,7 +199,7 @@ function playStage([stage, policy, offset, maxFrames]) {
   }
   const out = { clear: r.outcome === 'flag', outcome: r.outcome || 'stuck',
     secs: +(f / 60).toFixed(1), falls: r.pitFalls || 0, hits,
-    byGap: pits.map(q => q._falls || 0) };
+    byGap: pits.map(q => q._falls || 0), hitsAt, at: Math.round(p.worldX) };
   r.done = true;
   return out;
 }
@@ -152,14 +222,16 @@ function playStage([stage, policy, offset, maxFrames]) {
       null, { timeout: 30000 });
     for (const stage of STAGES) {
       const play = (policy, offset = 0) => page.evaluate(playStage, [stage, policy, offset, MAX_FRAMES]);
-      const rhythm = [];
+      const rhythm = [], clumsy = [];
       for (const o of RHYTHM_OFFSETS) rhythm.push(await play('rhythm', o));
+      for (let seed = 1; seed <= CLUMSY_RUNS; seed++) clumsy.push(await play('clumsy', seed));
       rows.push({
         size: `${vw}x${vh}`, stage,
         idle: await play('idle'),
         hold: await play('hold-right'),
         rhythm,
         sighted: await play('sighted'),
+        clumsy,
       });
     }
     await page.close();
@@ -170,15 +242,21 @@ function playStage([stage, policy, offset, maxFrames]) {
   const run = c => (c.clear ? 'CLEAR' : c.outcome).padEnd(8) + `${c.secs}s`.padStart(6)
     + (c.falls ? ` ${c.falls}f` : '') + (c.hits ? ` ${c.hits}h` : '');
   const rate = rs => `${rs.filter(c => c.clear).length}/${rs.length}`;
-  console.log('size        stage  idle              hold-right        rhythm   sighted');
+  const avg = (rs, k) => (rs.reduce((n, c) => n + c[k], 0) / rs.length).toFixed(1);
+  const many = rs => `${rate(rs)} ${avg(rs, 'falls')}f ${avg(rs, 'hits')}h`;
+  console.log('size        stage  hold-right        rhythm (blind)       sighted              clumsy');
   for (const r of rows) {
-    console.log(`${r.size.padEnd(11)} ${String(r.stage).padStart(5)}  ${run(r.idle).padEnd(18)}`
-      + `${run(r.hold).padEnd(18)}${rate(r.rhythm).padEnd(9)}${run(r.sighted)}`);
+    console.log(`${r.size.padEnd(11)} ${String(r.stage).padStart(5)}  ${run(r.hold).padEnd(18)}`
+      + `${many(r.rhythm).padEnd(21)}${run(r.sighted).padEnd(21)}${many(r.clumsy)}`);
   }
-  console.log('\n(f = gaps fallen into, h = hearts lost; rhythm = clears over 8 timing offsets)\n');
+  console.log('\n(f = gaps fallen into, h = hearts lost; rhythm and clumsy: clears/8 runs, then averages)\n');
   const runs = rows.length;
+  const total = k => rows.reduce((n, r) => n + r[k].filter(c => c.clear).length, 0);
   console.log(`idle        clears ${rows.filter(r => r.idle.clear).length}/${runs}`);
   console.log(`hold-right  clears ${rows.filter(r => r.hold.clear).length}/${runs}`);
-  console.log(`rhythm      clears ${rows.reduce((n, r) => n + r.rhythm.filter(c => c.clear).length, 0)}/${runs * RHYTHM_OFFSETS.length}`);
-  console.log(`sighted     clears ${rows.filter(r => r.sighted.clear).length}/${runs}`);
+  console.log(`rhythm      clears ${total('rhythm')}/${runs * RHYTHM_OFFSETS.length}`);
+  console.log(`sighted     clears ${rows.filter(r => r.sighted.clear).length}/${runs}`
+    + `, ${rows.filter(r => r.sighted.clear && !r.sighted.falls && !r.sighted.hits).length} without a fall or a hit`);
+  console.log(`clumsy      clears ${total('clumsy')}/${runs * CLUMSY_RUNS}`);
+  if (process.argv.includes('--json')) console.log(JSON.stringify(rows));
 })().catch(e => { console.error(e); process.exit(1); });
