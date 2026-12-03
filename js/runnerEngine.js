@@ -16,7 +16,10 @@
 // ============================================================
 
 // ── Constants ────────────────────────────────────────────────
-const R_GROUND_H   = 90;    // height of ground strip at canvas bottom
+const R_GROUND_H   = 90;    // height of ground strip on a 520px-tall screen
+// The ground strip scales with the screen like everything standing on it,
+// so a phone and a monitor see the same share of sky above the platforms.
+function groundHeight(canvasH) { return Math.round(R_GROUND_H * canvasH / 520); }
 const R_PLAYER_SCR = 0.28;  // fraction of canvas width where player is pinned
 const R_GRAVITY    = 0.65;
 const R_JUMP_VEL   = -17.0;
@@ -842,8 +845,9 @@ class MinionDino {
     if (this.defeated) { this.deathFrames++; return; }
     this._age++;
     this.worldX += this.vx;
-    if (this.worldX < this._patrolMin) { this.vx =  1.2; }
-    if (this.worldX > this._patrolMax) { this.vx = -1.2; }
+    // Turn around at the same speed (which a stage may have scaled).
+    if (this.worldX < this._patrolMin) { this.vx =  Math.abs(this.vx); }
+    if (this.worldX > this._patrolMax) { this.vx = -Math.abs(this.vx); }
   }
 
   // The rectangle the art actually covers. World minions are portrait art
@@ -1037,7 +1041,7 @@ class ShellDino {
     this._age++;
     if (this.inShell) {
       if (this._wakeTimer > 0) this._wakeTimer--;
-      else { this.inShell = false; this.vx = -1.0; }
+      else { this.inShell = false; this.vx = -(this._walk || 1.0); }
       if (this._shellKickTimer > 0) this._shellKickTimer--;
       this.worldX += this.shellVx;
       if (Math.abs(this.shellVx) > 0.1) this.shellVx *= 0.99;
@@ -1608,7 +1612,8 @@ class PowerUpItem {
   update(groundY, platforms, dtScale = 1) {
     if (this.collected) return;
     this._age++;
-    this.vy = Math.min(this.vy + this._gravity, 14);
+    const g = this._gravity / 0.45; // 1 unless the screen scaled it
+    this.vy = Math.min(this.vy + this._gravity, 14 * g);
     this.worldY += this.vy;
     this.worldX += this.vx;
 
@@ -1616,7 +1621,7 @@ class PowerUpItem {
     const gnd = groundY - this.h;
     if (this.worldY >= gnd) {
       this.worldY = gnd;
-      this.vy     = -4.5;  // bounce
+      this.vy     = -4.5 * (this._gravity / 0.45);  // bounce
     }
 
     // Platform bounce
@@ -2116,7 +2121,7 @@ const COLLECTED = c => c.collected;
 function generateRunnerLevel(stageData, canvasH, sprites) {
   const layouts = (typeof window !== 'undefined' && window.STAGE_LAYOUTS) || {};
   if (layouts[stageData.id]) return buildAuthoredLevel(layouts[stageData.id], stageData, canvasH, sprites);
-  const groundY    = canvasH - R_GROUND_H;
+  const groundY    = canvasH - groundHeight(canvasH);
   const journey = stageData.journey;
   const words = stageData.words.slice(0, journey?.words || R_WORDS_PER_STAGE);
   // Difficulty 0-5 by WORLD (stage ids now run 1-30; using them raw
@@ -2261,7 +2266,7 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 // words into the layout's word slots.
 // ─────────────────────────────────────────────────────────────
 function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
-  const groundY = canvasH - R_GROUND_H;
+  const groundY = canvasH - groundHeight(canvasH);
   // Layouts are written at a 520px-tall screen. Riku, the dinos and the
   // physics all scale with height, so scaling the layout too makes a stage
   // play the same on every screen.
@@ -2299,6 +2304,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
 
   for (const p of layout.platforms || []) {
     const plat = new RunnerPlatform(p.x, groundY - p.up, p.w, p.style || 'rice');
+    plat.h = Math.round(plat.h * k);
     plat.fragile = !!p.fragile;
     plat.icy = !!p.icy;
     items.platforms.push(plat);
@@ -2316,7 +2322,9 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
       l.x, groundY - (l.from + amp), l.w, 'dojo', 'v', amp, l.speed || 0.016, Math.PI / 2));
   }
   for (const s of layout.springs || []) {
-    items.springs.push(new SpringPad(s.x, base(s), sp('spring-pad'), s.w || 84));
+    const spring = new SpringPad(s.x, base(s), sp('spring-pad'), s.w || Math.round(84 * k));
+    spring.h = Math.round(spring.h * k);
+    items.springs.push(spring);
   }
 
   // Spread n coins evenly along a slot's polyline.
@@ -2358,11 +2366,20 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   }
   for (const b of layout.blocks || []) {
     const y = b.up != null ? groundY - b.up : groundY - Math.round(canvasH * 0.42);
-    items.questionBlocks.push(new QuestionBlock(b.x, y, b.reward || 'coin'));
+    const block = new QuestionBlock(b.x, y, b.reward || 'coin');
+    block.w = block.h = Math.round(block.w * k);
+    items.questionBlocks.push(block);
   }
   if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, sp('checkpoint-flag'));
   items.flag = new EndFlag(layout.flag, groundY);
   items.totalWidth = layout.length;
+  // Walkers and flyers cover ground at the same pace against Riku's run
+  // (which is k-scaled) on any screen, so a timing that works works everywhere.
+  for (const list of [items.minions, items.shellDinos, items.spinyDinos, items.flyingEnemies]) {
+    for (const e of list) e.vx *= k;
+  }
+  for (const e of items.shellDinos) e._walk = 1.0 * k; // speed after leaving the shell
+  for (const mp of items.movingPlatforms) mp.h = Math.round(mp.h * k);
   return items;
 }
 
@@ -2388,7 +2405,8 @@ class RunnerEngine {
     this.W  = W;
     this.H  = H;
 
-    this.groundY   = H - R_GROUND_H;
+    this.groundH   = groundHeight(H);
+    this.groundY   = H - this.groundH;
     this.camOffset = 0;
 
     const level           = generateRunnerLevel(stageData, H, sprites);
@@ -2677,7 +2695,7 @@ class RunnerEngine {
     // (After the death check: out of hearts beats out of luck.)
     // Fell into a gap: lift Riku back to the near bank. No heart is lost;
     // the retry is the cost, and the tip says what to try differently.
-    if (this.player._inPit && this.player.y + this.player.h > this.groundY + R_GROUND_H) {
+    if (this.player._inPit && this.player.y + this.player.h > this.groundY + this.groundH) {
       this._rescueFromPit(this.player._inPit);
       return;
     }
@@ -2726,6 +2744,9 @@ class RunnerEngine {
           const pu = new PowerUpItem(qb.worldX + qb.w / 2, qb.worldY - 36, t, quest.iconKey || null, quest.powerUp || 'Power-up');
           pu.sprites = this.sprites;
           pu._groundY = this.groundY;
+          const k = this.player.k || 1; // pops and bounces in proportion
+          pu.w = pu.h = Math.round(pu.w * k);
+          pu.vx *= k; pu.vy *= k; pu._gravity *= k;
           this.powerUps.push(pu);
         }
       }
@@ -3636,7 +3657,7 @@ class RunnerEngine {
 
     // Dirt — vertical gradient reads as depth instead of a flat slab
     if (!this._dirtGrad || this._dirtGradY !== gy) {
-      const dirt = ctx.createLinearGradient(0, gy, 0, gy + R_GROUND_H);
+      const dirt = ctx.createLinearGradient(0, gy, 0, gy + this.groundH);
       const soil = [['#96754E','#443A29'], ['#547565','#243B36'], ['#926375','#49384B'], ['#96806A','#423C3A'], ['#778F9B','#374A5B'], ['#794C48','#30242F']][(this.stage.world || 1) - 1];
       dirt.addColorStop(0, soil[0]);
       dirt.addColorStop(1, soil[1]);
@@ -3644,7 +3665,7 @@ class RunnerEngine {
       this._dirtGradY = gy;
     }
     ctx.fillStyle = this._dirtGrad;
-    ctx.fillRect(0, gy, W, R_GROUND_H);
+    ctx.fillRect(0, gy, W, this.groundH);
 
     // Scrolling soil speckles (pebbles) for texture
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
@@ -3742,14 +3763,14 @@ class RunnerEngine {
       const g = ctx.createLinearGradient(0, gy, 0, bottom);
       g.addColorStop(0, '#1b2a22');
       g.addColorStop(1, '#070d0a');
-      const water = ctx.createLinearGradient(0, gy + R_GROUND_H * 0.5, 0, bottom);
+      const water = ctx.createLinearGradient(0, gy + this.groundH * 0.5, 0, bottom);
       water.addColorStop(0, fills[0]);
       water.addColorStop(1, fills[1]);
       this._pitGrad = g; this._waterGrad = water; this._pitGradY = gy;
     }
     ctx.fillStyle = this._pitGrad;
     ctx.fillRect(sx, gy, w, bottom - gy);
-    const wy = gy + R_GROUND_H * 0.5 + Math.sin(this._age * 0.05) * 2;
+    const wy = gy + this.groundH * 0.5 + Math.sin(this._age * 0.05) * 2;
     ctx.fillStyle = this._waterGrad;
     ctx.fillRect(sx, wy, w, bottom - wy);
     // ripples drifting downstream
@@ -3800,7 +3821,7 @@ class RunnerEngine {
       const pct = p.boostFrames / R_BOOST_DUR;
       const bw  = Math.min(220, this.W * 0.45);
       const bx  = (this.W - bw) / 2;
-      const by  = this.H - R_GROUND_H - 40;
+      const by  = this.groundY - 40;
 
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, 18, 6); ctx.fill();
@@ -3833,7 +3854,7 @@ class RunnerEngine {
       ctx.fillStyle   = '#FFD700';
       ctx.textAlign   = 'right';
       ctx.shadowColor = '#FF6F00'; ctx.shadowBlur = 8;
-      ctx.fillText(`👟 STOMP ×${this._stompCombo}`, this.W - 12, this.H - R_GROUND_H - 48);
+      ctx.fillText(`👟 STOMP ×${this._stompCombo}`, this.W - 12, this.groundY - 48);
       ctx.restore();
     }
 
@@ -3857,7 +3878,7 @@ class RunnerEngine {
       ctx.font      = 'bold 16px "Nunito", "Comic Sans MS", system-ui';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      const ty = this.H - R_GROUND_H - 12;
+      const ty = this.groundY - 12;
       const tw = ctx.measureText(stageLabel).width;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath();

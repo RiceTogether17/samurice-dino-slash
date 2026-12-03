@@ -368,3 +368,35 @@ test('mashing the sword is no faster than swinging it', () => {
   for (let i = 0; i < 120; i++) { if (p.slash()) swings++; p.update(groundY, []); }
   assert.ok(swings <= 6, `${swings} swings in two seconds`);
 });
+
+test('every stage object scales with the screen: sizes, heights above ground and speeds', () => {
+  // Build each authored stage at 520px and at 1040px tall. Every object a
+  // player touches must be exactly twice as big, twice as far and twice
+  // as fast, measured from the ground line, or a jump that works on a
+  // phone fails on a monitor.
+  const kinds = ['platforms', 'movingPlatforms', 'springs', 'questionBlocks', 'coins',
+    'minions', 'shellDinos', 'spinyDinos', 'flyingEnemies'];
+  const shape = (o, gy) => ({
+    x: o.worldX, up: gy - (o.worldY ?? o.y ?? o.groundY ?? gy),
+    w: o.w ?? o.r * 2, h: o.h ?? o.r * 2, vx: o.vx ?? 0,
+  });
+  let compared = 0;
+  for (const id of Object.keys(STAGE_LAYOUTS).map(Number)) {
+    const a = generateRunnerLevel(PHONICS_DATA.getStage(id), 520, {});
+    const b = generateRunnerLevel(PHONICS_DATA.getStage(id), 1040, {});
+    const gyA = 520 - R_GROUND_H;
+    const gyB = 1040 - R_GROUND_H * 2;
+    for (const kind of kinds) {
+      assert.equal(a[kind].length, b[kind].length, `stage ${id} ${kind}`);
+      a[kind].forEach((oa, i) => {
+        const sa = shape(oa, gyA), sb = shape(b[kind][i], gyB);
+        for (const key of Object.keys(sa)) {
+          assert.ok(Math.abs(sb[key] - 2 * sa[key]) <= 2.5,
+            `stage ${id} ${kind}[${i}].${key}: ${sa[key]} at 520px, ${sb[key]} at 1040px`);
+        }
+        compared++;
+      });
+    }
+  }
+  assert.ok(compared > 500, `compared ${compared} objects`);
+});
