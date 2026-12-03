@@ -1144,7 +1144,11 @@ class SpinyDino {
   checkCollision(player) {
     if (this.defeated) return null;
     const pb = player.bounds();
-    const mb = { x: this.sx + 4, y: this.groundY + 4, w: this.w - 8, h: this.h - 8 };
+    // Forgiving: only the middle of the body stings, so a hop that just
+    // clips its nose or tail is let off. Children tap jump as often as
+    // they hold it, and a short hop should be able to scrape over.
+    const ix = Math.round(this.w * 0.2), iy = Math.round(this.h * 0.25);
+    const mb = { x: this.sx + ix, y: this.groundY + iy, w: this.w - 2 * ix, h: this.h - iy };
     if (pb.x >= mb.x + mb.w || pb.x + pb.w <= mb.x ||
         pb.y >= mb.y + mb.h || pb.y + pb.h <= mb.y) return null;
     return 'hit'; // always hurts — even a stomp attempt

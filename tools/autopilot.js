@@ -24,8 +24,8 @@
  *   clumsy       the same plan, carried out like a young child: each jump
  *                anywhere from 20px late to 70px early, held for a random
  *                4–14 frames, plus the odd jump for no reason. After a
- *                fall it tries again differently and a little steadier, as
- *                a child following the tip would. Run with 8 seeds. Real
+ *                fall or a hit it tries again differently and a little
+ *                steadier, as a child who just got it wrong would. Run with 8 seeds. Real
  *                playtests are rare; this is the stand-in.
  *
  * A well-made stage is cleared by `sighted` without a fall or a hit, by
@@ -97,13 +97,14 @@ function playStage([stage, policy, seed, maxFrames]) {
   // obstacle `key`. Clumsy picks once per obstacle: from 20px late to 70px early.
   // Distances are in layout px (a 520px-tall screen); K converts.
   const K = p.k || 1;
-  // After each fall the child tries again differently, and a little
-  // steadier (the tip says what to change): timing is re-rolled and the
-  // noise shrinks by a quarter per fall.
-  let steadiness = 1, seenFalls = 0;
+  // After each mistake (a fall, or getting hurt) the child tries again
+  // differently, and a little steadier: timing is re-rolled and the
+  // noise shrinks by a quarter.
+  let steadiness = 1, seenMistakes = 0;
   const lead = (key, base) => {
     if (!clumsy) return base * K;
-    if ((r.pitFalls || 0) !== seenFalls) { seenFalls = r.pitFalls; leads.clear(); steadiness *= 0.75; }
+    const mistakes = (r.pitFalls || 0) + hits;
+    if (mistakes !== seenMistakes) { seenMistakes = mistakes; leads.clear(); steadiness *= 0.75; }
     if (!leads.has(key)) leads.set(key, (base + (rand() * 90 - 20) * steadiness) * K);
     return leads.get(key);
   };
