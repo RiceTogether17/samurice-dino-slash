@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 'use strict';
 
-const CACHE_VERSION = 'samurice-v21';
+const CACHE_VERSION = 'samurice-v23';
 const CACHE_NAME    = `${CACHE_VERSION}-static`;
 
 // Assets that should be pre-cached at install time (critical path).
@@ -24,6 +24,7 @@ const PRECACHE_URLS = [
   './js/phonicsData.js',
   './js/progressTracker.js',
   './js/audioManager.js',
+  './js/levels/stageLayouts.js',
   './js/runnerEngine.js',
   './js/endlessBattle.js',
   './js/learn/review.js',

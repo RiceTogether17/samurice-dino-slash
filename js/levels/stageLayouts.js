@@ -1,0 +1,545 @@
+'use strict';
+// ============================================================
+// HANDCRAFTED STAGE LAYOUTS — js/levels/stageLayouts.js
+//
+// Every campaign runner stage is built from a layout here instead of
+// the procedural generator. The difference is the order of design:
+// the generator lays a section per word, so the words *are* the
+// level. Here the level is designed first, as terrain a player has
+// to read, and the words are placed into it afterwards — where they
+// teach the terrain: a word's sound-coins arc over a gap along the
+// path of a good jump, climb a lift, ride a raft.
+//
+// Each world brings one new idea, met in five beats (Discover,
+// Practice, Explore, Challenge, Guardian), and keeps the old ones:
+//   1 Rice Paddy   jump *up*: terraces and stairs; stomp; springs
+//   2 Bamboo       gaps, islands, rafts, bamboo that cracks underfoot
+//   3 Blossom      lifts and springs to high walls; birds to walk under
+//   4 Ruins        spiny dinos (jump over, not on); crumbling stone
+//   5 Mountain     ice: stop early, you slide
+//   6 Volcano      all of it, over lava
+// Falling never costs a heart: Riku is lifted back with a tip.
+//
+// Units: px on a 520px-tall screen; the engine scales the whole layout
+// (and Riku's physics) to the real screen, so a stage plays the same
+// everywhere. x is from the level start (Riku spawns near x≈100; the
+// first 800px stay empty). `up` is height above the ground line. A
+// coin's `up` is how high the middle of Riku's body is when he collects
+// it, measured from where it is when he stands on the ground: `up: 0`
+// is collected walking, a ledge's own height standing on that ledge.
+//
+// Physics budget at 520px: a full jump rises 222px and covers ~310px
+// at run speed, ~470px boosted (finishing a word boosts 1.5x for 4s).
+// Riku is 133px wide; his feet span the middle 79px, and a gap is only
+// fallen into when both feet are over it. Springs launch to ~370px.
+//
+// Check a stage with `npm run autopilot -- --stages <id>`: it plays
+// it blind, carefully, and clumsily, at the sizes you give it.
+// ============================================================
+
+// ── Beats ────────────────────────────────────────────────────
+// A course is a cursor moving right. Each beat lays its terrain from the
+// cursor and moves it on. Pass `true` as a beat's last argument to place
+// the next stage word along the path that beat asks for.
+function course() {
+  let x = 800;
+  const L = {
+    pits: [], terrain: [], platforms: [], rafts: [], lifts: [], springs: [],
+    thorns: [], words: [], minions: [], shells: [], spinies: [], flyers: [], blocks: [],
+  };
+  const word = (on, pts) => { if (on) L.words.push(pts.map(p => ({ x: Math.round(p.x), up: Math.round(p.up) }))); };
+  const c = {
+    // Open ground.
+    walk(len = 500, w = false) {
+      word(w, [{ x: x + 80, up: 0 }, { x: x + len - 80, up: 0 }]);
+      x += len; return c;
+    },
+    // Breathing room; optionally the checkpoint and a ? block.
+    rest(len = 400, { checkpoint = false, block = null } = {}) {
+      if (checkpoint) L.checkpoint = x + len / 2;
+      if (block) L.blocks.push({ x: x + len / 2 - 22, reward: block });
+      x += len; return c;
+    },
+    // A raised paddy terrace: jump up, walk across, drop off.
+    terrace(up, wid = 320, w = false, opts = {}) {
+      const tx = x + 220;
+      L.terrain.push({ x: tx, w: wid, up, icy: !!opts.icy });
+      word(w, [{ x: tx - 90, up: up * 0.7 }, { x: tx + wid / 2, up }, { x: tx + wid + 90, up: up * 0.7 }]);
+      x = tx + wid + 240; return c;
+    },
+    // A wide terrace with something walking on top of it.
+    // Its walk keeps 440px clear of the terrace's near edge, where Riku lands.
+    terraceFoe(up, wid = 860, w = false, kind = 'minion') {
+      const tx = x + 220;
+      L.terrain.push({ x: tx, w: wid, up });
+      const foe = { x: tx + wid - 260, on: up, from: tx + 440, to: tx + wid - 40 };
+      if (kind === 'spiny') L.spinies.push(foe); else L.minions.push(foe);
+      word(w, [{ x: tx + 100, up }, { x: tx + wid - 200, up: up + 150 }, { x: tx + wid + 90, up: up * 0.7 }]);
+      x = tx + wid + 240; return c;
+    },
+    // Adjacent steps, up and/or down. Each rise must be ≤ 140.
+    stairs(ups, stepW = 220, w = false, opts = {}) {
+      const tx = x + 220;
+      ups.forEach((up, i) => L.terrain.push({ x: tx + i * stepW, w: stepW, up, icy: !!opts.icy }));
+      word(w, ups.map((up, i) => ({ x: tx + i * stepW + stepW / 2, up })));
+      x = tx + ups.length * stepW + 240; return c;
+    },
+    // A gap to jump; the word draws the jump's arc.
+    ditch(wid = 220, w = false, hint) {
+      const px = x + 220;
+      L.pits.push({ x: px, w: wid, ...(hint ? { hint } : {}) });
+      const cx = px + wid / 2, spread = Math.max(110, wid / 2);
+      word(w, [{ x: cx - spread, up: 100 }, { x: cx, up: 190 }, { x: cx + spread, up: 100 }]);
+      x = px + wid + 320; return c;
+    },
+    // Gap, island wide enough to land a boosted jump, gap.
+    island(w1 = 220, iw = 460, w2 = 240, w = false) {
+      const p1 = x + 220, p2 = p1 + w1 + iw;
+      L.pits.push({ x: p1, w: w1, hint: 'Land on the island, then jump again' });
+      L.pits.push({ x: p2, w: w2, hint: 'Land on the island, then jump again' });
+      word(w, [{ x: p1 + w1 / 2, up: 150 }, { x: p1 + w1 + iw / 2, up: 0 }, { x: p2 + w2 / 2, up: 150 }]);
+      x = p2 + w2 + 320; return c;
+    },
+    // Too wide to jump: wait for the raft, ride it still.
+    river(wid = 640, w = false, { thorns = false, icyBank = false } = {}) {
+      const px = x + 220;
+      if (icyBank) L.terrain.push({ x: x + 20, w: px - x - 20, up: 0, icy: true });
+      L.pits.push({ x: px, w: wid, hint: icyBank
+        ? 'Ice is slippery! Stop early, then wait for the raft'
+        : 'Too far to jump — wait for the raft!' });
+      L.rafts.push({ from: px + 10, to: px + wid - 210, w: 200, up: 10, speed: 0.018 });
+      if (thorns) L.thorns.push({ x: px + 250, w: 180, up: 10, hint: 'Ouch! Stay still under the thorns' });
+      word(w, [{ x: px + 170, up: 30 }, { x: px + wid - 170, up: 30 }]);
+      x = px + wid + 320; return c;
+    },
+    // Steps hanging over a gorge; the last overlaps the far bank.
+    gorge(ups = [60, 130, 60], w = false) {
+      const px = x + 220, n = ups.length;
+      const pw = 30 + (n - 1) * 230 + 170;
+      L.pits.push({ x: px, w: pw, hint: 'Hop along the steps' });
+      ups.forEach((up, i) => L.platforms.push({ x: px + 30 + i * 230, w: i === n - 1 ? 200 : 170, up, style: 'dojo' }));
+      word(w, ups.map((up, i) => ({ x: px + 30 + i * 230 + 85, up })));
+      x = px + pw + 320; return c;
+    },
+    // A bridge that cracks once stood on: keep moving.
+    crack(n = 3, w = false, hint = 'It cracks! Keep moving across') {
+      const px = x + 220, pw = n * 190 - 40;
+      L.pits.push({ x: px, w: pw, hint });
+      for (let i = 0; i < n; i++) L.platforms.push({ x: px - 20 + i * 190, w: 190, up: 0, fragile: true, style: 'dojo' });
+      word(w, [{ x: px + 20, up: 0 }, { x: px + pw - 20, up: 0 }]);
+      x = px + pw + 320; return c;
+    },
+    // A wall too tall to jump, with a spring right at its foot: whoever
+    // walks up to the wall is standing on the spring.
+    springWall(wallUp = 280, wallW = 360, w = false) {
+      const sx = x + 300, wx = sx + 84;
+      L.springs.push({ x: sx, w: 84 });
+      L.terrain.push({ x: wx, w: wallW, up: wallUp });
+      word(w, [{ x: sx + 42, up: 90 }, { x: sx + 60, up: wallUp + 40 }, { x: wx + wallW / 2, up: wallUp }]);
+      x = wx + wallW + 260; return c;
+    },
+    // A wall too tall to jump, with a lift beside it.
+    liftWall(wallUp = 300, wallW = 360, w = false) {
+      const lx = x + 260, wx = lx + 164;
+      L.lifts.push({ x: lx, w: 160, from: 0, to: wallUp + 20, speed: 0.016 });
+      L.terrain.push({ x: wx, w: wallW, up: wallUp });
+      word(w, [{ x: lx + 80, up: 60 }, { x: lx + 80, up: wallUp * 0.6 }, { x: wx + wallW / 2, up: wallUp }]);
+      x = wx + wallW + 260; return c;
+    },
+    // A dino on open ground; the word arcs over it like a stomp.
+    stomp(len = 760, w = false) {
+      L.minions.push({ x: x + len / 2 - 70, from: x + 250, to: x + len - 250 });
+      const cx = x + len / 2;
+      word(w, [{ x: cx - 120, up: 120 }, { x: cx, up: 180 }, { x: cx + 120, up: 120 }]);
+      x += len; return c;
+    },
+    // A shell dino: stomp it, then kick the shell.
+    shell(len = 760, w = false) {
+      L.shells.push({ x: x + len / 2 - 50, from: x + 250, to: x + len - 250 });
+      const cx = x + len / 2;
+      word(w, [{ x: cx - 120, up: 110 }, { x: cx, up: 170 }, { x: cx + 120, up: 110 }]);
+      x += len; return c;
+    },
+    // A spiny dino: jump over it, never on it.
+    spiny(len = 640, w = false) {
+      const cx = x + len / 2;
+      L.spinies.push({ x: cx - 34, from: cx - 100, to: cx + 100 });
+      word(w, [{ x: cx - 130, up: 110 }, { x: cx, up: 200 }, { x: cx + 130, up: 110 }]);
+      x += len; return c;
+    },
+    // A bird gliding just above Riku's head: walk under, don't jump.
+    flyer(len = 900, w = false) {
+      L.flyers.push({ x: x + len / 2 - 56, up: 240, from: x + 150, to: x + len - 150 });
+      word(w, [{ x: x + 150, up: 0 }, { x: x + len - 150, up: 0 }]);
+      x += len; return c;
+    },
+    // An icy patch of ground.
+    ice(len = 600, w = false) {
+      L.terrain.push({ x, w: len, up: 0, icy: true });
+      word(w, [{ x: x + 80, up: 0 }, { x: x + len - 80, up: 0 }]);
+      x += len; return c;
+    },
+    done() {
+      L.flag = x + 300;
+      L.length = x + 800;
+      return L;
+    },
+  };
+  return c;
+}
+
+const STAGE_LAYOUTS = {
+  // ── World 1 · Rice Paddy Valley · jump up ───────────────────
+  // No gaps yet. The verbs are walk, jump up onto, drop down, stomp.
+  1: course()
+    .walk(600, true)
+    .terrace(70, 320, true)          // first jump: low and wide
+    .rest(400)
+    .stairs([60, 120], 220, true)    // two steps up, then a drop
+    .rest(300, { checkpoint: true })
+    .stomp(760, true)                // first dino, on open ground
+    .terrace(90, 360, true)
+    .done(),
+  2: course()
+    .walk(500, true)
+    .stairs([70, 140, 70], 200, true)
+    .stomp(760, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .terrace(110, 300, true)
+    .stomp(760, true)
+    .stairs([60, 120, 180], 200, true)
+    .done(),
+  3: course()                        // springs, shells, a dino on a terrace
+    .walk(500, true)
+    .springWall(260, 360, true)
+    .rest(400, { checkpoint: true })
+    .shell(760, true)
+    .terraceFoe(120, 860, true)
+    .stairs([80, 160, 80], 220, true)
+    .walk(400, true)
+    .done(),
+  4: course()
+    .stairs([70, 140], 220, true)
+    .stomp(760, true)
+    .springWall(300, 320, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .terraceFoe(110, 860, true)
+    .shell(760, true)
+    .stairs([60, 120, 180, 120, 60], 200, true)
+    .walk(400, true)
+    .done(),
+  5: course()                        // guardian: all of World 1
+    .walk(500, true)
+    .terrace(90, 300, true)
+    .stomp(760, true)
+    .springWall(300, 360, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .stairs([70, 140, 210], 220, true)
+    .shell(760, true)
+    .terraceFoe(120, 860, true)
+    .stomp(760, true)
+    .stairs([60, 120, 60], 200)
+    .done(),
+
+  // ── World 2 · Bamboo Dojo Forest · gaps ─────────────────────
+  // ── Stage 6 · World 2 opener · Bamboo Dojo Forest ─────────────
+  // One new idea, gaps, taught in four beats:
+  //   1. see it     — a narrow stream; the "hat" coins draw the jump
+  //   2. repeat it  — two gaps around an island, one sound each. The
+  //                   island is wide enough to land a *boosted* jump
+  //                   (finishing a word speeds Riku up 1.5x) with time
+  //                   to see the next gap.
+  //   3. twist it   — a river too wide to jump; wait for the raft, and
+  //                   ride it *still*: thorns hang over mid-river
+  //   4. combine    — bamboo steps over a gorge, up then down; then one
+  //                   dino on open ground, stomped as in World 1
+  // Nothing here costs a heart: a fall lifts Riku back to the near
+  // bank with a tip. The cost of a mistake is the retry, not the run.
+  6: {
+    name: 'River Crossing',
+    length: 6700,
+    flag: 6200,
+    checkpoint: 3260,
+    pits: [
+      { x: 1250, w: 200, hint: 'Splash! Hold jump to leap farther' },
+      { x: 2050, w: 210, hint: 'Land on the island, then jump again' },
+      { x: 2700, w: 230, hint: 'Land on the island, then jump again' },
+      { x: 3510, w: 640, hint: 'Too far to jump — wait for the raft!' },
+      { x: 4560, w: 640, hint: 'Hop along the bamboo steps' },
+    ],
+    platforms: [
+      { x: 4590, w: 170, up: 60,  style: 'dojo' },
+      { x: 4820, w: 170, up: 130, style: 'dojo' },
+      { x: 5050, w: 180, up: 60,  style: 'dojo' },
+    ],
+    // A raft shuttles across a river: its left edge travels from
+    // `from` to `to`. It starts at the near bank.
+    rafts: [
+      { from: 3520, to: 3940, w: 200, up: 10, speed: 0.018 },
+    ],
+    // Tips sit just above Riku's head on the raft: jumping here hurts.
+    thorns: [
+      { x: 3700, w: 180, up: 10, hint: 'Ouch! Stay still under the thorns' },
+    ],
+    // One slot per stage word, in order. Coins are spread along the
+    // polyline, so a word with more or fewer sounds still fits.
+    words: [
+      [{ x: 820, up: 0 }, { x: 980, up: 0 }],                              // walk
+      [{ x: 1240, up: 100 }, { x: 1350, up: 190 }, { x: 1460, up: 100 }],  // the jump's arc
+      [{ x: 2155, up: 150 }, { x: 2480, up: 0 }, { x: 2815, up: 150 }],    // hop, island, hop
+      [{ x: 3680, up: 30 }, { x: 3980, up: 30 }],                          // ride the raft
+      [{ x: 4675, up: 60 }, { x: 4905, up: 130 }, { x: 5140, up: 60 }],    // up the steps, down
+    ],
+    // One dino, on open ground after the gorge: its walk stays 300px
+    // clear of the last landing, so there is time to see it and stomp.
+    minions: [
+      { x: 5650, from: 5500, to: 5900 },
+    ],
+    blocks: [
+      { x: 3160, reward: 'powerup' },
+    ],
+  },
+  7: course()                        // bamboo that cracks underfoot
+    .walk(500, true)
+    .ditch(200, true)
+    .crack(3, true, 'The bamboo cracks — keep moving!')
+    .rest(400, { checkpoint: true })
+    .island(220, 460, 240, true)
+    .stomp(760, true)
+    .ditch(240, true)
+    .done(),
+  8: course()
+    .ditch(220, true)
+    .river(640, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .gorge([60, 130, 60], true)
+    .shell(760, true)
+    .crack(4, true, 'The bamboo cracks — keep moving!')
+    .terrace(90, 320, true)
+    .done(),
+  9: course()
+    .island(220, 460, 240, true)
+    .crack(3, true, 'The bamboo cracks — keep moving!')
+    .river(680, true, { thorns: true })
+    .rest(400, { checkpoint: true })
+    .gorge([70, 140, 70], true)
+    .stomp(760, true)
+    .ditch(260, true)
+    .stairs([70, 140], 220, true)
+    .done(),
+  10: course()                       // guardian: all of World 2
+    .walk(400, true)
+    .ditch(220, true)
+    .crack(4, true, 'The bamboo cracks — keep moving!')
+    .island(240, 460, 240, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .river(680, true, { thorns: true })
+    .gorge([70, 140, 70], true)
+    .shell(760, true)
+    .terrace(110, 320, true)
+    .done(),
+
+  // ── World 3 · Cherry Blossom Temple · up and down ───────────
+  // Temple walls too tall to jump: ride a lift or take a spring.
+  // Birds glide just over Riku's head: the move is to *not* jump.
+  11: course()
+    .walk(500, true)
+    .liftWall(300, 360, true)
+    .rest(400, { checkpoint: true })
+    .flyer(900, true)
+    .ditch(220, true)
+    .springWall(280, 360, true)
+    .done(),
+  12: course()
+    .flyer(900, true)
+    .liftWall(320, 360, true)
+    .stomp(760, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .springWall(300, 360, true)
+    .ditch(240, true)
+    .liftWall(340, 320, true)
+    .done(),
+  13: course()
+    .liftWall(300, 360, true)
+    .flyer(900, true)
+    .rest(400, { checkpoint: true })
+    .gorge([70, 140, 70], true)
+    .springWall(320, 320, true)
+    .stomp(760, true)
+    .crack(3, true)
+    .done(),
+  14: course()
+    .springWall(300, 360, true)
+    .flyer(1000, true)
+    .liftWall(340, 360, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .island(240, 460, 240, true)
+    .shell(760, true)
+    .liftWall(300, 320, true)
+    .ditch(260, true)
+    .done(),
+  15: course()                       // guardian
+    .walk(400, true)
+    .liftWall(320, 360, true)
+    .flyer(900, true)
+    .springWall(300, 360, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .river(640, true)
+    .stomp(760, true)
+    .liftWall(340, 320, true)
+    .gorge([70, 140, 70], true)
+    .done(),
+
+  // ── World 4 · Ancient Rice Ruins · not everything is stomped ─
+  // Spiny dinos hurt to land on: jump over them. Old stone crumbles.
+  16: course()
+    .walk(500, true)
+    .spiny(640, true)
+    .terrace(100, 360, true)
+    .rest(400, { checkpoint: true })
+    .spiny(640, true)
+    .ditch(220, true)
+    .done(),
+  17: course()
+    .spiny(640, true)
+    .stairs([80, 160, 80], 220, true)
+    .crack(3, true, 'Old stones crumble — keep moving!')
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .stomp(760, true)
+    .spiny(640, true)
+    .terraceFoe(110, 860, true, 'spiny')
+    .done(),
+  18: course()
+    .ditch(240, true)
+    .spiny(640, true)
+    .liftWall(300, 360, true)
+    .rest(400, { checkpoint: true })
+    .gorge([70, 140, 70], true)
+    .shell(760, true)
+    .spiny(640, true)
+    .done(),
+  19: course()
+    .stairs([90, 180], 220, true)
+    .spiny(640, true)
+    .crack(4, true, 'Old stones crumble — keep moving!')
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .springWall(300, 360, true)
+    .terraceFoe(110, 860, true, 'spiny')
+    .island(240, 460, 240, true)
+    .stomp(760, true)
+    .done(),
+  20: course()                       // guardian
+    .walk(400)
+    .spiny(640, true)
+    .ditch(240, true)
+    .stairs([80, 160, 80], 220, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .liftWall(320, 360, true)
+    .crack(4, true, 'Old stones crumble — keep moving!')
+    .spiny(640, true)
+    .shell(760, true)
+    .gorge([70, 140, 70], true)
+    .done(),
+
+  // ── World 5 · Mountain Terraces · ice ───────────────────────
+  // Ice keeps you sliding when you let go: stop early to wait.
+  21: course()
+    .ice(700, true)
+    .terrace(90, 360, true, { icy: true })
+    .rest(400, { checkpoint: true })
+    .ditch(220, true)
+    .river(640, true, { icyBank: true })
+    .flyer(900, true)
+    .done(),
+  22: course()
+    .stairs([70, 140, 70], 220, true, { icy: true })
+    .ditch(240, true)
+    .river(680, true, { icyBank: true })
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .liftWall(320, 360, true)
+    .stomp(760, true)
+    .springWall(300, 360, true)
+    .done(),
+  23: course()
+    .flyer(900, true)
+    .stairs([80, 160, 80], 220, true, { icy: true })
+    .island(240, 460, 240, true)
+    .rest(400, { checkpoint: true })
+    .river(680, true, { icyBank: true })
+    .spiny(640, true)
+    .gorge([70, 140, 70], true)
+    .done(),
+  24: course()
+    .ice(600, true)
+    .liftWall(340, 360, true)
+    .crack(3, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .river(700, true, { icyBank: true })
+    .shell(760, true)
+    .stairs([90, 180, 90], 220, true, { icy: true })
+    .flyer(900, true)
+    .done(),
+  25: course()                       // guardian
+    .terrace(100, 360, true, { icy: true })
+    .ditch(240, true)
+    .flyer(900, true)
+    .liftWall(340, 360, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .river(700, true, { icyBank: true })
+    .spiny(640, true)
+    .springWall(300, 360, true)
+    .stairs([80, 160, 80], 220, true, { icy: true })
+    .done(),
+
+  // ── World 6 · Volcanic Peak · everything, over lava ─────────
+  26: course()
+    .walk(500, true)
+    .ditch(220, true)
+    .river(640, true)
+    .rest(400, { checkpoint: true })
+    .spiny(640, true)
+    .gorge([70, 140, 70], true)
+    .done(),
+  27: course()
+    .island(240, 460, 240, true)
+    .crack(3, true, 'The rock crumbles — keep moving!')
+    .liftWall(320, 360, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .flyer(900, true)
+    .river(680, true)
+    .stairs([80, 160, 80], 220, true)
+    .done(),
+  28: course()
+    .ditch(260, true)
+    .springWall(300, 360, true)
+    .gorge([70, 140, 70], true)
+    .rest(400, { checkpoint: true })
+    .spiny(640, true)
+    .crack(4, true, 'The rock crumbles — keep moving!')
+    .liftWall(340, 320, true)
+    .done(),
+  29: course()
+    .crack(4, true, 'The rock crumbles — keep moving!')
+    .stomp(760, true)
+    .river(700, true)
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .island(260, 460, 260, true)
+    .liftWall(340, 360, true)
+    .spiny(640, true)
+    .gorge([70, 140, 70], true)
+    .done(),
+  30: course()                       // the last guardian: everything
+    .walk(400)
+    .ditch(240, true)
+    .springWall(300, 360, true)
+    .crack(4, true, 'The rock crumbles — keep moving!')
+    .rest(400, { checkpoint: true, block: 'powerup' })
+    .river(700, true)
+    .liftWall(340, 360, true)
+    .spiny(640, true)
+    .shell(760, true)
+    .gorge([70, 140, 70], true)
+    .done(),
+};
+
+window.STAGE_LAYOUTS = STAGE_LAYOUTS;
