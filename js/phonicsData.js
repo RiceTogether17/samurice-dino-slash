@@ -161,9 +161,12 @@ const _WORLD_STAGES = {
         _w("fan",["f","a","n"],"🌬️",{rime:"an"}), _w("can",["c","a","n"],"🥫",{rime:"an"}),
         _w("pig",["p","i","g"],"🐷",{rime:"ig"}), _w("wig",["w","i","g"],"💇",{rime:"ig"}),
         _w("dig",["d","i","g"],"⛏️",{rime:"ig"}), _w("big",["b","i","g"],"🐘",{rime:"ig"}) ] },
-    { name:"Letter Sound Trail", pattern:"Letter Sounds",
-      patternDesc:"Which letter makes that sound?", skill:"Letter Sounds (Phonics)",
-      activities:["letter-sound","oral-blend","first"], challengeEvery:2, miniName:"Glyph Goblin", miniFile:"glyph-goblin",
+    // Middle sounds: First (1) and Last (2) teach the ends of a word;
+    // this stage teaches the vowel between them, which the guardian (5)
+    // then tests. The words are unchanged, so saved review history holds.
+    { name:"Middle Sound Trail", pattern:"Middle Sounds",
+      patternDesc:"Hear the sound in the MIDDLE of a word", skill:"Phonemic Awareness · Middle Sounds",
+      activities:["middle","oral-blend","letter-sound"], challengeEvery:2, miniName:"Glyph Goblin", miniFile:"glyph-goblin",
       words:[ _w("van",["v","a","n"],"🚐"), _w("kit",["k","i","t"],"🧰"),
         _w("yak",["y","a","k"],"🐃"), _w("jam",["j","a","m"],"🍓"),
         _w("wet",["w","e","t"],"💧"), _w("him",["h","i","m"],"🙋"),
