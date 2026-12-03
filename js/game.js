@@ -850,6 +850,13 @@ class FlappyGame {
   // ── MAIN LOOP ─────────────────────────────────────────────
   _loop(now) {
     this._rafId = requestAnimationFrame(this._loop);
+    // The dino picker and mode buttons are menu controls: hidden while a run
+    // is on, or a tap meant as a flap lands on "Classic" and switches mode.
+    if (this._shownState !== this.state) {
+      this._shownState = this.state;
+      const scr = typeof document !== 'undefined' && document.getElementById('flappyScreen');
+      if (scr) scr.dataset.state = this.state;
+    }
     const elapsed = this._lastNow == null ? 0 : (now - this._lastNow) / 1000;
     this._lastNow = now;
     // Off screen (the main game is open): draw nothing, simulate nothing.
@@ -972,12 +979,14 @@ class FlappyGame {
     ctx.font      = 'bold 13px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillStyle = this.mode === 'daily' ? '#FFD700' : 'rgba(255,255,255,0.85)';
-    ctx.fillText(this.mode === 'daily' ? '📅 DAILY' : '🎲 CLASSIC', 10, 26);
+    // Below the round buttons in the corners (they end ~62px down), which
+    // used to cover these labels.
+    ctx.fillText(this.mode === 'daily' ? '📅 DAILY' : '🎲 CLASSIC', 14, 84);
 
     // Best score (small)
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.fillText(`Best: ${this.bestScore}`, this.W - 10, 26);
+    ctx.fillText(`Best: ${this.bestScore}`, this.W - 14, 84);
   }
 
   _drawStartScreen() {

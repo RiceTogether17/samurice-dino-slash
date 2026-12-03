@@ -3251,3 +3251,9 @@ body { background: #101b25; }
 .dpad-jump { background: linear-gradient(145deg, #bb4838, #762c28); border-color: #e6bc72; }
 .dpad-slash { background: linear-gradient(145deg, #5f7f8c, #2c4450); border-color: #cfe3ea; }
 .dpad-btn.held, .dpad-btn:active { background: #385b61; }
+
+/* Dino Dash: menu controls only between runs (see FlappyGame._loop). */
+#flappyScreen[data-state="playing"] .fd-skin-picker,
+#flappyScreen[data-state="playing"] .fd-mode-row,
+#flappyScreen[data-state="paused"] .fd-skin-picker,
+#flappyScreen[data-state="paused"] .fd-mode-row { display: none; }
