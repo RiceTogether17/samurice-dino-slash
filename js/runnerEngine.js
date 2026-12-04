@@ -2424,6 +2424,7 @@ class RunnerEngine {
     const H = logicalH || canvas.clientHeight || 700;
     this.W  = W;
     this.H  = H;
+    this._builtH = H;   // the height the level was laid out for
 
     this.groundH   = groundHeight(H);
     this.groundY   = H - this.groundH;
@@ -3012,6 +3013,54 @@ class RunnerEngine {
 
   // Stand Riku still on solid ground at worldX, with nothing left over
   // from what he was doing: used by pit rescues and checkpoint respawns.
+  /**
+   * Take over a run in progress from a runner built for another screen
+   * height. The level is laid out in proportion to the height, so when the
+   * phone is turned (or the browser bars or full screen change the height)
+   * the stage is rebuilt at the new size and everything the child has
+   * achieved is carried across. Without this, a stage started with the
+   * phone upright kept its ground line at ~83% of the old, taller height:
+   * after turning the phone sideways, Riku and the ground were drawn below
+   * the bottom of the screen.
+   */
+  adoptRun(old) {
+    const s = this.H / old._builtH;
+    for (const k of ['score', 'lives', 'timeLeft', 'pitFalls', 'secretFound',
+                     '_age', '_timeTick', '_paused', '_bambooPush']) this[k] = old[k];
+    this.collectedPhonemes = old.collectedPhonemes.slice();
+    this.collectedCoinIds  = new Set(old.collectedCoinIds);
+    this.completedWords    = old.completedWords.slice();
+    for (const c of this.coins) {
+      if (this.collectedCoinIds.has(`${c.wordId}-${c.phIdx}`)) c.collected = true;
+    }
+    // Levels are built deterministically, so objects line up by index.
+    for (const key of ['minions', 'shellDinos', 'spinyDinos', 'bombMinions', 'flyingEnemies']) {
+      const a = old[key] || [], b = this[key] || [];
+      if (a.length !== b.length) continue;
+      b.forEach((e, i) => { if (a[i].defeated) { e.defeated = true; e.deathFrames = 999; } });
+    }
+    const qa = old.questionBlocks || [], qb = this.questionBlocks || [];
+    if (qa.length === qb.length) qb.forEach((q, i) => { q.hit = qa[i].hit; });
+    if (old.checkpoint?.activated && this.checkpoint) {
+      this.checkpoint.activated = true;
+      this._checkpointWorldX = Math.round(old._checkpointWorldX * s);
+    }
+    const op = old.player, p = this.player;
+    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', 'facing']) {
+      if (k in op) p[k] = op[k];
+    }
+    // Stand Riku on solid ground at the same point of the journey; if that
+    // point is over a gap, back up to the ground before it.
+    let x = Math.round(op.worldX * s);
+    this.camOffset = Math.max(0, Math.min(x - Math.round(this.W * R_PLAYER_SCR), this.levelW - this.W));
+    for (let guard = 0; guard <= this.pits.length; guard++) {
+      const hit = this.pits.find(q => x < q.x + q.w && x + p.w > q.x);
+      if (!hit) break;
+      x = hit.x - p.w - 30;
+    }
+    this._setDown(Math.max(0, x));
+  }
+
   _setDown(worldX) {
     const p = this.player;
     p.worldX = worldX;
@@ -5751,6 +5800,30 @@ class EndlessRunnerEngine {
     if (this._dpadAbort) this._dpadAbort.abort();
   }
 }
+
+/**
+ * New canvas size during an Endless run (the phone was turned, or full
+ * screen or the browser bars changed the height). The ground line was fixed
+ * at the old height, so after turning a phone sideways Riku and the track
+ * were drawn below the bottom of the screen. Everything on the track moves
+ * with the ground, and Riku is resized to the new height, feet kept down.
+ */
+EndlessRunnerEngine.prototype.relayout = function (W, H) {
+  const dy = (H - E_GROUND_H) - this.groundY;
+  this.W = W; this.H = H;
+  if (!dy) return;
+  this.groundY += dy;
+  for (const list of [this._platforms, this._spikes, this._grains, this._powerItems, this._pterodactyls, this._gates]) {
+    for (const o of list || []) if (typeof o.y === 'number') o.y += dy;
+  }
+  const p = this.player;
+  if (p) {
+    const feet = p.y + p.h + dy;
+    p.h = Math.round(H * 0.14);
+    p.w = Math.round(p.h * 0.8);
+    p.y = feet - p.h;
+  }
+};
 // Endless pauses with the same panel as the campaign.
 EndlessRunnerEngine.prototype._drawPauseOverlay = RunnerEngine.prototype._drawPauseOverlay;
 

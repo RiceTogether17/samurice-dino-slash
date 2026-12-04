@@ -309,8 +309,13 @@ class SlashGame {
       // Propagate new dimensions to all active sub-engines so draw calls
       // use the correct logical size after orientation change or resize.
       if (this.battle)        { this.battle.W = W;        this.battle.H = H;        }
-      if (this.runner)        { this.runner.W = W;        this.runner.H = H;        }
-      if (this.endlessRunner) { this.endlessRunner.W = W; this.endlessRunner.H = H; }
+      if (this.runner) {
+        // The level is laid out for one height; a new height needs a new
+        // layout, with the run carried across (see RunnerEngine.adoptRun).
+        if (Math.abs(H - this.runner._builtH) >= 2 && this.state === 'runner') this._rebuildRunner();
+        else this.runner.W = W;
+      }
+      if (this.endlessRunner) this.endlessRunner.relayout(W, H);
       if (this.endlessBattle) { this.endlessBattle.W = W; this.endlessBattle.H = H; }
     };
     resize();
@@ -1094,6 +1099,19 @@ class SlashGame {
     this.state = 'runner';
     // Nintendo 3-2-1 countdown — player needs a moment to orient
     this._runnerCountdownAge = 0;
+  }
+  /** Rebuild the current stage at the canvas's new size, keeping the run. */
+  _rebuildRunner() {
+    const old = this.runner;
+    const stage = PHONICS_DATA.stageList[this.stageId - 1];
+    const fresh = new RunnerEngine(this.canvas, stage, this.sprites, this.audio, this.W, this.H, this.spriteSheets, this.progress);
+    fresh.adoptRun(old);
+    old.destroy();
+    this.runner = fresh;
+    const dL = document.getElementById('dpadLeft');
+    const dR = document.getElementById('dpadRight');
+    const dJ = document.getElementById('dpadJump');
+    if (dL && dR && dJ) fresh.bindDpad(dL, dR, dJ, document.getElementById('dpadSlash'));
   }
   // ── TRANSITION ───────────────────────────────────────────────
   _startTransition(msg, callback, duration = 120, showBoss = false) {

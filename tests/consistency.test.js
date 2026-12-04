@@ -88,3 +88,42 @@ test('Endless pauses: the pause button no longer throws, nothing moves, keys are
   e.update(1 / 60);
   assert.notEqual(JSON.stringify([e._age, e._worldX, e.player.y]), before, 'and play resumes');
 });
+
+test('turning the phone mid-stage keeps Riku on screen and keeps the run', () => {
+  const { RunnerEngine } = load(null);
+  // Started upright (tall), then turned sideways (short): the case that
+  // drew Riku and the ground below the bottom of the screen.
+  const old = new RunnerEngine(canvas, stage(7), {}, null, 349, 762, {}, null);
+  old.player.worldX += 900;
+  old.score = 120; old.lives = 2; old.player.hp = 2;
+  const coin = old.coins[0];
+  coin.collected = true; old.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
+  old.collectedPhonemes.push(coin.phoneme);
+  if (old.minions.length) old.minions[0].defeated = true;
+  if (old.checkpoint) { old.checkpoint.activated = true; old._checkpointWorldX = old.player.worldX; }
+
+  const e = new RunnerEngine(canvas, stage(7), {}, null, 762, 349, {}, null);
+  e.adoptRun(old);
+  const feet = e.player.y + e.player.h;
+  assert.ok(feet <= e.H && feet >= e.H * 0.5, `Riku's feet at ${feet} on a ${e.H}px screen`);
+  assert.ok(e.player.y >= 0, 'his head is on screen too');
+  assert.equal(e.player.worldX, Math.round((old.player.worldX) * 349 / 762), 'same point of the journey');
+  assert.ok(e.player.screenX >= 0 && e.player.screenX + e.player.w <= e.W, 'and in view horizontally');
+  assert.equal(e.score, 120); assert.equal(e.lives, 2); assert.equal(e.player.hp, 2);
+  assert.equal(e.collectedCoinIds.size, 1);
+  assert.ok(e.coins[0].collected, 'a collected sound stays collected');
+  assert.equal(e.collectedPhonemes.length, 1);
+  if (old.minions.length) assert.ok(e.minions[0].defeated, 'a beaten enemy stays beaten');
+  if (old.checkpoint) assert.ok(e.checkpoint.activated && e._checkpointWorldX > 0);
+  assert.equal(e.pitFalls, old.pitFalls, 'a resize is not counted as a fall');
+});
+
+test('turning the phone during Endless keeps the track and Riku on screen', () => {
+  const { EndlessRunnerEngine } = load(null);
+  const e = new EndlessRunnerEngine(canvas, {}, null, null, 349, 762);
+  e._grains.push({ screenX: 300, y: e.groundY - 40, r: 8, collected: false });
+  e.relayout(762, 349);
+  assert.ok(e.groundY < 349, `ground at ${e.groundY} on a 349px screen`);
+  assert.equal(e.player.y + e.player.h, e.groundY, 'Riku stands on it');
+  assert.equal(e._grains.at(-1).y, e.groundY - 40, 'grains move with the ground');
+});

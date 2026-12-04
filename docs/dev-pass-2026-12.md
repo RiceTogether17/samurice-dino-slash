@@ -55,9 +55,11 @@ Stage 4 "Letter Sound Trail" is now **"Middle Sound Trail"**. World 1's guardian
 
 Taller screens are unchanged apart from where the stage name sits. Evidence: `docs/screenshots/phone-landscape-runner.png`.
 
+**The main cause: turning the phone mid-stage.** A stage set its ground line from the screen height when it started. If it started with the phone upright (762 px tall) and the phone was then turned sideways (349 px), the ground stayed at y = 630. Riku and the ground were drawn below the bottom of the screen, and only the background showed. A change of height now rebuilds the stage at the new size and carries the run across: where Riku is in the journey, hearts, lives, score, collected sounds, beaten enemies, ? blocks and the checkpoint. If Riku would land over a gap, he is placed on the ground just before it, and this is not counted as a fall. Endless moves its track to the new ground line in the same way. One limit: a bamboo wall that was already cut grows back after a rebuild. Evidence: `tests/consistency.test.js` (2 tests); `docs/screenshots/phone-turned-before-after.png` (top: before; bottom: after).
+
 ## Results
 
-Tests: **169/169 pass** (`npm test`). Lint: 0 errors. Smoke: all checks pass.
+Tests: **171/171 pass** (`npm test`). Lint: 0 errors. Smoke: all checks pass.
 
 Autopilot (all 30 stages × 4 sizes; rhythm and clumsy run 8 times each):
 
