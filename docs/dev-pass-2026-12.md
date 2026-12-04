@@ -48,6 +48,13 @@ Stage 4 "Letter Sound Trail" is now **"Middle Sound Trail"**. World 1's guardian
 
 **Boss letter-sound question (user report).** The question read "LETTER-SOUND SOUND" with no position named, but only the middle letter counted as correct. It now asks "Which letter makes the /t/ sound?", plays that sound, and the answer can be the first, middle or last letter. In words with a repeated sound such as *pop*, only the sound that appears once is asked. Evidence: `tests/patterns.test.js` (3 tests; 2 fail on the old code) and `docs/screenshots/battle-letter-sound.png`.
 
+**Phone held sideways (user report).** On a screen about 350 px tall, the arrow buttons and the stage-name chip covered Riku, and the SLASH and JUMP buttons covered the sounds ahead. The button sizes followed screen width, so JUMP was 98 px, 28% of the height. On screens under 440 px tall:
+- the buttons now follow screen height and sit in the ground strip below Riku's feet;
+- the two-row HUD is one row (94 px → 52 px);
+- the stage name shows under the HUD, not at Riku's feet.
+
+Taller screens are unchanged apart from where the stage name sits. Evidence: `docs/screenshots/phone-landscape-runner.png`.
+
 ## Results
 
 Tests: **169/169 pass** (`npm test`). Lint: 0 errors. Smoke: all checks pass.

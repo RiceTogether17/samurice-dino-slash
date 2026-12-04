@@ -3171,7 +3171,7 @@ class RunnerEngine {
     const w = Math.min(this.W - 32, ctx.measureText(tip.text).width + 40);
     const h = size + 22;
     const x = (this.W - w) / 2;
-    const y = Math.round(this.H * 0.2);
+    const y = Math.max(Math.round(this.H * 0.2), this._hudBottom() + (this._age < 285 ? 40 : 8));
     ctx.fillStyle = 'rgba(8,30,44,0.82)';
     ctx.strokeStyle = 'rgba(128,216,255,0.7)';
     ctx.lineWidth = 2;
@@ -3831,25 +3831,48 @@ class RunnerEngine {
   }
 
   // ── HUD ──────────────────────────────────────────────────────
+  /** Phones held sideways: under 440 CSS px tall. */
+  _shortScreen() { return this.H < 440; }
+  /** Lowest pixel row the HUD covers. */
+  _hudBottom() { return this._shortScreen() ? 52 : 94; }
   _drawHUD(ctx) {
     this._drawTip(ctx);
     const p = this.player;
     ctx.save();
     const W = this.W, compact = W < 600;
-    UI.panel(ctx, { x: 8, y: 7, w: W - 16, h: 53 });
-    const left = 64, right = W - 116, available = right - left;
-    UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
-    UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
-    UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
-    UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
-    // Distance to the flag is independent of optional sound collection.
-    UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
     const pct = Math.max(0, Math.min(1, p.worldX / this.flag.worldX));
-    ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
-    ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
-    UI.text(ctx, `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`, 14, 84, W * 0.48, 11, UI.THEME.rice);
-    UI.text(ctx, pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
-    if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, 102, { size: 11 });
+    const where = `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`;
+    const toGo = pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`;
+    if (this._shortScreen()) {
+      // Phones held sideways are often only ~350 px tall. Two stacked panels
+      // (94 px) took over a quarter of that, so short screens get one panel
+      // with the journey line folded into the middle and the progress bar
+      // along its bottom edge.
+      UI.panel(ctx, { x: 8, y: 6, w: W - 16, h: 46 });
+      const left = 62, right = W - 112, mid = (left + right) / 2, span = right - left;
+      UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 20, span * 0.28, 15, '#FF9389');
+      UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 20, span * 0.3, 11, UI.THEME.gold, 'right');
+      UI.text(ctx, where, mid, 20, span * 0.38, 11, UI.THEME.rice, 'center');
+      UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 37, span * 0.3, 10, UI.THEME.muted);
+      UI.text(ctx, toGo, mid, 37, span * 0.36, 10, UI.THEME.rice, 'center');
+      UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
+      ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, 46, W - 28, 3);
+      ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, 46, (W - 28) * pct, 3);
+    } else {
+      UI.panel(ctx, { x: 8, y: 7, w: W - 16, h: 53 });
+      const left = 64, right = W - 116, available = right - left;
+      UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
+      UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
+      UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
+      UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
+      // Distance to the flag is independent of optional sound collection.
+      UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
+      ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
+      ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
+      UI.text(ctx, where, 14, 84, W * 0.48, 11, UI.THEME.rice);
+      UI.text(ctx, toGo, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
+    }
+    if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, this._hudBottom() + 8, { size: 11 });
     ctx.restore();
 
     // ── Pause overlay (drawn after HUD so it covers everything)
@@ -3899,7 +3922,7 @@ class RunnerEngine {
       ctx.restore();
     }
 
-    // ── Stage label (bottom-left) ─────────────────────────────
+    // ── Stage label (under the HUD) ─────────────────────────────
     // This is an orientation cue, not a permanent fixture. It used to sit in
     // the play area for the whole level as unbacked white text over painted
     // artwork — hard to read, and regularly overlapping the enemies and coins
@@ -3919,14 +3942,17 @@ class RunnerEngine {
       ctx.font      = 'bold 16px "Nunito", "Comic Sans MS", system-ui';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      const ty = this.groundY - 12;
-      const tw = ctx.measureText(stageLabel).width;
+      // Under the HUD, centred: at Riku's feet it hid him at the start of
+      // every stage, and on phones it sat under the arrow buttons too.
+      const ty = this._hudBottom() + 26;
+      const tw = Math.min(ctx.measureText(stageLabel).width, this.W - 40);
+      const tx = (this.W - tw) / 2;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath();
-      ctx.roundRect(6, ty - 17, tw + 14, 24, 12);
+      ctx.roundRect(tx - 7, ty - 17, tw + 14, 24, 12);
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.95)';
-      ctx.fillText(stageLabel, 13, ty);
+      ctx.fillText(stageLabel, tx, ty, tw);
       ctx.restore();
     }
 
