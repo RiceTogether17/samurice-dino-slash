@@ -167,6 +167,7 @@ class ProgressTracker {
     if (typeof d.totalRunDistance !== 'number') d.totalRunDistance = 0;
     if (typeof d.totalPerfectBlends !== 'number') d.totalPerfectBlends = 0;
     if (!d.weakPhonemesByStage || typeof d.weakPhonemesByStage !== 'object') d.weakPhonemesByStage = {};
+    this._splitDinoDashRecords(d);
     Object.keys(d.stages || {}).forEach(id => {
       const st = d.stages[id] || (d.stages[id] = this._freshStage(false));
       if (!st.mastery || typeof st.mastery !== 'object') st.mastery = { noHit:false, speedClear:false, bestClearSec:null };
@@ -325,6 +326,65 @@ class ProgressTracker {
       runnerDoubleJump: eq.hat === 'hat-mushroom',
       ...companionEffects,
     };
+  }
+
+  // ── Dino Dash ────────────────────────────────────────────────
+  // Its own records. Dino Dash used to file each game as an Endless run
+  // with dist = score × 10, so 50 pipes read as a 500m Endless best and
+  // its scores were ranked against Endless points in one record book.
+  _dinoDash() {
+    const d = this.data;
+    if (!d.dinoDash || typeof d.dinoDash !== 'object') d.dinoDash = { best: { classic: 0, daily: 0 }, runs: [] };
+    if (!d.dinoDash.best) d.dinoDash.best = { classic: 0, daily: 0 };
+    if (!Array.isArray(d.dinoDash.runs)) d.dinoDash.runs = [];
+    return d.dinoDash;
+  }
+
+  recordDinoDashRun(score, mode = 'classic') {
+    const dd = this._dinoDash();
+    const m = mode === 'daily' ? 'daily' : 'classic';
+    score = Math.max(0, Math.round(score || 0));
+    const isBest = score > (dd.best[m] || 0);
+    if (isBest) dd.best[m] = score;
+    if (score > 0) {
+      dd.runs.push({ score, mode: m, at: new Date().toISOString().slice(0, 10) });
+      dd.runs.sort((a, b) => b.score - a.score);
+      dd.runs.length = Math.min(dd.runs.length, RECORD_BOOK_SIZE * 2);
+    }
+    this._save();
+    return isBest;
+  }
+
+  getDinoDashBest(mode = 'classic') { return this._dinoDash().best[mode === 'daily' ? 'daily' : 'classic'] || 0; }
+
+  /**
+   * One-time repair of saves from before the split: move Dino Dash games
+   * out of the Endless record book (they are the entries with
+   * dist === score × 10 and no combo, which an Endless run cannot produce:
+   * its score is ~30 points per metre) and undo what they inflated.
+   * Achievements already earned are kept.
+   */
+  _splitDinoDashRecords(d) {
+    if (d.recordsSplitV1) return;
+    d.recordsSplitV1 = true;
+    if (!Array.isArray(d.runLog) || !d.runLog.length) return;
+    const isDash = r => (r.combo || 0) === 0 && r.score > 0 && r.dist === r.score * 10;
+    const dash = d.runLog.filter(isDash);
+    if (!dash.length) return;
+    const endless = d.runLog.filter(r => !isDash(r));
+    const dd = this._dinoDash();
+    for (const r of dash) {
+      dd.runs.push({ score: r.score, mode: 'classic', at: r.at });
+      dd.best.classic = Math.max(dd.best.classic || 0, r.score);
+    }
+    d.runLog = endless;
+    const maxDist = Math.max(0, ...endless.map(r => r.dist || 0));
+    const maxScore = Math.max(0, ...endless.map(r => r.score || 0));
+    if (dash.some(r => r.dist === d.endlessBestDist) && d.endlessBestDist > maxDist) d.endlessBestDist = maxDist;
+    if (dash.some(r => r.score === d.endlessHighScore) && d.endlessHighScore > maxScore) d.endlessHighScore = maxScore;
+    d.totalRunDistance = Math.max(0, (d.totalRunDistance || 0) - dash.reduce((n, r) => n + r.dist, 0));
+    d.endlessTotalRuns = Math.max(endless.length, (d.endlessTotalRuns || 0) - dash.length);
+    this._save();
   }
 
   // ── Endless mode ─────────────────────────────────────────────
@@ -495,6 +555,17 @@ class ProgressTracker {
     if (allDone) this.unlock('all-stages');
     this._save();
   }
+
+  // A stage's secret room, found at least once. Shown nowhere yet beyond
+  // the moment itself; kept so a later map can mark it.
+  recordSecret(stageId) {
+    this.data.secrets ||= {};
+    if (this.data.secrets[stageId]) return false;
+    this.data.secrets[stageId] = Date.now();
+    this._save();
+    return true;
+  }
+  hasSecret(stageId) { return !!this.data.secrets?.[stageId]; }
 
   recordRunnerComplete(stageId, coinsCollected) {
     const s = this.getStage(stageId);

@@ -159,6 +159,57 @@ const SLASH_SPRITES = {
 
 // Preload only startup-critical sprites before leaving loading screen.
 // Non-critical assets continue streaming in the background.
+// Recoloured boss art. A stage's bossFile "stage-2-stego~stone" means the
+// stegosaurus drawn through the "stone" filter. Worlds 3-6 have four
+// practice-stage bosses each but not four unique pictures, and every one of
+// those stages used to draw the same world picture. Matching art to each
+// boss's name, with a recolour where a world needs a dinosaur twice, gives
+// every stage its own boss.
+const BOSS_TINTS = {
+  stone:    'grayscale(1) brightness(1.05) contrast(1.05)',
+  relic:    'sepia(0.9) saturate(1.3) brightness(0.95)',
+  crag:     'grayscale(0.75) brightness(0.85)',
+  gold:     'hue-rotate(60deg) saturate(1.3)',
+  frost:    'hue-rotate(150deg) brightness(1.1)',
+  ash:      'grayscale(0.9) brightness(0.95)',
+  magma:    'sepia(1) saturate(10) hue-rotate(-20deg) brightness(0.75) contrast(1.3)',
+  obsidian: 'grayscale(1) brightness(0.62) contrast(1.3)',
+};
+
+/** Sprite keys a tinted boss needs: its picture plus attack and hurt poses. */
+function bossTintJobs() {
+  const jobs = new Map();   // source key -> Set of tints
+  for (const st of (typeof PHONICS_DATA !== 'undefined' ? PHONICS_DATA.stageList : [])) {
+    if (!st.bossTint) continue;
+    const base = st.bossFile.split('~')[0];
+    const m = String(SLASH_SPRITES[base] || '').match(/([A-Za-z0-9_-]+)\.[a-z0-9]+$/i);
+    const species = m ? m[1] : base;
+    for (const k of [base, `${species}-attack`, `${species}-hurt`]) {
+      if (!SLASH_SPRITES[k]) continue;
+      if (!jobs.has(k)) jobs.set(k, new Set());
+      jobs.get(k).add(st.bossTint);
+    }
+  }
+  return jobs;
+}
+
+/**
+ * A recoloured copy that draws like the original image: drawing code checks
+ * complete/naturalWidth, and the battle reads src to find the poses. Where
+ * the browser has no canvas filter the copy keeps the original colours.
+ */
+function tintedSprite(img, filter) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  g.filter = filter;
+  g.drawImage(img, 0, 0);
+  c.complete = true;
+  c.naturalWidth = c.width; c.naturalHeight = c.height;
+  c.src = img.src;
+  return c;
+}
+
 const CRITICAL_SPRITE_KEYS = new Set([
   // Keep startup gate intentionally small so players can begin quickly.
   // Non-critical stage content continues loading in the background.
@@ -309,8 +360,13 @@ class SlashGame {
       // Propagate new dimensions to all active sub-engines so draw calls
       // use the correct logical size after orientation change or resize.
       if (this.battle)        { this.battle.W = W;        this.battle.H = H;        }
-      if (this.runner)        { this.runner.W = W;        this.runner.H = H;        }
-      if (this.endlessRunner) { this.endlessRunner.W = W; this.endlessRunner.H = H; }
+      if (this.runner) {
+        // The level is laid out for one height; a new height needs a new
+        // layout, with the run carried across (see RunnerEngine.adoptRun).
+        if (Math.abs(H - this.runner._builtH) >= 2 && this.state === 'runner') this._rebuildRunner();
+        else this.runner.W = W;
+      }
+      if (this.endlessRunner) this.endlessRunner.relayout(W, H);
       if (this.endlessBattle) { this.endlessBattle.W = W; this.endlessBattle.H = H; }
     };
     resize();
@@ -336,6 +392,7 @@ class SlashGame {
     let criticalLoaded = 0;
     const criticalTotal = entries.reduce((n, [key]) => n + (CRITICAL_SPRITE_KEYS.has(key) ? 1 : 0), 0);
     this._spritesReady = criticalTotal === 0;
+    const tintJobs = bossTintJobs();
     entries.forEach(([key, url]) => {
       const img = new Image();
       const done = () => {
@@ -356,7 +413,11 @@ class SlashGame {
         img.src = attempts === 1 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${Date.now()}-${attempts}`;
       };
 
-      img.onload = done;
+      const tints = tintJobs.get(key);
+      img.onload = () => {
+        if (tints) for (const t of tints) this.sprites[`${key}~${t}`] = tintedSprite(img, BOSS_TINTS[t]);
+        done();
+      };
       img.onerror = () => {
         if (attempts < maxAttempts) {
           loadAttempt();
@@ -820,8 +881,12 @@ class SlashGame {
       // Relaxed mode toggle (top-right button)
       const rt = this._relaxedToggleRect;
       if (rt && mx >= rt.x && mx <= rt.x + rt.w && my >= rt.y && my <= rt.y + rt.h) {
-        const next = localStorage.getItem('samurice_relaxed') === '1' ? '0' : '1';
-        localStorage.setItem('samurice_relaxed', next);
+        Settings.setRelaxed(!Settings.relaxed());
+        return;
+      }
+      const gt = this._giriToggleRect;
+      if (gt && mx >= gt.x && mx <= gt.x + gt.w && my >= gt.y && my <= gt.y + gt.h) {
+        Settings.setGiri(!Settings.giri());
         return;
       }
       const ids = PHONICS_DATA.stagesInWorld(this._worldSel + 1);
@@ -1080,7 +1145,9 @@ class SlashGame {
     const dJ = document.getElementById('dpadJump');
     const dpadMove = document.getElementById('runnerControls')?.querySelector('.dpad-move');
     if (dpadMove) dpadMove.style.visibility = '';
-    if (dL && dR && dJ) this.runner.bindDpad(dL, dR, dJ);
+    const dS = document.getElementById('dpadSlash');
+    if (dS) dS.style.display = '';
+    if (dL && dR && dJ) this.runner.bindDpad(dL, dR, dJ, document.getElementById('dpadSlash'));
     this._showDpad();
     this._showPauseBtn();
     // Start stage music
@@ -1088,6 +1155,19 @@ class SlashGame {
     this.state = 'runner';
     // Nintendo 3-2-1 countdown — player needs a moment to orient
     this._runnerCountdownAge = 0;
+  }
+  /** Rebuild the current stage at the canvas's new size, keeping the run. */
+  _rebuildRunner() {
+    const old = this.runner;
+    const stage = PHONICS_DATA.stageList[this.stageId - 1];
+    const fresh = new RunnerEngine(this.canvas, stage, this.sprites, this.audio, this.W, this.H, this.spriteSheets, this.progress);
+    fresh.adoptRun(old);
+    old.destroy();
+    this.runner = fresh;
+    const dL = document.getElementById('dpadLeft');
+    const dR = document.getElementById('dpadRight');
+    const dJ = document.getElementById('dpadJump');
+    if (dL && dR && dJ) fresh.bindDpad(dL, dR, dJ, document.getElementById('dpadSlash'));
   }
   // ── TRANSITION ───────────────────────────────────────────────
   _startTransition(msg, callback, duration = 120, showBoss = false) {
@@ -1193,16 +1273,7 @@ class SlashGame {
 
   _updateReview() {
     if (!this.review) { this.state = 'mode-select'; return; }
-    const STEP = 1 / 60;
-    const dt = this._frameDtSec || STEP;
-    this._reviewAccum = Math.min((this._reviewAccum || 0) + dt, STEP * 3);
-    let steps = 0;
-    while (this._reviewAccum >= STEP && steps < 2) {
-      this.review.update(STEP);
-      this._reviewAccum -= STEP;
-      steps++;
-    }
-    if (steps === 0) { this.review.update(dt); this._reviewAccum = 0; }
+    this._simulate('review', step => this.review.update(step));
     this.review.draw();
     if (!this.review.done) return;
 
@@ -1425,7 +1496,7 @@ class SlashGame {
   // ── Auto-pause when page becomes hidden ──────────────────────
   _autoPauseOnHidden() {
     const s = this.state;
-    const isGameplay = s === 'runner' || s === 'battle' || s === 'endless-runner' || s === 'endless-battle';
+    const isGameplay = s === 'runner' || s === 'battle' || s === 'review' || s === 'endless-runner' || s === 'endless-battle';
     if (!isGameplay) return;
     if (s === 'runner' && this.runner && !this.runner._paused) {
       this.runner._paused = true;
@@ -1437,6 +1508,9 @@ class SlashGame {
     }
     if (s === 'endless-runner' && this.endlessRunner && !this.endlessRunner._paused) {
       this.endlessRunner._paused = true;
+    }
+    if (s === 'review' && this.review && !this.review._paused) {
+      this.review._paused = true;
     }
     // endless-battle has no explicit pause but its timer is performance.now() based;
     // nothing more to do — user must manually resume via pause button.
@@ -1459,6 +1533,13 @@ class SlashGame {
                 this.state === 'endless-runner' || this.state === 'endless-battle')) {
       this.audio.stopMusic();
     }
+  }
+
+  // One fixed-step clock per mode, shared logic for all of them.
+  _simulate(mode, fn) {
+    const clocks = this._clocks || (this._clocks = {});
+    const clock = clocks[mode] || (clocks[mode] = new FixedStep());
+    return clock.advance(this._frameDtSec || 1 / 60, fn);
   }
 
   // ── MAIN LOOP ─────────────────────────────────────────────────
@@ -1791,8 +1872,11 @@ class SlashGame {
     UI.scene(ctx, this.sprites[first.bg], W, H, this._sceneHolders.stageSelect, `stages-${world.id}`, 0.8);
     const wide = W >= 720;
     this._stageBackRect = UI.ghost(ctx, '‹ Worlds', 56, 10);
-    const relaxed = localStorage.getItem('samurice_relaxed') !== '0';
+    const relaxed = Settings.relaxed();
     this._relaxedToggleRect = UI.ghost(ctx, relaxed ? 'Relaxed: ON' : 'Relaxed: OFF', W - 180, 10);
+    // Giri's help after repeated mistakes: on unless a family turns it off.
+    const [gx, gy] = W < 600 ? [W - 180, H - 52] : [W - 320, 10]; // narrow: clear of the back button
+    this._giriToggleRect = UI.ghost(ctx, Settings.giri() ? 'Giri: ON' : 'Giri: OFF', gx, gy);
     UI.heading(ctx, world.name, W, W < 600 ? 61 : 43, { size: Math.min(27, W * 0.056) });
     UI.text(ctx, world.skill, W / 2, W < 600 ? 111 : 94, W - 32, 12, UI.THEME.gold, 'center');
     const listX = wide ? Math.round(W * 0.42) : 16;
@@ -1900,25 +1984,9 @@ class SlashGame {
       return;
     }
 
-    // Fixed-step physics. Entity motion is tuned in per-frame units, so
-    // driving it straight from wall-clock dt makes the game literally run
-    // slower whenever frames are dropped. Stepping a fixed 1/60 s and
-    // carrying the remainder keeps play at real-time pace instead.
-    //
-    // Catch-up is capped at two steps: past that, a device that cannot keep
-    // up would be asked to simulate ever more per frame, fall further behind,
-    // and spiral. Better to let a genuinely slow device run slightly slow.
-    const STEP = 1 / 60;
-    this._runnerAccum = Math.min((this._runnerAccum || 0) + _dt, STEP * 3);
-    let steps = 0;
-    while (this._runnerAccum >= STEP && steps < 2) {
-      this.runner.update(STEP);
-      this._runnerAccum -= STEP;
-      steps++;
-    }
-    // Never skip a frame entirely — a dt shorter than one step still needs
-    // the world advanced once, or input would feel dropped.
-    if (steps === 0) { this.runner.update(_dt); this._runnerAccum = 0; }
+    // Fixed-step physics (see js/core/fixedStep.js): motion is tuned in
+    // per-frame units, so it must advance in whole 1/60s steps.
+    this._simulate('runner', step => this.runner.update(step));
     this.runner.draw();
     this._updateTutorial(_dt);
     this._drawTutorialOverlay(this.ctx);
@@ -1938,6 +2006,14 @@ class SlashGame {
       this._lastRunnerHp = this.runner?.player?.hp ?? 0;
       this.progress.recordRunnerComplete(this.stageId, this.runner.getCollectedCount());
       const scoreMsg = this._lastRunnerScore > 0 ? `\n⭐ Runner Score: ${this._lastRunnerScore.toLocaleString()}` : '';
+      if (this.runner._bossGate) {
+        // The boss already arrived in the level (RunnerEngine._drawGateIntro)
+        // and the screen is white: no title card, straight into the fight,
+        // which fades in from there.
+        this.runner.destroy(); this.runner = null; this._hideDpad();
+        this._startBattle(coins);
+        return;
+      }
       this._startTransition(
         `🦖 ${PHONICS_DATA.stageList[this.stageId - 1].bossName} appears!\n⚔️ Time to BLEND!${scoreMsg}`,
         () => this._startBattle(coins),
@@ -2103,19 +2179,9 @@ class SlashGame {
   // ── BATTLE UPDATE ────────────────────────────────────────────
   _updateBattle() {
     if (!this.battle) return;
-    // Combat is real-time now, so it needs the same fixed-step treatment the
-    // runner has: sounds close on the player at a rate that must not depend
-    // on how many frames the device managed to draw.
-    const STEP = 1 / 60;
-    const dt = this._frameDtSec || STEP;
-    this._battleAccum = Math.min((this._battleAccum || 0) + dt, STEP * 3);
-    let steps = 0;
-    while (this._battleAccum >= STEP && steps < 2) {
-      this.battle.update(STEP);
-      this._battleAccum -= STEP;
-      steps++;
-    }
-    if (steps === 0) { this.battle.update(dt); this._battleAccum = 0; }
+    // Combat is real-time: sounds close on the player at a rate that must
+    // not depend on how many frames the device managed to draw.
+    this._simulate('battle', step => this.battle.update(step));
     this.battle.draw();
     if (this.audio && this.battle?.bossMaxHp) {
       const intensity = 1 - (this.battle.bossHp / this.battle.bossMaxHp);
@@ -3010,6 +3076,8 @@ class SlashGame {
     if (rc) rc.classList.remove('hidden');
     const dpadMove = rc?.querySelector('.dpad-move');
     if (dpadMove) dpadMove.style.visibility = 'hidden'; // hide L/R, keep layout
+    const dS = document.getElementById('dpadSlash');
+    if (dS) dS.style.display = 'none'; // the endless runner has no sword
     this.endlessRunner = new EndlessRunnerEngine(
       this.canvas, this.sprites, this.audio, this.progress,
       this.W, this.H
@@ -3035,7 +3103,10 @@ class SlashGame {
   _updateEndlessRunner() {
     const runner = this.endlessRunner;
     if (!runner) { this.state = 'mode-select'; return; }
-    runner.update(this._frameDtSec || (1 / 60));
+    // Same clock as the campaign: the endless run's jumps are per-frame
+    // physics, and its scroll used a dt scale; one fixed step keeps the two
+    // in agreement at any refresh rate.
+    this._simulate('endless', step => { if (!runner.done) runner.update(step); });
     if (runner.done) {
       if (runner.outcome === 'gate' && runner.hasPendingGate()) {
         this._startEndlessBattle();
@@ -3091,14 +3162,15 @@ class SlashGame {
     const runner = this.endlessRunner;
     const word = this.endlessBattle?.word;
     const isPerfect = result === 'perfect';
-    const success = result === 'perfect' || result === 'good';
-    // Record blend in progress
-    if (word) this.progress.recordBlend(null, word.word, success, isPerfect);
-    // Update combo in runner
-    if (runner && success) {
-      runner.addCombo(isPerfect, word?.word);
-    } else if (runner && !success) {
-      runner.breakCombo();
+    // An auto-blend power-up built the word: the run goes on through the
+    // gate, but nothing is recorded as the child's own blending — no blend
+    // count, no achievement progress, no combo either way.
+    const assisted = result === 'assisted';
+    const success = assisted || result === 'perfect' || result === 'good';
+    if (word && !assisted) this.progress.recordBlend(null, word.word, success, isPerfect);
+    if (runner && !assisted) {
+      if (success) runner.addCombo(isPerfect, word?.word);
+      else runner.breakCombo();
     }
     // Check perfect run count for achievements
     if (runner) this.progress.recordPerfectBlends(runner._perfectBlends);
@@ -3879,6 +3951,11 @@ document.addEventListener('keydown', (e) => {
       _slashGameInstance.runner._togglePause();
     } else if (s === 'battle' && _slashGameInstance.battle) {
       _slashGameInstance.battle._togglePause();
+    } else if (s === 'review' && _slashGameInstance.review) {
+      _slashGameInstance.review._togglePause();
+    } else if (s === 'endless-runner' && _slashGameInstance.endlessRunner) {
+      // Same key, same pause, in every mode (Endless had only its button).
+      _slashGameInstance.endlessRunner._togglePause();
     }
   }
   // Q while paused → quit to world map

@@ -1,0 +1,8 @@
+{
+  "_comment": "Aggregate floors and ceilings the autopilot gate enforces across every stage and screen size, on top of the per-stage rules. Shares are 0-1. Raise a floor when the game improves; never lower one to get CI green without a written reason in the commit.",
+  "sightedCleanShareMin": 0.98,
+  "clumsyClearShareMin": 0.95,
+  "clumsyMeanHeartsLostMax": 1.5,
+  "clumsyMeanFallsMax": 3.0,
+  "sightedMedianSecsMax": 45
+}

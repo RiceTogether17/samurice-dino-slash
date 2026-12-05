@@ -13,7 +13,9 @@
 // Each world brings one new idea, met in five beats (Discover,
 // Practice, Explore, Challenge, Guardian), and keeps the old ones:
 //   1 Rice Paddy   jump *up*: terraces and stairs; stomp; springs
-//   2 Bamboo       gaps, islands, rafts, bamboo that cracks underfoot
+//   2 Bamboo       gaps, islands, rafts, bamboo that cracks underfoot;
+//                  groves too tall to jump, cut with Riku's sword
+//                  (one grove in each later world keeps the sword in use)
 //   3 Blossom      lifts and springs to high walls; birds to walk under
 //   4 Ruins        spiny dinos (jump over, not on); crumbling stone
 //   5 Mountain     ice: stop early, you slide
@@ -46,6 +48,7 @@ function course() {
   const L = {
     pits: [], terrain: [], platforms: [], rafts: [], lifts: [], springs: [],
     thorns: [], words: [], minions: [], shells: [], spinies: [], flyers: [], blocks: [],
+    chambers: [],
   };
   const word = (on, pts) => { if (on) L.words.push(pts.map(p => ({ x: Math.round(p.x), up: Math.round(p.up) }))); };
   const c = {
@@ -146,6 +149,15 @@ function course() {
       word(w, [{ x: lx + 80, up: 60 }, { x: lx + 80, up: wallUp * 0.6 }, { x: wx + wallW / 2, up: wallUp }]);
       x = wx + wallW + 260; return c;
     },
+    // A bamboo grove too tall to jump: the only way on is Riku's sword.
+    // The word's middle sound hangs inside the grove, so it is collected
+    // through the gap the cut opens.
+    grove(len = 600, w = false) {
+      const gx = x + len / 2 - 45;
+      L.terrain.push({ x: gx, w: 90, up: 320, bamboo: true });
+      word(w, [{ x: gx - 150, up: 0 }, { x: gx + 45, up: 30 }, { x: gx + 240, up: 0 }]);
+      x += len; return c;
+    },
     // A dino on open ground; the word arcs over it like a stomp.
     stomp(len = 760, w = false) {
       L.minions.push({ x: x + len / 2 - 70, from: x + 250, to: x + len - 250 });
@@ -178,6 +190,49 @@ function course() {
       L.terrain.push({ x, w: len, up: 0, icy: true });
       word(w, [{ x: x + 80, up: 0 }, { x: x + len - 80, up: 0 }]);
       x += len; return c;
+    },
+    // SET PIECE. A giant bamboo at the edge of a gap too wide to jump.
+    // Cut it and it topples across as a bridge: the sword changes the
+    // level, not just clears it.
+    timber(gapW = 380, w = false) {
+      const bx = x + 260, px = bx + 70, tall = 440;
+      L.terrain.push({ x: bx, w: 60, up: tall, bamboo: true, fells: true });
+      L.pits.push({ x: px, w: gapW, hint: 'Too far to jump! Cut the giant bamboo' });
+      L.platforms.push({ x: bx + 30, w: tall, up: 0, felled: true, style: 'bamboo' });
+      word(w, [{ x: px + 60, up: 0 }, { x: px + gapW / 2, up: 40 }, { x: px + gapW - 60, up: 0 }]);
+      x = px + gapW + 320; return c;
+    },
+    // Steps up to a walkway over a SECRET ROOM. Its left wall is the high
+    // step, its right a bamboo thicket under the walkway's end; the walkway
+    // is solid from above. The way in is to drop down past the thicket,
+    // turn round and cut it. Lanterns inside are visible from the walkway.
+    canopy(w = false) {
+      const tx = x + 220, c0 = tx + 400, c1 = c0 + 720, walk = 240;
+      L.terrain.push({ x: tx, w: 200, up: 120 });
+      L.terrain.push({ x: tx + 200, w: 200, up: walk });
+      L.platforms.push({ x: tx + 380, w: c1 + 260 - (tx + 380), up: walk, style: 'dojo' });
+      L.terrain.push({ x: c1, w: 110, up: walk - 20, bamboo: true });
+      L.blocks.push({ x: c0 + 220, up: 214, reward: 'powerup' }, { x: c0 + 460, up: 214, reward: 'coin' });
+      L.chambers.push({ x0: c0, x1: c1, up: walk - 20 });
+      L.secret = { x0: c0 + 40, x1: c1 - 40 };
+      word(w, [{ x: tx + 100, up: 120 }, { x: tx + 300, up: walk }, { x: c0 + 360, up: walk }, { x: c1 + 380, up: 0 }]);
+      x = c1 + 520; return c;
+    },
+    // A river with two ways over: the raft (wait, ride) or, for the bold,
+    // three narrow cracking posts above it (a rider can hop up onto them
+    // from the raft, too). A ? block hangs between
+    // the first two posts: an easy hop from the posts, a well-timed leap
+    // from the moving raft. (It cannot be posts-only: anything higher
+    // would sit behind the HUD, which covers the top ~18% of the screen.)
+    craneRiver(wid = 680, w = false) {
+      const px = x + 220;
+      L.pits.push({ x: px, w: wid, hint: 'Wait for the raft, or hop the high posts!' });
+      L.rafts.push({ from: px + 10, to: px + wid - 210, w: 200, up: 10, speed: 0.018 });
+      [110, 140, 120].forEach((up, i) =>
+        L.platforms.push({ x: px + 20 + i * 200, w: 90, up, fragile: true, style: 'dojo' }));
+      L.blocks.push({ x: px + 133, up: 334, reward: 'powerup' });
+      word(w, [{ x: px + 170, up: 30 }, { x: px + wid - 170, up: 30 }]);
+      x = px + wid + 320; return c;
     },
     done() {
       L.flag = x + 300;
@@ -309,7 +364,7 @@ const STAGE_LAYOUTS = {
     .ditch(240, true)
     .done(),
   8: course()
-    .ditch(220, true)
+    .grove(600, true)                // Bamboo Slash, first met
     .river(640, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .gorge([60, 130, 60], true)
@@ -323,21 +378,29 @@ const STAGE_LAYOUTS = {
     .river(680, true, { thorns: true })
     .rest(400, { checkpoint: true })
     .gorge([70, 140, 70], true)
-    .stomp(760, true)
+    .grove(600, true)
     .ditch(260, true)
     .stairs([70, 140], 220, true)
     .done(),
-  10: course()                       // guardian: all of World 2
-    .walk(400, true)
-    .ditch(220, true)
-    .crack(4, true, 'The bamboo cracks — keep moving!')
-    .island(240, 460, 240, true)
+  // THE BAMBOO DOJO — World 2's guardian and the showcase stage.
+  // Main route: walk, fell the giant bamboo, climb to the walkway, ride
+  // the raft, cut the grove, kick the shell, hop the gorge, reach the dojo
+  // gate, where the boss lands in the level and the fight follows.
+  // Optional: the high posts over the river (a ? block, no waiting).
+  // Secret: the room under the walkway, through the thicket.
+  // Giri chips in after repeated mistakes.
+  10: Object.assign(course()
+    .walk(500, true)
+    .timber(380, true)                // set piece: the bamboo becomes the bridge
+    .rest(300)
+    .canopy(true)                     // walkway; the secret room below it
     .rest(400, { checkpoint: true, block: 'powerup' })
-    .river(680, true, { thorns: true })
-    .gorge([70, 140, 70], true)
+    .craneRiver(680, true)            // raft, or the high cracking posts
+    .grove(600, true)
     .shell(760, true)
+    .gorge([70, 140, 70], true)
     .terrace(110, 320, true)
-    .done(),
+    .done(), { bossGate: true, giri: true }),
 
   // ── World 3 · Cherry Blossom Temple · up and down ───────────
   // Temple walls too tall to jump: ride a lift or take a spring.
@@ -365,7 +428,7 @@ const STAGE_LAYOUTS = {
     .rest(400, { checkpoint: true })
     .gorge([70, 140, 70], true)
     .springWall(320, 320, true)
-    .stomp(760, true)
+    .grove(600, true)
     .crack(3, true)
     .done(),
   14: course()
@@ -426,7 +489,7 @@ const STAGE_LAYOUTS = {
     .springWall(300, 360, true)
     .terraceFoe(110, 860, true, 'spiny')
     .island(240, 460, 240, true)
-    .stomp(760, true)
+    .grove(600, true)
     .done(),
   20: course()                       // guardian
     .walk(400)
@@ -457,7 +520,7 @@ const STAGE_LAYOUTS = {
     .river(680, true, { icyBank: true })
     .rest(400, { checkpoint: true, block: 'powerup' })
     .liftWall(320, 360, true)
-    .stomp(760, true)
+    .grove(600, true)
     .springWall(300, 360, true)
     .done(),
   23: course()
@@ -493,7 +556,7 @@ const STAGE_LAYOUTS = {
 
   // ── World 6 · Volcanic Peak · everything, over lava ─────────
   26: course()
-    .walk(500, true)
+    .grove(600, true)
     .ditch(220, true)
     .river(640, true)
     .rest(400, { checkpoint: true })
@@ -520,7 +583,7 @@ const STAGE_LAYOUTS = {
     .done(),
   29: course()
     .crack(4, true, 'The rock crumbles — keep moving!')
-    .stomp(760, true)
+    .grove(600, true)
     .river(700, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .island(260, 460, 260, true)

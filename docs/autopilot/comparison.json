@@ -1,0 +1,598 @@
+{
+ "before": {
+  "stageRuns": 120,
+  "sizes": [
+   "900x520",
+   "390x844",
+   "1280x720",
+   "740x360"
+  ],
+  "idleClears": 0,
+  "holdRightClears": 0,
+  "rhythmClearShare": 0.801,
+  "sightedClearShare": 1,
+  "sightedCleanShare": 0.992,
+  "sightedMedianSecs": 19.2,
+  "sightedMeanHeartsLost": 0.01,
+  "clumsyClearShare": 1,
+  "clumsyMeanFalls": 1.44,
+  "clumsyMeanHeartsLost": 0.53,
+  "clumsyMedianSecs": 21.4
+ },
+ "after": {
+  "stageRuns": 120,
+  "sizes": [
+   "900x520",
+   "390x844",
+   "1280x720",
+   "740x360"
+  ],
+  "idleClears": 0,
+  "holdRightClears": 0,
+  "rhythmClearShare": 0.979,
+  "sightedClearShare": 1,
+  "sightedCleanShare": 1,
+  "sightedMedianSecs": 19,
+  "sightedMeanHeartsLost": 0,
+  "clumsyClearShare": 1,
+  "clumsyMeanFalls": 1.26,
+  "clumsyMeanHeartsLost": 0.47,
+  "clumsyMedianSecs": 21.3
+ },
+ "delta": {
+  "stageRuns": 0,
+  "idleClears": 0,
+  "holdRightClears": 0,
+  "rhythmClearShare": 0.178,
+  "sightedClearShare": 0,
+  "sightedCleanShare": 0.008,
+  "sightedMedianSecs": -0.2,
+  "sightedMeanHeartsLost": -0.01,
+  "clumsyClearShare": 0,
+  "clumsyMeanFalls": -0.18,
+  "clumsyMeanHeartsLost": -0.06,
+  "clumsyMedianSecs": -0.1
+ },
+ "stages": [
+  {
+   "stage": 1,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 12.4,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0,
+   "clumsyMeanHeartsLost": 0.47,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 1,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 12.4,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0,
+    "clumsyMeanHeartsLost": 0.38,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 2,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 12.9,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0,
+   "clumsyMeanHeartsLost": 0.09,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 2,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 12.9,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0,
+    "clumsyMeanHeartsLost": 0.5,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 3,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 13.4,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0,
+   "clumsyMeanHeartsLost": 0.34,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 3,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 13.4,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0,
+    "clumsyMeanHeartsLost": 0.09,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 4,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 17.3,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0,
+   "clumsyMeanHeartsLost": 0.47,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 4,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 17.3,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0,
+    "clumsyMeanHeartsLost": 0.31,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 5,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 19.7,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0,
+   "clumsyMeanHeartsLost": 0.44,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 5,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 19.7,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0,
+    "clumsyMeanHeartsLost": 0.63,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 6,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 18.9,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 1.59,
+   "clumsyMeanHeartsLost": 1.03,
+   "rhythmClearShare": 0.563,
+   "before": {
+    "stage": 6,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 18.8,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 1.53,
+    "clumsyMeanHeartsLost": 1.03,
+    "rhythmClearShare": 0.25
+   }
+  },
+  {
+   "stage": 7,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 13.2,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 1.69,
+   "clumsyMeanHeartsLost": 0.19,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 7,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 13.2,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 1.38,
+    "clumsyMeanHeartsLost": 0.13,
+    "rhythmClearShare": 0.563
+   }
+  },
+  {
+   "stage": 8,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 18.9,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.78,
+   "clumsyMeanHeartsLost": 0.06,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 8,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 18.9,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 2.5,
+    "clumsyMeanHeartsLost": 0.06,
+    "rhythmClearShare": 0.719
+   }
+  },
+  {
+   "stage": 9,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 23.9,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 4.56,
+   "clumsyMeanHeartsLost": 0.41,
+   "rhythmClearShare": 0.813,
+   "before": {
+    "stage": 9,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 24.1,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 4.09,
+    "clumsyMeanHeartsLost": 0.53,
+    "rhythmClearShare": 0.219
+   }
+  },
+  {
+   "stage": 10,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 30.7,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.19,
+   "clumsyMeanHeartsLost": 0.03,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 10,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 21.3,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 3.66,
+    "clumsyMeanHeartsLost": 0.5,
+    "rhythmClearShare": 0.375
+   }
+  },
+  {
+   "stage": 11,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 17.3,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.28,
+   "clumsyMeanHeartsLost": 0.19,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 11,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 17.3,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.09,
+    "clumsyMeanHeartsLost": 0.09,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 12,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 24.4,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.06,
+   "clumsyMeanHeartsLost": 0.47,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 12,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 24.4,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.03,
+    "clumsyMeanHeartsLost": 0.5,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 13,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 21.4,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.75,
+   "clumsyMeanHeartsLost": 0.06,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 13,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 21.6,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.88,
+    "clumsyMeanHeartsLost": 0.22,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 14,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 25.8,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 1.47,
+   "clumsyMeanHeartsLost": 0.31,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 14,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 25.8,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 1.63,
+    "clumsyMeanHeartsLost": 0.22,
+    "rhythmClearShare": 0.969
+   }
+  },
+  {
+   "stage": 15,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 33.1,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.06,
+   "clumsyMeanHeartsLost": 0.69,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 15,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 33.1,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.19,
+    "clumsyMeanHeartsLost": 0.34,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 16,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 9.7,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.13,
+   "clumsyMeanHeartsLost": 1.47,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 16,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 9.8,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.22,
+    "clumsyMeanHeartsLost": 1.16,
+    "rhythmClearShare": 0.719
+   }
+  },
+  {
+   "stage": 17,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 14,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.84,
+   "clumsyMeanHeartsLost": 1.63,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 17,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 15,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.59,
+    "clumsyMeanHeartsLost": 1.94,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 18,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 17.3,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 2.59,
+   "clumsyMeanHeartsLost": 0.78,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 18,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 17.3,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 2.78,
+    "clumsyMeanHeartsLost": 0.91,
+    "rhythmClearShare": 0.656
+   }
+  },
+  {
+   "stage": 19,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 17.7,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 2.19,
+   "clumsyMeanHeartsLost": 0.81,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 19,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 18.7,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.81,
+    "clumsyMeanHeartsLost": 1.25,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 20,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 25,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 1.78,
+   "clumsyMeanHeartsLost": 1.06,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 20,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 25.3,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 1.97,
+    "clumsyMeanHeartsLost": 0.97,
+    "rhythmClearShare": 0.969
+   }
+  },
+  {
+   "stage": 21,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 17.4,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.94,
+   "clumsyMeanHeartsLost": 0.06,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 21,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 17.4,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 1.06,
+    "clumsyMeanHeartsLost": 0.06,
+    "rhythmClearShare": 1
+   }
+  },
+  {
+   "stage": 22,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 21.4,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.53,
+   "clumsyMeanHeartsLost": 0,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 22,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 21.7,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.63,
+    "clumsyMeanHeartsLost": 0.41,
+    "rhythmClearShare": 0.875
+   }
+  },
+  {
+   "stage": 23,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 19,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.34,
+   "clumsyMeanHeartsLost": 0.63,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 23,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 19,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.41,
+    "clumsyMeanHeartsLost": 0.78,
+    "rhythmClearShare": 0.875
+   }
+  },
+  {
+   "stage": 24,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 26.8,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 1.03,
+   "clumsyMeanHeartsLost": 0.06,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 24,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 26.8,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.88,
+    "clumsyMeanHeartsLost": 0.16,
+    "rhythmClearShare": 0.75
+   }
+  },
+  {
+   "stage": 25,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 33,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.25,
+   "clumsyMeanHeartsLost": 0.44,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 25,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 33,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.56,
+    "clumsyMeanHeartsLost": 0.53,
+    "rhythmClearShare": 0.813
+   }
+  },
+  {
+   "stage": 26,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 13.8,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 0.63,
+   "clumsyMeanHeartsLost": 0.25,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 26,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 13.8,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 0.63,
+    "clumsyMeanHeartsLost": 0.44,
+    "rhythmClearShare": 0.781
+   }
+  },
+  {
+   "stage": 27,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 29.8,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 5.47,
+   "clumsyMeanHeartsLost": 0.16,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 27,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 29.7,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 5.16,
+    "clumsyMeanHeartsLost": 0.19,
+    "rhythmClearShare": 0.563
+   }
+  },
+  {
+   "stage": 28,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 17.8,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 4.44,
+   "clumsyMeanHeartsLost": 0.56,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 28,
+    "sightedClean": "3/4",
+    "sightedMedianSecs": 24.5,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 4.5,
+    "clumsyMeanHeartsLost": 0.44,
+    "rhythmClearShare": 0.656
+   }
+  },
+  {
+   "stage": 29,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 27.9,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 2.06,
+   "clumsyMeanHeartsLost": 0.47,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 29,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 27.9,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 3.09,
+    "clumsyMeanHeartsLost": 0.66,
+    "rhythmClearShare": 0.594
+   }
+  },
+  {
+   "stage": 30,
+   "sightedClean": "4/4",
+   "sightedMedianSecs": 29.3,
+   "clumsyClearShare": 1,
+   "clumsyMeanFalls": 3.19,
+   "clumsyMeanHeartsLost": 0.38,
+   "rhythmClearShare": 1,
+   "before": {
+    "stage": 30,
+    "sightedClean": "4/4",
+    "sightedMedianSecs": 29.3,
+    "clumsyClearShare": 1,
+    "clumsyMeanFalls": 3.81,
+    "clumsyMeanHeartsLost": 0.38,
+    "rhythmClearShare": 0.688
+   }
+  }
+ ]
+}

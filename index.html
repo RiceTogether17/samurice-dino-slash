@@ -320,7 +320,10 @@
                 <button class="dpad-btn" id="dpadLeft">◀</button>
                 <button class="dpad-btn" id="dpadRight">▶</button>
             </div>
-            <button class="dpad-btn dpad-jump" id="dpadJump">▲<br><span>JUMP</span></button>
+            <div class="dpad-actions">
+                <button class="dpad-btn dpad-slash" id="dpadSlash" aria-label="Slash">⚔<br><span>SLASH</span></button>
+                <button class="dpad-btn dpad-jump" id="dpadJump">▲<br><span>JUMP</span></button>
+            </div>
         </div>
         <!-- Battle overlay: phoneme tiles + word builder.
              Populated by BattleEngine (campaign) or EndlessBattleEngine (endless).
@@ -364,6 +367,9 @@
 ═══════════════════════════════════════════════════════════════ -->
 <!-- Core systems — must load before the engines that use them -->
 <script src="js/core/arrays.js"></script>
+<script src="js/core/fixedStep.js"></script>
+<script src="js/core/input.js"></script>
+<script src="js/core/settings.js"></script>
 <script src="js/core/ui.js"></script>
 <script src="js/core/quality.js"></script>
 <script src="js/core/spriteCache.js"></script>
@@ -586,6 +592,7 @@ function _slashPause() {
   if (s === 'runner'  && _slashGameInstance.runner)  _slashGameInstance.runner._togglePause();
   if (s === 'battle'  && _slashGameInstance.battle)  _slashGameInstance.battle._togglePause();
   if (s === 'endless-runner' && _slashGameInstance.endlessRunner) _slashGameInstance.endlessRunner._togglePause();
+  if (s === 'review'  && _slashGameInstance.review)  _slashGameInstance.review._togglePause();
 }
 // ── Prevent context menu & double-tap zoom on game canvases only ──
 // Scoped to the game wrappers so normal browser behaviour is

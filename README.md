@@ -14,12 +14,13 @@ Deployed on GitHub Pages:
 
 **Desktop**
 - Arrow keys — move / jump
+- X, J or K — slash (cuts bamboo, defeats dinos)
 - Enter — confirm
 - Escape / P — pause
 - Q (while paused) — quit to map
 
 **Mobile**
-- On-screen D-pad — move & jump
+- On-screen D-pad — move & jump; ⚔ SLASH beside JUMP
 - Tap phoneme tiles in order to blend words
 
 ## Game Modes
@@ -60,11 +61,16 @@ old ones:
 | World | New idea |
 |---|---|
 | 1 Rice Paddy | jumping *up*: terraces, stairs, stomping, springs (no gaps yet) |
-| 2 Bamboo | gaps, islands, rafts, then bamboo bridges that crack underfoot |
+| 2 Bamboo | gaps, islands, rafts, bamboo bridges that crack underfoot, and **Bamboo Slash**: groves too tall to jump, cut with Riku's sword |
 | 3 Blossom | lifts and springs to walls too tall to jump; birds to walk under |
 | 4 Ruins | spiny dinos to jump over, not on |
 | 5 Mountain | ice: stop early, because you slide |
 | 6 Volcano | all of it, over lava |
+
+Riku is a samurai, so the sword is a platforming tool, not decoration:
+SLASH (the ⚔ button, or X/J/K) cuts bamboo groves and defeats walking and
+shell dinos. Spiny dinos only clang: spines mean jump over. After World 2,
+one grove per world keeps the sword in use.
 
 Falling into a gap costs a retry, never a heart: Riku is lifted back to the
 near bank, crumbled bridges come back, and a tip says what to try. The whole
@@ -78,7 +84,11 @@ stand-in for a child: jumps early or late, taps instead of holding, sometimes
 jumps for no reason, and gets steadier after each fall). The bar is that a
 careful player clears every stage cleanly, a clumsy one clears nearly always,
 and blind play costs many falls. Narrow it with `--stages 6,7` and
-`--sizes 390x844,1280x720`.
+`--sizes 390x844,1280x720`. CI runs it with `--gate` at four screen sizes
+and fails the build if a stage stops meeting that bar (the beat-jumper is
+reported, not gated: an introductory stage may stay easy). The bots read
+the engine's state directly, so they test whether a stage *can* be played,
+not whether a child can read it — that still needs a real child.
 
 Echo Duel is the one to try first: letting a non-rhyme through is how you
 answer it, so *not acting* is a real move.

@@ -131,7 +131,7 @@ PHONICS_DATA.buildStageQuest = function(stage) {
 
 // ── Per-world stage tables ────────────────────────────────────
 // Each entry: { name, pattern, patternDesc, skill, activities,
-//               challengeEvery?, miniName?, words:[...] }
+//               challengeEvery?, miniName?, miniFile?, miniTint?, words:[...] }
 const _WORLD_STAGES = {
 
   // ════════ WORLD 1 — Phonemic Awareness & Letter Sounds ════════
@@ -161,9 +161,12 @@ const _WORLD_STAGES = {
         _w("fan",["f","a","n"],"🌬️",{rime:"an"}), _w("can",["c","a","n"],"🥫",{rime:"an"}),
         _w("pig",["p","i","g"],"🐷",{rime:"ig"}), _w("wig",["w","i","g"],"💇",{rime:"ig"}),
         _w("dig",["d","i","g"],"⛏️",{rime:"ig"}), _w("big",["b","i","g"],"🐘",{rime:"ig"}) ] },
-    { name:"Letter Sound Trail", pattern:"Letter Sounds",
-      patternDesc:"Which letter makes that sound?", skill:"Letter Sounds (Phonics)",
-      activities:["letter-sound","oral-blend","first"], challengeEvery:2, miniName:"Glyph Goblin", miniFile:"glyph-goblin",
+    // Middle sounds: First (1) and Last (2) teach the ends of a word;
+    // this stage teaches the vowel between them, which the guardian (5)
+    // then tests. The words are unchanged, so saved review history holds.
+    { name:"Middle Sound Trail", pattern:"Middle Sounds",
+      patternDesc:"Hear the sound in the MIDDLE of a word", skill:"Phonemic Awareness · Middle Sounds",
+      activities:["middle","oral-blend","letter-sound"], challengeEvery:2, miniName:"Glyph Goblin", miniFile:"glyph-goblin",
       words:[ _w("van",["v","a","n"],"🚐"), _w("kit",["k","i","t"],"🧰"),
         _w("yak",["y","a","k"],"🐃"), _w("jam",["j","a","m"],"🍓"),
         _w("wet",["w","e","t"],"💧"), _w("him",["h","i","m"],"🙋"),
@@ -227,28 +230,28 @@ const _WORLD_STAGES = {
   3: [
     { name:"SH & CH Shrine", pattern:"sh · ch Digraphs",
       patternDesc:"Two letters, one sound: ship · chip", skill:"Digraphs",
-      activities:["first","segment-it"], miniName:"Petal Ptero",
+      activities:["first","segment-it"], miniName:"Petal Ptero", miniFile:"stage-3-ptera",
       words:[ _w("ship",["sh","i","p"],"🚢"), _w("shop",["sh","o","p"],"🏪"),
         _w("shed",["sh","e","d"],"🛖"), _w("fish",["f","i","sh"],"🐟"),
         _w("chip",["ch","i","p"],"🍟"), _w("chat",["ch","a","t"],"💬"),
         _w("chin",["ch","i","n"],"😀"), _w("much",["m","u","ch"],"🔆") ] },
     { name:"TH & WH Wing", pattern:"th · wh Digraphs",
       patternDesc:"thin · that · when", skill:"Digraphs",
-      activities:["first","last"], miniName:"Blossom Brachi",
+      activities:["first","last"], miniName:"Blossom Brachi", miniFile:"mini-w3",
       words:[ _w("thin",["th","i","n"],"📏"), _w("that",["th","a","t"],"👆"),
         _w("this",["th","i","s"],"👇"), _w("then",["th","e","n"],"➡️"),
         _w("bath",["b","a","th"],"🛁"), _w("with",["w","i","th"],"🤝"),
         _w("when",["wh","e","n"],"❓"), _w("whip",["wh","i","p"],"🎠") ] },
     { name:"L-Blends Lookout", pattern:"L-Blends",
       patternDesc:"bl · cl · fl · gl · pl · sl", skill:"Consonant Blends",
-      activities:["segment-it","first"], miniName:"Temple Tri",
+      activities:["segment-it","first"], miniName:"Temple Tri", miniFile:"stage-1-tri",
       words:[ _w("clap",["cl","a","p"],"👏"), _w("flag",["fl","a","g"],"🚩"),
         _w("glad",["gl","a","d"],"😄"), _w("plan",["pl","a","n"],"📋"),
         _w("slip",["sl","i","p"],"🫨"), _w("blob",["bl","o","b"],"🫧"),
         _w("club",["cl","u","b"],"🃏"), _w("flat",["fl","a","t"],"🛹") ] },
     { name:"R & S-Blends Ridge", pattern:"R-Blends · S-Blends",
       patternDesc:"cr · dr · fr · gr · tr · st · sn · sp", skill:"Consonant Blends",
-      activities:["segment-it","first"], miniName:"Sakura Stego",
+      activities:["segment-it","first"], miniName:"Sakura Stego", miniFile:"stage-2-stego",
       words:[ _w("crab",["cr","a","b"],"🦀"), _w("drip",["dr","i","p"],"💧"),
         _w("frog",["fr","o","g"],"🐸"), _w("grin",["gr","i","n"],"😁"),
         _w("trip",["tr","i","p"],"🧳"), _w("stop",["st","o","p"],"🛑"),
@@ -268,7 +271,7 @@ const _WORLD_STAGES = {
   4: [
     { name:"Magic-E Manor · A", pattern:"a_e (Magic-e)",
       patternDesc:"Silent e makes a say its name: cake", skill:"Long Vowels · Magic-e",
-      activities:["segment-it","middle"], miniName:"Ruin Raptor",
+      activities:["segment-it","middle"], miniName:"Ruin Raptor", miniFile:"mini-w2",
       words:[ _w("cake",["c","a","ke"],"🎂"), _w("lake",["l","a","ke"],"🏞️"),
         _w("make",["m","a","ke"],"🔨"), _w("bake",["b","a","ke"],"👨‍🍳"),
         _w("gate",["g","a","te"],"🚪"), _w("name",["n","a","me"],"🏷️"),
@@ -276,22 +279,22 @@ const _WORLD_STAGES = {
         _w("cane",["c","a","ne"],"🦯"), _w("wave",["w","a","ve"],"🌊") ] },
     { name:"Magic-E Manor · I & O", pattern:"i_e · o_e (Magic-e)",
       patternDesc:"bike · hope", skill:"Long Vowels · Magic-e",
-      activities:["segment-it","middle"], miniName:"Stone Stego",
+      activities:["segment-it","middle"], miniName:"Stone Stego", miniFile:"stage-2-stego", miniTint:"stone",
       words:[ _w("bike",["b","i","ke"],"🚲"), _w("kite",["k","i","te"],"🪁"),
         _w("time",["t","i","me"],"⏰"), _w("ride",["r","i","de"],"🛷"),
-        _w("hope",["h","o","pe"],"🕊️"), _w("rose",["r","o","se"],"🌹"),
+        _w("hope",["h","o","pe"],"🕊️"), _w("rose",["r","o","se"],"🌹",{sounds:["r","long_o","z"]}),
         _w("note",["n","o","te"],"🎵"), _w("bone",["b","o","ne"],"🦴"),
-        _w("hole",["h","o","le"],"🕳️"), _w("nose",["n","o","se"],"👃") ] },
+        _w("hole",["h","o","le"],"🕳️"), _w("nose",["n","o","se"],"👃",{sounds:["n","long_o","z"]}) ] },
     { name:"Vowel Team Vale · I", pattern:"ai · ay · ee · ea",
       patternDesc:"rain · play · feet · leaf", skill:"Long Vowels · Vowel Teams",
-      activities:["segment-it","rhyme"], miniName:"Relic Ptero",
+      activities:["segment-it","rhyme"], miniName:"Relic Ptero", miniFile:"stage-3-ptera", miniTint:"relic",
       words:[ _w("rain",["r","ai","n"],"🌧️",{rime:"ain"}), _w("pain",["p","ai","n"],"🤕",{rime:"ain"}),
         _w("play",["pl","ay"],"🛝",{rime:"ay"}), _w("day",["d","ay"],"📅",{rime:"ay"}),
         _w("feet",["f","ee","t"],"🦶",{rime:"eet"}), _w("seed",["s","ee","d"],"🌱",{rime:"eed"}),
         _w("leaf",["l","ea","f"],"🍃",{rime:"eaf"}), _w("read",["r","ea","d"],"📖",{rime:"ead"}) ] },
     { name:"Vowel Team Vale · O", pattern:"oa · igh · oo",
       patternDesc:"boat · light · moon", skill:"Long Vowels · Vowel Teams",
-      activities:["segment-it","last"], miniName:"Ancient Anky",
+      activities:["segment-it","last"], miniName:"Ancient Anky", miniFile:"mini-w4",
       words:[ _w("boat",["b","oa","t"],"⛵",{rime:"oat"}), _w("coat",["c","oa","t"],"🧥",{rime:"oat"}),
         _w("goat",["g","oa","t"],"🐐",{rime:"oat"}), _w("road",["r","oa","d"],"🛣️"),
         _w("light",["l","igh","t"],"💡",{rime:"ight"}), _w("night",["n","igh","t"],"🌙",{rime:"ight"}),
@@ -303,7 +306,7 @@ const _WORLD_STAGES = {
       words:[ _w("cake",["c","a","ke"],"🎂"), _w("bike",["b","i","ke"],"🚲"),
         _w("hope",["h","o","pe"],"🕊️"), _w("rain",["r","ai","n"],"🌧️",{rime:"ain"}),
         _w("boat",["b","oa","t"],"⛵",{rime:"oat"}), _w("feet",["f","ee","t"],"🦶"),
-        _w("kite",["k","i","te"],"🪁"), _w("rose",["r","o","se"],"🌹"),
+        _w("kite",["k","i","te"],"🪁"), _w("rose",["r","o","se"],"🌹",{sounds:["r","long_o","z"]}),
         _w("goat",["g","oa","t"],"🐐",{rime:"oat"}), _w("light",["l","igh","t"],"💡") ] },
   ],
 
@@ -311,21 +314,21 @@ const _WORLD_STAGES = {
   5: [
     { name:"Sight Word Summit I", pattern:"Sight Words",
       patternDesc:"Read tricky words on sight: the · was · said", skill:"Sight Words",
-      activities:["sight-word"], challengeEvery:1, miniName:"Terrace Pachy",
+      activities:["sight-word"], challengeEvery:1, miniName:"Terrace Pachy", miniFile:"stage-5-pachy",
       words:[ _w("the",["th","e"],"📘",{sight:true}), _w("was",["w","a","s"],"⏪",{sight:true}),
         _w("said",["s","ai","d"],"🗣️",{sight:true}), _w("you",["y","ou"],"🫵",{sight:true}),
         _w("are",["ar","e"],"〰️",{sight:true}), _w("for",["f","or"],"🎁",{sight:true}),
         _w("to",["t","oo"],"➡️",{sight:true}), _w("he",["h","e"],"👦",{sight:true}) ] },
     { name:"Sight Word Summit II", pattern:"Sight Words",
       patternDesc:"have · they · come · some", skill:"Sight Words",
-      activities:["sight-word"], challengeEvery:1, miniName:"Crag Spino",
+      activities:["sight-word"], challengeEvery:1, miniName:"Crag Spino", miniFile:"stage-5-spino", miniTint:"crag",
       words:[ _w("have",["h","a","ve"],"🤲",{sight:true}), _w("they",["th","ey"],"👥",{sight:true}),
         _w("come",["c","o","me"],"🙌",{sight:true}), _w("some",["s","o","me"],"🔢",{sight:true}),
         _w("were",["w","er","e"],"👣",{sight:true}), _w("what",["wh","a","t"],"❔",{sight:true}),
         _w("when",["wh","e","n"],"❓",{sight:true}), _w("from",["fr","o","m"],"📨",{sight:true}) ] },
     { name:"Word Family Falls I", pattern:"-all · -ing · -uck",
       patternDesc:"ball · ring · duck", skill:"Word Families · Rhyme",
-      activities:["rhyme","last"], challengeEvery:2, miniName:"Peak Pachy",
+      activities:["rhyme","last"], challengeEvery:2, miniName:"Peak Pachy", miniFile:"stage-5-pachy", miniTint:"gold",
       words:[ _w("ball",["b","all"],"⚽",{rime:"all"}), _w("call",["c","all"],"📞",{rime:"all"}),
         _w("fall",["f","all"],"🍂",{rime:"all"}), _w("wall",["w","all"],"🧱",{rime:"all"}),
         _w("ring",["r","ing"],"💍",{rime:"ing"}), _w("king",["k","ing"],"👑",{rime:"ing"}),
@@ -333,7 +336,7 @@ const _WORLD_STAGES = {
         _w("duck",["d","u","ck"],"🦆",{rime:"uck"}), _w("luck",["l","u","ck"],"🍀",{rime:"uck"}) ] },
     { name:"Word Family Falls II", pattern:"-ump · -and · -est",
       patternDesc:"jump · hand · nest", skill:"Word Families · Final Blends",
-      activities:["segment-it","last"], challengeEvery:2, miniName:"Summit Spino",
+      activities:["segment-it","last"], challengeEvery:2, miniName:"Summit Spino", miniFile:"stage-5-spino", miniTint:"frost",
       words:[ _w("jump",["j","u","mp"],"🤸",{rime:"ump"}), _w("bump",["b","u","mp"],"💥",{rime:"ump"}),
         _w("dump",["d","u","mp"],"🚮",{rime:"ump"}), _w("hand",["h","a","nd"],"✋",{rime:"and"}),
         _w("band",["b","a","nd"],"🎸",{rime:"and"}), _w("land",["l","a","nd"],"🏝️",{rime:"and"}),
@@ -352,28 +355,28 @@ const _WORLD_STAGES = {
   6: [
     { name:"Two-Syllable Trail", pattern:"2-Syllable Words",
       patternDesc:"Chunk it: ro·bot · ti·ger", skill:"Multisyllabic · Syllables",
-      activities:["segment-it"], miniName:"Ash Dilo",
+      activities:["segment-it"], miniName:"Ash Dilo", miniFile:"stage-6-dilo", miniTint:"ash",
       words:[ _w("robot",["ro","bot"],"🤖"), _w("tiger",["ti","ger"],"🐯"),
         _w("sunset",["sun","set"],"🌇"), _w("muffin",["muf","fin"],"🧁"),
         _w("rabbit",["rab","bit"],"🐰"), _w("napkin",["nap","kin"],"🧻"),
         _w("basket",["bas","ket"],"🧺"), _w("picnic",["pic","nic"],"🧺") ] },
     { name:"Compound Crater", pattern:"Compound Words",
       patternDesc:"Two words, one word: cup·cake", skill:"Multisyllabic · Compounds",
-      activities:["segment-it","first"], miniName:"Cinder Dilo",
+      activities:["segment-it","first"], miniName:"Cinder Dilo", miniFile:"mini-w6",
       words:[ _w("cupcake",["cup","cake"],"🧁"), _w("cobweb",["cob","web"],"🕸️"),
         _w("laptop",["lap","top"],"💻"), _w("bathtub",["bath","tub"],"🛁"),
         _w("sandbox",["sand","box"],"🏖️"), _w("hotdog",["hot","dog"],"🌭"),
         _w("popcorn",["pop","corn"],"🍿"), _w("sunset",["sun","set"],"🌇") ] },
     { name:"Three-Syllable Summit", pattern:"3-Syllable Words",
       patternDesc:"vol·ca·no · ba·na·na", skill:"Multisyllabic · Syllables",
-      activities:["segment-it"], miniName:"Magma Dilo",
+      activities:["segment-it"], miniName:"Magma Dilo", miniFile:"stage-6-dilo", miniTint:"magma",
       words:[ _w("volcano",["vol","ca","no"],"🌋"), _w("banana",["ba","na","na"],"🍌"),
         _w("samurai",["sa","mu","rai"],"⚔️"), _w("dinosaur",["di","no","saur"],"🦕"),
         _w("butterfly",["but","ter","fly"],"🦋"), _w("elephant",["el","e","phant"],"🐘"),
         _w("umbrella",["um","brel","la"],"☂️"), _w("computer",["com","pu","ter"],"💻") ] },
     { name:"Expert Blend Bluff", pattern:"Expert Blends",
       patternDesc:"crash · sprint · thrust", skill:"Advanced Blends",
-      activities:["segment-it","last"], miniName:"Obsidian Dilo",
+      activities:["segment-it","last"], miniName:"Obsidian Dilo", miniFile:"mini-w6", miniTint:"obsidian",
       words:[ _w("crash",["cr","a","sh"],"💥"), _w("blend",["bl","e","nd"],"🌀"),
         _w("stomp",["st","o","mp"],"🦶"), _w("chest",["ch","e","st"],"📦"),
         _w("sprint",["spr","i","nt"],"🏃"), _w("shrub",["shr","u","b"],"🌿"),
@@ -388,6 +391,40 @@ const _WORLD_STAGES = {
         _w("volcano",["vol","ca","no"],"🌋"), _w("light",["l","igh","t"],"💡"),
         _w("blend",["bl","e","nd"],"🌀") ] },
   ],
+};
+
+// ── What each tile SOUNDS like ────────────────────────────────
+// A tile's letters and its sound are not the same thing. The "a" in cat is
+// /ă/, but the "a" in cake is /ā/; the "ke" in cake is just /k/, because the
+// e is silent. Tiles used to be played by their letters, so cake's vowel
+// played the short-a recording and "ai", "oa" and "igh" fell through to the
+// device's voice, which tends to read them as "eye", "oh-ah" and letter by
+// letter. The long-vowel recordings were never used.
+//
+// soundsOf(word) gives one audio key per tile. Sight words are irregular
+// (said, come, have) and keep their letters; a word can also list its own
+// `sounds` (rose and nose: the s says /z/).
+const _LONG_VOWEL = { a: 'long_a', e: 'long_e', i: 'long_i', o: 'long_o', u: 'long_u' };
+const _VOWEL_TEAM = { ai: 'long_a', ay: 'long_a', ee: 'long_e', ea: 'long_e', oa: 'long_o', igh: 'long_i' };
+PHONICS_DATA.soundsOf = function (w) {
+  if (!w || !Array.isArray(w.phonemes)) return [];
+  if (Array.isArray(w.sounds)) return w.sounds;
+  const ph = w.phonemes;
+  if (w.sight) return ph.slice();
+  const out = ph.map(p => _VOWEL_TEAM[p] || p);
+  // Magic-e, split as c · a · ke: the vowel says its name, the e is silent.
+  const n = ph.length, last = ph[n - 1];
+  if (n >= 2 && /^[bcdfgjklmnprstvz]e$/.test(last) && _LONG_VOWEL[ph[n - 2]]
+      && String(w.word).endsWith(ph[n - 2] + last)) {
+    out[n - 2] = _LONG_VOWEL[ph[n - 2]];
+    out[n - 1] = last[0] === 'c' ? 'k' : last[0];
+  }
+  return out;
+};
+/** The sound of tile i of a word (its letters if nothing better is known). */
+PHONICS_DATA.soundOf = function (w, i) {
+  const s = PHONICS_DATA.soundsOf(w)[i];
+  return s == null ? (w && w.phonemes ? w.phonemes[i] : '') : s;
 };
 
 // ── Build the flat stage list (global ids 1..30) ──────────────
@@ -420,7 +457,11 @@ PHONICS_DATA.stageList = [];
         arenaBg: `arena-${w.id}`,
         // Boss stages fight the world boss; other stages fight the stage's
         // named mini-boss (unique art where it exists, else the world mini).
-        bossFile: isBoss ? w.bossFile : (st.miniFile || `mini-w${w.id}`),
+        // A tint makes a recoloured copy of the art (see BOSS_TINTS in
+        // slashGame.js), so one world can hold two of the same dinosaur.
+        bossFile: isBoss ? w.bossFile
+          : (st.miniFile ? st.miniFile + (st.miniTint ? `~${st.miniTint}` : '') : `mini-w${w.id}`),
+        bossTint: isBoss ? null : (st.miniTint || null),
         minionFile: w.minionFile,
         bossName: isBoss ? w.bossName : (st.miniName || `${w.name} Guardian`),
         // Decodable sentences — the world's Read-with-Riku capstone

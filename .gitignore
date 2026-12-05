@@ -1,3 +1,5 @@
 node_modules/
 shots/
 *.local.json
+autopilot.json
+autopilot-compare.json

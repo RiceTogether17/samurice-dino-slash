@@ -16,7 +16,10 @@
 // ============================================================
 
 // ── Constants ────────────────────────────────────────────────
-const R_GROUND_H   = 90;    // height of ground strip at canvas bottom
+const R_GROUND_H   = 90;    // height of ground strip on a 520px-tall screen
+// The ground strip scales with the screen like everything standing on it,
+// so a phone and a monitor see the same share of sky above the platforms.
+function groundHeight(canvasH) { return Math.round(R_GROUND_H * canvasH / 520); }
 const R_PLAYER_SCR = 0.28;  // fraction of canvas width where player is pinned
 const R_GRAVITY    = 0.65;
 const R_JUMP_VEL   = -17.0;
@@ -27,6 +30,7 @@ const R_MAX_SPD    = 6.0;   // max run speed
 const R_FRICTION   = 0.78;  // velocity multiplier when no key held
 const R_BOOST_DUR  = 240;   // frames of speed boost after full-word collect
 const R_COIN_R     = 34;    // coin collision radius
+const R_SLASH_FRAMES = 16;  // one sword swing
 const R_LEVEL_W    = 7800;  // world width per level (px)
 const R_WORDS_PER_STAGE = 8; // words shown in each runner level
 
@@ -117,6 +121,8 @@ class RunnerPlayer {
     this._frame  = 0;
     this._runCycle = 0;
     this._facing = 1;   // 1=right, -1=left
+    this._slashFrames   = 0;  // >0 while the sword swing plays
+    this._slashCooldown = 0;
     // Variable jump
     this._holdingJump  = false;
     this._jumpFrames   = 0;
@@ -226,6 +232,27 @@ class RunnerPlayer {
     }
   }
 
+  // ── Sword ─────────────────────────────────────────────────
+  // A swing lasts R_SLASH_FRAMES; it cuts during the middle of it, in an
+  // arc reaching a little past his nose. Short cooldown, so mashing the
+  // button is no better than one clean swing.
+  slash(audio) {
+    if (this._slashCooldown > 0) return false;
+    this._slashFrames = R_SLASH_FRAMES;
+    this._slashCooldown = R_SLASH_FRAMES + 6;
+    if (audio) audio.sfxSlash?.();
+    return true;
+  }
+
+  // World-space rect the blade covers this frame, or null between cuts.
+  slashRect() {
+    const f = R_SLASH_FRAMES - this._slashFrames;
+    if (this._slashFrames <= 0 || f < 3 || f > 11) return null;
+    const reach = this.w * 0.75;
+    const x = this._facing === 1 ? this.worldX + this.w * 0.5 : this.worldX + this.w * 0.5 - reach;
+    return { x, y: this.y + this.h * 0.1, w: reach, h: this.h * 0.9 };
+  }
+
   // Top of the solid ground under Riku's feet: the highest raised terrain
   // they overlap, else the ground line, else null when over a gap.
   floorY(groundY) {
@@ -265,6 +292,8 @@ class RunnerPlayer {
     if (this._powerUpTimer === 0 && ['chili','rice-rocket','rhyme-cape','glyph-boots'].includes(this.powerUp)) { this.powerUp = null; }
     if (this._starTimer > 0)   { this._starTimer--;   if (this._starTimer === 0 && (this.powerUp === 'star' || this.powerUp === 'boss-star')) this.powerUp = null; }
     if (this._jumpBuffer > 0)  this._jumpBuffer--;
+    if (this._slashFrames > 0)   this._slashFrames--;
+    if (this._slashCooldown > 0) this._slashCooldown--;
 
     // Variable jump: track hold duration
     if (this._holdingJump) {
@@ -462,7 +491,8 @@ class RunnerPlayer {
       const dw = normW * sqX * (1 + landAmt);
       const dh = normH * sqY * (1 - landAmt * 0.85);
       // Centre horizontally; anchor at feet (sprite bottom = y + this.h)
-      const stateName = !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
+      const stateName = this._slashFrames > 0 ? 'slash'
+        : !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
       const usedSheet = this.sheetAnimator.draw(ctx, stateName, dx + (this.w - dw) / 2, y + (this.h - dh), dw, dh, this._frame, 10);
       // The art has transparent space under Riku's feet (measured: idle 29%,
       // walk 25%, jump 15.5% of the frame). Without this he hovered ~40px
@@ -598,6 +628,7 @@ class RunnerPlatform {
   isVisible(canvasW) { return this.sx + this.w > -10 && this.sx < canvasW + 10; }
 
   draw(ctx, tileSprites) {
+    if (this.hidden) return;
     ctx.save();
     // Cracking bamboo: jitter + fade; broken: falls with spin-less drop
     if (this.fragile && this.breakTimer >= 0 && !this.broken) {
@@ -639,6 +670,18 @@ class RunnerPlatform {
   }
 
   _drawFallback(ctx) {
+    if (this.style === 'bamboo') {
+      // A felled giant stalk lying across a gap: one green trunk with nodes.
+      const g = ctx.createLinearGradient(0, this.sy, 0, this.sy + this.h);
+      g.addColorStop(0, '#9CCC65'); g.addColorStop(0.5, '#689F38'); g.addColorStop(1, '#33691E');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.roundRect(this.sx, this.sy, this.w, this.h, this.h / 2); ctx.fill();
+      ctx.fillStyle = 'rgba(30,60,10,0.55)';
+      for (let nx = this.sx + 40; nx < this.sx + this.w - 10; nx += 70) ctx.fillRect(nx, this.sy, 3, this.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(this.sx + 6, this.sy + 3, this.w - 12, 2);
+      return;
+    }
     if (this.style === 'rice') {
       // Rice bundle: warm yellow-green, rounded
       ctx.fillStyle = '#8BC34A';
@@ -685,6 +728,7 @@ class PhonemeCoin {
     this.hint     = hint;
     this.word     = word;
     this.collected = false;
+    this.r        = R_COIN_R; // handcrafted stages scale it with the screen
     this.sx       = 0;
     this._bob     = Math.random() * Math.PI * 2; // phase offset for bobbing
     this._age     = 0;
@@ -704,7 +748,7 @@ class PhonemeCoin {
     const b   = player.body();
     const dx  = cx - Math.max(b.x, Math.min(cx, b.x + b.w));
     const dy  = cy - Math.max(b.y, Math.min(cy, b.y + b.h));
-    return Math.sqrt(dx * dx + dy * dy) < R_COIN_R + 6;
+    return Math.sqrt(dx * dx + dy * dy) < this.r * 1.18;
   }
 
   draw(ctx, audio) {
@@ -712,7 +756,7 @@ class PhonemeCoin {
     const bob = Math.sin(this._age * 0.07 + this._bob) * 5;
     const cy  = this.worldY + bob;
     const cx  = this.sx;
-    const r   = R_COIN_R;
+    const r   = this.r;
     // Coins are the most numerous entity on screen; pre-rendering each
     // phoneme's coin once (gradients + glow + text) turns two radial
     // gradients per coin per frame into a single drawImage.
@@ -814,8 +858,9 @@ class MinionDino {
     if (this.defeated) { this.deathFrames++; return; }
     this._age++;
     this.worldX += this.vx;
-    if (this.worldX < this._patrolMin) { this.vx =  1.2; }
-    if (this.worldX > this._patrolMax) { this.vx = -1.2; }
+    // Turn around at the same speed (which a stage may have scaled).
+    if (this.worldX < this._patrolMin) { this.vx =  Math.abs(this.vx); }
+    if (this.worldX > this._patrolMax) { this.vx = -Math.abs(this.vx); }
   }
 
   // The rectangle the art actually covers. World minions are portrait art
@@ -1009,7 +1054,7 @@ class ShellDino {
     this._age++;
     if (this.inShell) {
       if (this._wakeTimer > 0) this._wakeTimer--;
-      else { this.inShell = false; this.vx = -1.0; }
+      else { this.inShell = false; this.vx = -(this._walk || 1.0); }
       if (this._shellKickTimer > 0) this._shellKickTimer--;
       this.worldX += this.shellVx;
       if (Math.abs(this.shellVx) > 0.1) this.shellVx *= 0.99;
@@ -1580,7 +1625,8 @@ class PowerUpItem {
   update(groundY, platforms, dtScale = 1) {
     if (this.collected) return;
     this._age++;
-    this.vy = Math.min(this.vy + this._gravity, 14);
+    const g = this._gravity / 0.45; // 1 unless the screen scaled it
+    this.vy = Math.min(this.vy + this._gravity, 14 * g);
     this.worldY += this.vy;
     this.worldX += this.vx;
 
@@ -1588,7 +1634,7 @@ class PowerUpItem {
     const gnd = groundY - this.h;
     if (this.worldY >= gnd) {
       this.worldY = gnd;
-      this.vy     = -4.5;  // bounce
+      this.vy     = -4.5 * (this._gravity / 0.45);  // bounce
     }
 
     // Platform bounce
@@ -2088,7 +2134,7 @@ const COLLECTED = c => c.collected;
 function generateRunnerLevel(stageData, canvasH, sprites) {
   const layouts = (typeof window !== 'undefined' && window.STAGE_LAYOUTS) || {};
   if (layouts[stageData.id]) return buildAuthoredLevel(layouts[stageData.id], stageData, canvasH, sprites);
-  const groundY    = canvasH - R_GROUND_H;
+  const groundY    = canvasH - groundHeight(canvasH);
   const journey = stageData.journey;
   const words = stageData.words.slice(0, journey?.words || R_WORDS_PER_STAGE);
   // Difficulty 0-5 by WORLD (stage ids now run 1-30; using them raw
@@ -2156,9 +2202,13 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
       ));
     } else {
       word.phonemes.forEach((ph, pIdx) => {
-        items.coins.push(new PhonemeCoin(
+        const coin = new PhonemeCoin(
           wx + pIdx * 82, coinY, ph, wIdx, pIdx, word.hint, word.word,
-        ));
+        );
+        // What the coin says when caught: the tile's sound, not its letters.
+        coin.sound = typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf
+          ? PHONICS_DATA.soundOf(word, pIdx) : ph;
+        items.coins.push(coin);
       });
     }
 
@@ -2233,12 +2283,12 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 // words into the layout's word slots.
 // ─────────────────────────────────────────────────────────────
 function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
-  const groundY = canvasH - R_GROUND_H;
+  const groundY = canvasH - groundHeight(canvasH);
   // Layouts are written at a 520px-tall screen. Riku, the dinos and the
   // physics all scale with height, so scaling the layout too makes a stage
   // play the same on every screen.
   const k = canvasH / 520;
-  const SCALED = new Set(['x', 'w', 'up', 'from', 'to', 'on', 'flag', 'checkpoint', 'length']);
+  const SCALED = new Set(['x', 'w', 'up', 'from', 'to', 'on', 'flag', 'checkpoint', 'length', 'x0', 'x1']);
   const scale = v => (Array.isArray(v) ? v.map(scale)
     : v && typeof v === 'object'
       ? Object.fromEntries(Object.entries(v).map(([key, val]) =>
@@ -2271,6 +2321,10 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
 
   for (const p of layout.platforms || []) {
     const plat = new RunnerPlatform(p.x, groundY - p.up, p.w, p.style || 'rice');
+    plat.h = Math.round(plat.h * k);
+    // A bridge that is not there yet: the giant bamboo it is made of
+    // still stands. Cutting the stalk fells it into place (see _fell).
+    if (p.felled) { plat.felled = true; plat.hidden = true; plat.broken = true; }
     plat.fragile = !!p.fragile;
     plat.icy = !!p.icy;
     items.platforms.push(plat);
@@ -2288,7 +2342,9 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
       l.x, groundY - (l.from + amp), l.w, 'dojo', 'v', amp, l.speed || 0.016, Math.PI / 2));
   }
   for (const s of layout.springs || []) {
-    items.springs.push(new SpringPad(s.x, base(s), sp('spring-pad'), s.w || 84));
+    const spring = new SpringPad(s.x, base(s), sp('spring-pad'), s.w || Math.round(84 * k));
+    spring.h = Math.round(spring.h * k);
+    items.springs.push(spring);
   }
 
   // Spread n coins evenly along a slot's polyline.
@@ -2305,8 +2361,13 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     const sounds = word.sight ? [word.word] : word.phonemes;
     sounds.forEach((ph, pIdx) => {
       const pos = along(pts, sounds.length === 1 ? 0.5 : pIdx / (sounds.length - 1));
-      items.coins.push(new PhonemeCoin(
-        Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word));
+      const coin = new PhonemeCoin(
+        Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word);
+      coin.r = Math.round(R_COIN_R * k); // the same size against Riku on any screen
+      if (!word.sight && typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf) {
+        coin.sound = PHONICS_DATA.soundOf(word, pIdx);  // cake's "a" says /ā/
+      }
+      items.coins.push(coin);
     });
   });
 
@@ -2328,11 +2389,24 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   }
   for (const b of layout.blocks || []) {
     const y = b.up != null ? groundY - b.up : groundY - Math.round(canvasH * 0.42);
-    items.questionBlocks.push(new QuestionBlock(b.x, y, b.reward || 'coin'));
+    const block = new QuestionBlock(b.x, y, b.reward || 'coin');
+    block.w = block.h = Math.round(block.w * k);
+    items.questionBlocks.push(block);
   }
   if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, sp('checkpoint-flag'));
   items.flag = new EndFlag(layout.flag, groundY);
   items.totalWidth = layout.length;
+  items.secret = layout.secret ? { ...layout.secret } : null;
+  items.chambers = (layout.chambers || []).map(c => ({ ...c }));
+  items.bossGate = !!layout.bossGate;
+  items.giri = !!layout.giri;
+  // Walkers and flyers cover ground at the same pace against Riku's run
+  // (which is k-scaled) on any screen, so a timing that works works everywhere.
+  for (const list of [items.minions, items.shellDinos, items.spinyDinos, items.flyingEnemies]) {
+    for (const e of list) e.vx *= k;
+  }
+  for (const e of items.shellDinos) e._walk = 1.0 * k; // speed after leaving the shell
+  for (const mp of items.movingPlatforms) mp.h = Math.round(mp.h * k);
   return items;
 }
 
@@ -2357,8 +2431,10 @@ class RunnerEngine {
     const H = logicalH || canvas.clientHeight || 700;
     this.W  = W;
     this.H  = H;
+    this._builtH = H;   // the height the level was laid out for
 
-    this.groundY   = H - R_GROUND_H;
+    this.groundH   = groundHeight(H);
+    this.groundY   = H - this.groundH;
     this.camOffset = 0;
 
     const level           = generateRunnerLevel(stageData, H, sprites);
@@ -2369,7 +2445,14 @@ class RunnerEngine {
     this.flyingEnemies    = level.flyingEnemies;
     this.springs          = level.springs;
     this.checkpoint       = level.checkpoint;
+    this.secret           = level.secret || null;     // a hidden room's floor span
+    this.secretFound      = false;
+    this.chambers         = level.chambers || [];
+    this._bossGate        = !!level.bossGate;          // boss arrives in-world
+    this._giriOn          = !!level.giri && (typeof Settings === 'undefined' || Settings.giri());
+    this._bambooPush      = 0;
     this._checkpointWorldX = null;  // set when checkpoint is activated
+    this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
     this.minions          = level.minions;
     this.shellDinos       = level.shellDinos  || [];
@@ -2398,7 +2481,8 @@ class RunnerEngine {
     this.timeLeft          = 120;
     // Relaxed Mode promises "no time pressure" — that must include the
     // runner, not just the battle. Timer neither ticks nor displays.
-    this._relaxedMode      = localStorage.getItem('samurice_relaxed') === '1';
+    // (Unset means ON, as the menu button and the battles have always shown.)
+    this._relaxedMode      = Settings.relaxed();
 
     // Equipped shop items render in-game so purchases feel real:
     // hat on Riku's head, companion trailing behind, sword icon in HUD.
@@ -2411,6 +2495,7 @@ class RunnerEngine {
     // Score, lives, combo stomp
     this.score      = 0;
     this.lives      = 3;
+    this._startWorldX = this.player?.worldX ?? Math.round(this.W * 0.12);
     this._stompCombo = 0;
     this._stompComboTimer = 0;
     this._screenShake = 0;   // frames of screen shake remaining
@@ -2433,7 +2518,7 @@ class RunnerEngine {
   }
 
   // ── Bind D-pad button elements (called by SlashGame after creating runner) ──
-  bindDpad(leftBtn, rightBtn, jumpBtn) {
+  bindDpad(leftBtn, rightBtn, jumpBtn, slashBtn = null) {
     // Abort any previous set of d-pad listeners before adding new ones
     if (this._dpadAbort) this._dpadAbort.abort();
     this._dpadAbort = new AbortController();
@@ -2452,30 +2537,45 @@ class RunnerEngine {
     hold(leftBtn,  'left');
     hold(rightBtn, 'right');
     // Jump: variable height — press to jump, release to cut
-    const doJump  = (e) => { e.preventDefault(); this.player.jump(this.audio); jumpBtn.classList.add('held'); };
+    const doJump  = (e) => { e.preventDefault(); if (this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
     const endJump = (e) => { e.preventDefault(); this.player.releaseJump(); jumpBtn.classList.remove('held'); };
     jumpBtn.addEventListener('touchstart', doJump,  { passive: false, signal: this._dpadAbort.signal });
     jumpBtn.addEventListener('touchend',   endJump, { passive: false, signal: this._dpadAbort.signal });
     jumpBtn.addEventListener('touchcancel', endJump, sig);
     jumpBtn.addEventListener('mousedown',  doJump,  sig);
     jumpBtn.addEventListener('mouseup',    endJump, sig);
+    if (slashBtn) {
+      const doSlash = (e) => { e.preventDefault(); this.player.slash(this.audio); slashBtn.classList.add('held'); };
+      const endSlash = () => slashBtn.classList.remove('held');
+      slashBtn.addEventListener('touchstart', doSlash, { passive: false, signal: this._dpadAbort.signal });
+      slashBtn.addEventListener('touchend',   endSlash, sig);
+      slashBtn.addEventListener('touchcancel', endSlash, sig);
+      slashBtn.addEventListener('mousedown',  doSlash, sig);
+      slashBtn.addEventListener('mouseup',    endSlash, sig);
+    }
   }
 
   // ── Keyboard input ────────────────────────────────────────────
   _bindInput() {
-    const isJump = (e) => e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW';
+    // Keys come from the shared map (js/core/input.js).
+    const act = (e) => Input.actionOf(e.code);
     this._kd = (e) => {
-      if (e.code === 'KeyP') { e.preventDefault(); this._togglePause(); return; }
+      const a = act(e);
+      if (!a) return;
+      e.preventDefault();
+      if (a === 'pause') { if (!e.repeat) this._togglePause(); return; }
       if (this._paused) return; // swallow all other input while paused
-      if (isJump(e)) { e.preventDefault(); this.player.jump(this.audio); }
-      if (e.code === 'ArrowDown'  || e.code === 'KeyS') { e.preventDefault(); this.player.groundPound(); }
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.keys.right = true; }
-      if (e.code === 'ArrowLeft'  || e.code === 'KeyA') { this.keys.left  = true; }
+      if (a === 'jump' && !e.repeat) this.player.jump(this.audio);
+      if (a === 'down' && !e.repeat) this.player.groundPound();
+      if (a === 'slash' && !e.repeat) this.player.slash(this.audio);
+      if (a === 'right') this.keys.right = true;
+      if (a === 'left')  this.keys.left  = true;
     };
     this._ku = (e) => {
-      if (isJump(e)) { this.player.releaseJump(); }  // variable jump
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
-      if (e.code === 'ArrowLeft'  || e.code === 'KeyA') this.keys.left  = false;
+      const a = act(e);
+      if (a === 'jump')  this.player.releaseJump();  // variable jump
+      if (a === 'right') this.keys.right = false;
+      if (a === 'left')  this.keys.left  = false;
     };
     document.addEventListener('keydown', this._kd);
     document.addEventListener('keyup',   this._ku);
@@ -2515,6 +2615,8 @@ class RunnerEngine {
     // boss fight uses. It is what makes a hit register as a hit.
     if (this._hitStop > 0) { this._hitStop--; return; }
     this._age++;
+    if (this._gateIntro) { this._updateGateIntro(); return; }
+    this._updateShowcase();
 
     // Screen shake decay
     if (this._screenShake > 0) this._screenShake--;
@@ -2599,25 +2701,18 @@ class RunnerEngine {
       }
     }
 
-    // Fell into a gap: lift Riku back to the near bank. No heart is lost;
-    // the retry is the cost, and the tip says what to try differently.
-    if (this.player._inPit && this.player.y + this.player.h > this.groundY + R_GROUND_H) {
-      this._rescueFromPit(this.player._inPit);
-      return;
-    }
-
     if (!this.player.alive) {
       this._screenShake = 20;
-      // Checkpoint respawn: use it if activated and player has extra lives
-      if (this._checkpointWorldX !== null && this.lives > 1) {
+      // A spare life always means another try: from the checkpoint if he
+      // reached it, else from the start. (The HUD shows "3 lives"; before,
+      // dying ahead of the checkpoint ended the stage with lives left.)
+      if (this.lives > 1) {
         this.lives--;
         this.player.hp          = 2;
-        this.player.worldX      = this._checkpointWorldX;
-        this.player.vy          = 0;
-        this.player.vx          = 0;
-        this.player.onGround    = true;
+        // Fully on the ground at the checkpoint, whatever he died doing:
+        // mid-jump, riding a raft, sliding on ice, over a gap.
+        this._setDown(this._checkpointWorldX ?? this._startWorldX);
         this.player.invincible  = 120;
-        this.player.groundPounding = false;
         this.player._groundPoundLanded = false;
         // Clear all power-up state so bonuses don't carry over after death
         this.player.powerUp      = null;
@@ -2630,6 +2725,14 @@ class RunnerEngine {
         return;
       }
       this._end('death');
+      return;
+    }
+
+    // (After the death check: out of hearts beats out of luck.)
+    // Fell into a gap: lift Riku back to the near bank. No heart is lost;
+    // the retry is the cost, and the tip says what to try differently.
+    if (this.player._inPit && this.player.y + this.player.h > this.groundY + this.groundH) {
+      this._rescueFromPit(this.player._inPit);
       return;
     }
 
@@ -2677,6 +2780,9 @@ class RunnerEngine {
           const pu = new PowerUpItem(qb.worldX + qb.w / 2, qb.worldY - 36, t, quest.iconKey || null, quest.powerUp || 'Power-up');
           pu.sprites = this.sprites;
           pu._groundY = this.groundY;
+          const k = this.player.k || 1; // pops and bounces in proportion
+          pu.w = pu.h = Math.round(pu.w * k);
+          pu.vx *= k; pu.vy *= k; pu._gravity *= k;
           this.powerUps.push(pu);
         }
       }
@@ -2703,6 +2809,8 @@ class RunnerEngine {
       }
     });
     ArrayOps.compact(this.powerUps, pu => !pu.collected || pu._age < 5);
+
+    this._resolveSlash();
 
     // Ground minions
     this.minions.forEach(m => {
@@ -2860,7 +2968,14 @@ class RunnerEngine {
 
     // Flag
     this.flag.updateScreen(this.camOffset);
-    if (this.flag.check(this.player)) { this._end('flag'); return; }
+    if (this.flag.check(this.player)) {
+      if (this._bossGate) {
+        // The arrival owns the screen: no stale tip or Giri line over it.
+        this._gateIntro = { age: 0 }; this.player.vx *= 0.5; this._tip = null; this._giri = null;
+        return;
+      }
+      this._end('flag'); return;
+    }
 
     // Particles
     this.particles.forEach(p => p.update());
@@ -2903,6 +3018,75 @@ class RunnerEngine {
     }
   }
 
+  // Stand Riku still on solid ground at worldX, with nothing left over
+  // from what he was doing: used by pit rescues and checkpoint respawns.
+  /**
+   * Take over a run in progress from a runner built for another screen
+   * height. The level is laid out in proportion to the height, so when the
+   * phone is turned (or the browser bars or full screen change the height)
+   * the stage is rebuilt at the new size and everything the child has
+   * achieved is carried across. Without this, a stage started with the
+   * phone upright kept its ground line at ~83% of the old, taller height:
+   * after turning the phone sideways, Riku and the ground were drawn below
+   * the bottom of the screen.
+   */
+  adoptRun(old) {
+    const s = this.H / old._builtH;
+    for (const k of ['score', 'lives', 'timeLeft', 'pitFalls', 'secretFound',
+                     '_age', '_timeTick', '_paused', '_bambooPush']) this[k] = old[k];
+    this.collectedPhonemes = old.collectedPhonemes.slice();
+    this.collectedCoinIds  = new Set(old.collectedCoinIds);
+    this.completedWords    = old.completedWords.slice();
+    for (const c of this.coins) {
+      if (this.collectedCoinIds.has(`${c.wordId}-${c.phIdx}`)) c.collected = true;
+    }
+    // Levels are built deterministically, so objects line up by index.
+    for (const key of ['minions', 'shellDinos', 'spinyDinos', 'bombMinions', 'flyingEnemies']) {
+      const a = old[key] || [], b = this[key] || [];
+      if (a.length !== b.length) continue;
+      b.forEach((e, i) => { if (a[i].defeated) { e.defeated = true; e.deathFrames = 999; } });
+    }
+    const qa = old.questionBlocks || [], qb = this.questionBlocks || [];
+    if (qa.length === qb.length) qb.forEach((q, i) => { q.hit = qa[i].hit; });
+    if (old.checkpoint?.activated && this.checkpoint) {
+      this.checkpoint.activated = true;
+      this._checkpointWorldX = Math.round(old._checkpointWorldX * s);
+    }
+    const op = old.player, p = this.player;
+    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', 'facing']) {
+      if (k in op) p[k] = op[k];
+    }
+    // Stand Riku on solid ground at the same point of the journey; if that
+    // point is over a gap, back up to the ground before it.
+    let x = Math.round(op.worldX * s);
+    this.camOffset = Math.max(0, Math.min(x - Math.round(this.W * R_PLAYER_SCR), this.levelW - this.W));
+    for (let guard = 0; guard <= this.pits.length; guard++) {
+      const hit = this.pits.find(q => x < q.x + q.w && x + p.w > q.x);
+      if (!hit) break;
+      x = hit.x - p.w - 30;
+    }
+    this._setDown(Math.max(0, x));
+  }
+
+  _setDown(worldX) {
+    const p = this.player;
+    p.worldX = worldX;
+    p.screenX = worldX - this.camOffset;
+    p.y = (p.floorY(this.groundY) ?? this.groundY) - p.h;
+    p.vx = 0; p.vy = 0;
+    p.onGround = true;
+    p._inPit = null;
+    p._standingOn = null;
+    p._onIcyPlatform = false;
+    p._jumpBuffer = 0;
+    p._coyoteFrames = 0;
+    p._holdingJump = false;
+    p.groundPounding = false;
+    // A bridge that crumbled must be there for the next try, or a gap
+    // crossed only by a cracking bridge becomes impossible after one fall.
+    for (const q of this.platforms) if (q.fragile && (q.broken || q.breakTimer >= 0)) q.restore();
+  }
+
   _rescueFromPit(pit) {
     const p = this.player;
     // Stand on solid ground before the gap, with a run-up. If that spot is
@@ -2913,19 +3097,11 @@ class RunnerEngine {
       if (!hit) break;
       x = hit.x - p.w - 30;
     }
-    p.worldX = Math.max(0, x);
-    p.y = (p.floorY(this.groundY) ?? this.groundY) - p.h;
-    p.vx = 0; p.vy = 0;
-    p.onGround = true;
-    p._inPit = null;
-    p._standingOn = null;
-    p._jumpBuffer = 0;
-    p.groundPounding = false;
-    p.invincible = Math.max(p.invincible, 60);
+    // No invincibility here: a rescue helps with the gap, not with
+    // enemies, or jumping in on purpose would be a way past them. (Layout
+    // tests keep walking enemies 200px clear of every gap's edges.)
+    this._setDown(Math.max(0, x));
     this.pitFalls++;
-    // A bridge that crumbled must be there for the next try, or a gap
-    // crossed only by a cracking bridge becomes impossible after one fall.
-    for (const q of this.platforms) if (q.fragile && (q.broken || q.breakTimer >= 0)) q.restore();
     if (this.audio) this.audio.sfxSpring?.();
     // A steady banner, and said aloud: most players of World 2 are not
     // reading fluently yet. Spoken on the first fall at a gap and then
@@ -2938,6 +3114,105 @@ class RunnerEngine {
     this._tip = { text, age: 0 };
     pit._falls = (pit._falls || 0) + 1;
     if (pit._falls % 3 === 1) this.audio?.speak?.(text.replace(/—/g, ','));
+    if (pit._falls >= 3) this._giriHelpAtGap(pit);
+  }
+
+  // ── Bamboo Slash ─────────────────────────────────────────────
+  // What one sword swing does this frame: cuts bamboo groves (terrain
+  // with `bamboo`) and defeats walking and shell dinos. Spiny dinos
+  // only clang: spines mean hands off, sword or not.
+  _resolveSlash() {
+    const p = this.player;
+    // First sight of a grove: say what the sword is for.
+    if (!this._bambooTold) {
+      const grove = this.terrain.find(t => t.bamboo && t.x - p.worldX < this.W * 0.55 && t.x > p.worldX);
+      if (grove) {
+        this._bambooTold = true;
+        const text = 'Too tall to jump — SLASH to cut the bamboo!';
+        this._tip = { text, age: 0 };
+        this.audio?.speak?.(text.replace(/—/g, ','));
+      }
+    }
+    const r = p.slashRect();
+    if (!r) return;
+    const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for (let i = this.terrain.length - 1; i >= 0; i--) {
+      const t = this.terrain[i];
+      if (!t.bamboo || !meets(r, { x: t.x, y: this.groundY - t.up, w: t.w, h: t.up })) continue;
+      if (t.fells) { this._startFell(t); continue; }
+      this.terrain.splice(i, 1);           // the same array the player walks on
+      (this._fallenBamboo ||= []).push({ ...t, age: 0 });
+      this._screenShake = Math.max(this._screenShake, 8);
+      this.bambooCut = (this.bambooCut || 0) + 1;
+      this.particles.push(new RunnerParticle(t.x - this.camOffset + t.w / 2, this.groundY - t.up * 0.6, '🎋 SLICE!', '#C5E1A5', -4));
+    }
+    const rs = { ...r, x: r.x - this.camOffset };   // enemies live in screen space
+    for (const m of this.minions) {
+      if (!m.defeated && meets(rs, m.hitRect())) { m.defeat(); this._doStomp(m.sx, m.groundY); }
+    }
+    for (const sd of this.shellDinos) {
+      if (!sd.defeated && meets(rs, { x: sd.sx, y: sd.groundY, w: sd.w, h: sd.h })) { sd.defeat(); this._doStomp(sd.sx, sd.groundY); }
+    }
+    if (p._slashFrames === R_SLASH_FRAMES - 3) {   // first cutting frame: once a swing
+      const sp = this.spinyDinos.find(e => !e.defeated && meets(rs, { x: e.sx, y: e.groundY, w: e.w, h: e.h }));
+      if (sp) this.particles.push(new RunnerParticle(sp.sx, sp.groundY - 20, '🛡️ CLANG! Jump over spines', '#FF5252', -4));
+    }
+  }
+
+  // A grove that stands is a wall of stalks; a cut one topples away.
+  _drawBamboo(ctx, t, fall = 0) {
+    const sx = t.x - this.camOffset, base = this.groundY;
+    if (sx > this.W + 40 || sx + t.w < -40) return;
+    const n = Math.max(3, Math.round(t.w / 18));
+    const sw = t.w / n;
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const cx = sx + sw * (i + 0.5);
+      const hgt = t.up * (0.88 + 0.12 * Math.sin(i * 2.7 + t.x));
+      ctx.save();
+      ctx.translate(cx, base);
+      if (fall) {
+        // cut near the base: the top half tips over and fades
+        ctx.globalAlpha = Math.max(0, 1 - fall / 40);
+        ctx.translate(0, -hgt * 0.15);
+        ctx.rotate(Math.min(1.4, fall * 0.06) * (i % 2 ? 1 : 0.8));
+        ctx.translate(0, hgt * 0.15);
+      }
+      const g = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
+      g.addColorStop(0, '#3E7B32'); g.addColorStop(0.5, '#7CB342'); g.addColorStop(1, '#33691E');
+      ctx.fillStyle = g;
+      ctx.fillRect(-sw * 0.36, -hgt, sw * 0.72, fall ? hgt * 0.85 : hgt);
+      ctx.fillStyle = 'rgba(30,60,20,0.75)';
+      for (let y = 30; y < hgt - 10; y += 46) ctx.fillRect(-sw * 0.4, -y, sw * 0.8, 3); // nodes
+      ctx.restore();
+      if (fall) { // the stump stays
+        ctx.fillStyle = '#558B2F';
+        ctx.fillRect(cx - sw * 0.36, base - hgt * 0.15, sw * 0.72, hgt * 0.15);
+      }
+    }
+    ctx.restore();
+  }
+
+  // The swing itself: a bright crescent in front of Riku.
+  _drawSlashArc(ctx) {
+    const p = this.player;
+    if (p._slashFrames <= 0) return;
+    const f = (R_SLASH_FRAMES - p._slashFrames) / R_SLASH_FRAMES;
+    const cx = p.screenX + p.w / 2, cy = p.y + p.h * 0.55;
+    const rad = p.w * 0.72;
+    const dir = p._facing;
+    const a0 = -1.2 + f * 2.2;
+    ctx.save();
+    ctx.globalAlpha = Math.sin(f * Math.PI);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(4, p.w * 0.06);
+    ctx.shadowColor = '#B3E5FC'; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    if (dir === 1) ctx.arc(cx, cy, rad, a0 - 0.9, a0);
+    else ctx.arc(cx, cy, rad, Math.PI - a0, Math.PI - a0 + 0.9);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawTip(ctx) {
@@ -2952,7 +3227,7 @@ class RunnerEngine {
     const w = Math.min(this.W - 32, ctx.measureText(tip.text).width + 40);
     const h = size + 22;
     const x = (this.W - w) / 2;
-    const y = Math.round(this.H * 0.2);
+    const y = Math.max(Math.round(this.H * 0.2), this._hudBottom() + (this._age < 285 ? 40 : 8));
     ctx.fillStyle = 'rgba(8,30,44,0.82)';
     ctx.strokeStyle = 'rgba(128,216,255,0.7)';
     ctx.lineWidth = 2;
@@ -3080,7 +3355,7 @@ class RunnerEngine {
   // ── Coin collection logic ────────────────────────────────────
   _onCoinCollect(coin) {
     if (this.audio) this.audio.sfxCoin();
-    if (this.audio) this.audio.playPhoneme(coin.phoneme);
+    if (this.audio) this.audio.playPhoneme(coin.sound || coin.phoneme);
     this.collectedPhonemes.push({ phoneme: coin.phoneme, wordId: coin.wordId, phIdx: coin.phIdx });
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
@@ -3201,7 +3476,7 @@ class RunnerEngine {
 
     // Flag
     if (this.flag.sx < this.W + 100 && this.flag.sx > -100) {
-      this.flag.draw(ctx, this.groundY);
+      if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY);
     }
 
     // Phase 7: shockwave rings drawn behind dust (ground-level ellipses)
@@ -3223,6 +3498,7 @@ class RunnerEngine {
 
     // Player (on top of everything)
     this.player.draw(ctx, this.sprites);
+    this._drawSlashArc(ctx);
 
     // Equipped hat — rides on Riku's head (tilts slightly while running)
     if (this._hatSprite && this._hatSprite.complete && this._hatSprite.naturalWidth > 0) {
@@ -3474,7 +3750,7 @@ class RunnerEngine {
 
     // Dirt — vertical gradient reads as depth instead of a flat slab
     if (!this._dirtGrad || this._dirtGradY !== gy) {
-      const dirt = ctx.createLinearGradient(0, gy, 0, gy + R_GROUND_H);
+      const dirt = ctx.createLinearGradient(0, gy, 0, gy + this.groundH);
       const soil = [['#96754E','#443A29'], ['#547565','#243B36'], ['#926375','#49384B'], ['#96806A','#423C3A'], ['#778F9B','#374A5B'], ['#794C48','#30242F']][(this.stage.world || 1) - 1];
       dirt.addColorStop(0, soil[0]);
       dirt.addColorStop(1, soil[1]);
@@ -3482,7 +3758,7 @@ class RunnerEngine {
       this._dirtGradY = gy;
     }
     ctx.fillStyle = this._dirtGrad;
-    ctx.fillRect(0, gy, W, R_GROUND_H);
+    ctx.fillRect(0, gy, W, this.groundH);
 
     // Scrolling soil speckles (pebbles) for texture
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
@@ -3533,7 +3809,14 @@ class RunnerEngine {
     const soil = [['#96754E','#443A29'], ['#547565','#243B36'], ['#926375','#49384B'], ['#8A8478','#3F3A36'], ['#778F9B','#374A5B'], ['#5A3A36','#24161A']][world - 1];
     const cap = ['#7CB342', '#4E8F3A', '#F48FB1', '#A1887F', '#F5FBFF', '#3E2723'][world - 1];
     const gc = this.stage.groundColor || '#5a8a3c';
+    if (this._fallenBamboo) {
+      for (const t of this._fallenBamboo) this._drawBamboo(ctx, t, ++t.age);
+      ArrayOps.compact(this._fallenBamboo, t => t.age < 40);
+    }
+    this._drawChambers(ctx);
     for (const t of this.terrain) {
+      if (t.bamboo && t._felling != null) { this._drawFelling(ctx, t); continue; }
+      if (t.bamboo) { this._drawBamboo(ctx, t); continue; }
       const sx = t.x - this.camOffset;
       if (sx > this.W || sx + t.w < 0) continue;
       const top = this.groundY - t.up;
@@ -3575,14 +3858,14 @@ class RunnerEngine {
       const g = ctx.createLinearGradient(0, gy, 0, bottom);
       g.addColorStop(0, '#1b2a22');
       g.addColorStop(1, '#070d0a');
-      const water = ctx.createLinearGradient(0, gy + R_GROUND_H * 0.5, 0, bottom);
+      const water = ctx.createLinearGradient(0, gy + this.groundH * 0.5, 0, bottom);
       water.addColorStop(0, fills[0]);
       water.addColorStop(1, fills[1]);
       this._pitGrad = g; this._waterGrad = water; this._pitGradY = gy;
     }
     ctx.fillStyle = this._pitGrad;
     ctx.fillRect(sx, gy, w, bottom - gy);
-    const wy = gy + R_GROUND_H * 0.5 + Math.sin(this._age * 0.05) * 2;
+    const wy = gy + this.groundH * 0.5 + Math.sin(this._age * 0.05) * 2;
     ctx.fillStyle = this._waterGrad;
     ctx.fillRect(sx, wy, w, bottom - wy);
     // ripples drifting downstream
@@ -3604,28 +3887,53 @@ class RunnerEngine {
   }
 
   // ── HUD ──────────────────────────────────────────────────────
+  /** Phones held sideways: under 440 CSS px tall. */
+  _shortScreen() { return this.H < 440; }
+  /** Lowest pixel row the HUD covers. */
+  _hudBottom() { return this._shortScreen() ? 52 : 94; }
   _drawHUD(ctx) {
     this._drawTip(ctx);
     const p = this.player;
     ctx.save();
     const W = this.W, compact = W < 600;
-    UI.panel(ctx, { x: 8, y: 7, w: W - 16, h: 53 });
-    const left = 64, right = W - 116, available = right - left;
-    UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
-    UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
-    UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
-    UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
-    // Distance to the flag is independent of optional sound collection.
-    UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
     const pct = Math.max(0, Math.min(1, p.worldX / this.flag.worldX));
-    ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
-    ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
-    UI.text(ctx, `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`, 14, 84, W * 0.48, 11, UI.THEME.rice);
-    UI.text(ctx, pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
-    if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, 102, { size: 11 });
+    const where = `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`;
+    const toGo = pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`;
+    if (this._shortScreen()) {
+      // Phones held sideways are often only ~350 px tall. Two stacked panels
+      // (94 px) took over a quarter of that, so short screens get one panel
+      // with the journey line folded into the middle and the progress bar
+      // along its bottom edge.
+      UI.panel(ctx, { x: 8, y: 6, w: W - 16, h: 46 });
+      const left = 62, right = W - 112, mid = (left + right) / 2, span = right - left;
+      UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 20, span * 0.28, 15, '#FF9389');
+      UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 20, span * 0.3, 11, UI.THEME.gold, 'right');
+      UI.text(ctx, where, mid, 20, span * 0.38, 11, UI.THEME.rice, 'center');
+      UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 37, span * 0.3, 10, UI.THEME.muted);
+      UI.text(ctx, toGo, mid, 37, span * 0.36, 10, UI.THEME.rice, 'center');
+      UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
+      ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, 46, W - 28, 3);
+      ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, 46, (W - 28) * pct, 3);
+    } else {
+      UI.panel(ctx, { x: 8, y: 7, w: W - 16, h: 53 });
+      const left = 64, right = W - 116, available = right - left;
+      UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
+      UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
+      UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
+      UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
+      // Distance to the flag is independent of optional sound collection.
+      UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
+      ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
+      ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
+      UI.text(ctx, where, 14, 84, W * 0.48, 11, UI.THEME.rice);
+      UI.text(ctx, toGo, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
+    }
+    if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, this._hudBottom() + 8, { size: 11 });
     ctx.restore();
 
     // ── Pause overlay (drawn after HUD so it covers everything)
+    this._drawGateIntro(ctx);
+    this._drawGiri(ctx);
     if (this._paused) { this._drawPauseOverlay(ctx); }
 
     // ── Boost bar (center-bottom when active)
@@ -3633,7 +3941,7 @@ class RunnerEngine {
       const pct = p.boostFrames / R_BOOST_DUR;
       const bw  = Math.min(220, this.W * 0.45);
       const bx  = (this.W - bw) / 2;
-      const by  = this.H - R_GROUND_H - 40;
+      const by  = this.groundY - 40;
 
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, 18, 6); ctx.fill();
@@ -3666,11 +3974,11 @@ class RunnerEngine {
       ctx.fillStyle   = '#FFD700';
       ctx.textAlign   = 'right';
       ctx.shadowColor = '#FF6F00'; ctx.shadowBlur = 8;
-      ctx.fillText(`👟 STOMP ×${this._stompCombo}`, this.W - 12, this.H - R_GROUND_H - 48);
+      ctx.fillText(`👟 STOMP ×${this._stompCombo}`, this.W - 12, this.groundY - 48);
       ctx.restore();
     }
 
-    // ── Stage label (bottom-left) ─────────────────────────────
+    // ── Stage label (under the HUD) ─────────────────────────────
     // This is an orientation cue, not a permanent fixture. It used to sit in
     // the play area for the whole level as unbacked white text over painted
     // artwork — hard to read, and regularly overlapping the enemies and coins
@@ -3690,14 +3998,17 @@ class RunnerEngine {
       ctx.font      = 'bold 16px "Nunito", "Comic Sans MS", system-ui';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      const ty = this.H - R_GROUND_H - 12;
-      const tw = ctx.measureText(stageLabel).width;
+      // Under the HUD, centred: at Riku's feet it hid him at the start of
+      // every stage, and on phones it sat under the arrow buttons too.
+      const ty = this._hudBottom() + 26;
+      const tw = Math.min(ctx.measureText(stageLabel).width, this.W - 40);
+      const tx = (this.W - tw) / 2;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath();
-      ctx.roundRect(6, ty - 17, tw + 14, 24, 12);
+      ctx.roundRect(tx - 7, ty - 17, tw + 14, 24, 12);
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.95)';
-      ctx.fillText(stageLabel, 13, ty);
+      ctx.fillText(stageLabel, tx, ty, tw);
       ctx.restore();
     }
 
@@ -4237,6 +4548,7 @@ class EndlessRunnerEngine {
 
     // Flags
     this.done    = false;
+    this._paused = false;
     this.outcome = null; // 'gate' | 'dead'
     this._pendingGateData = null; // word data for battle
 
@@ -4249,10 +4561,12 @@ class EndlessRunnerEngine {
     this._dpadAbort = new AbortController();
     const sig = { signal: this._dpadAbort.signal };
     const onKey = (e) => {
-      if (['Space','ArrowUp','KeyW'].includes(e.code)) {
-        if (e.type === 'keydown' && !e.repeat) this.player.jump(this.audio);
-        if (e.type === 'keyup') this.player.releaseJump();
-      }
+      const a = Input.actionOf(e.code);
+      if (a === 'pause') { e.preventDefault(); if (e.type === 'keydown' && !e.repeat) this._togglePause(); return; }
+      if (a !== 'jump' || this._paused) return;
+      e.preventDefault();
+      if (e.type === 'keydown' && !e.repeat) this.player.jump(this.audio);
+      if (e.type === 'keyup') this.player.releaseJump();
     };
     window.addEventListener('keydown', onKey, sig);
     window.addEventListener('keyup',   onKey, sig);
@@ -4280,7 +4594,7 @@ class EndlessRunnerEngine {
     this._dpadAbort = new AbortController();
     const sig = { signal: this._dpadAbort.signal };
     // Only jump button matters for endless
-    const doJump  = (e) => { e.preventDefault(); this.player.jump(this.audio); jumpBtn.classList.add('held'); };
+    const doJump  = (e) => { e.preventDefault(); if (this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
     const endJump = (e) => { e.preventDefault(); this.player.releaseJump(); jumpBtn.classList.remove('held'); };
     jumpBtn.addEventListener('touchstart', doJump,  { passive:false, signal:this._dpadAbort.signal });
     jumpBtn.addEventListener('touchend',   endJump, sig);
@@ -4337,7 +4651,11 @@ class EndlessRunnerEngine {
 
   _generateNextChunk() {
     const dist = this._distM;
-    const x    = this._nextChunkX;
+    // _nextChunkX is a world position; everything below places things in
+    // screen space (they scroll left by dx each frame). Using the world
+    // position directly put each chunk ever further off the right edge as
+    // a run went on — ~60,000px off-screen by 1,000m.
+    const x    = this._nextChunkX - this._worldX;
     this._nextChunkX += E_CHUNK_W;
     this._chunksSinceGate++;
     this._chunksSinceHazard++;
@@ -4689,8 +5007,15 @@ class EndlessRunnerEngine {
   }
 
   // ── Main update ──────────────────────────────────────────────
+  // Pause, as in the campaign. The pause button and auto-pause on a
+  // hidden tab both called this, and it did not exist (a TypeError).
+  _togglePause() {
+    this._paused = !this._paused;
+    if (this._paused) this.player.releaseJump?.();
+  }
+
   update(dt = 1 / 60) {
-    if (this.done) return;
+    if (this.done || this._paused) return;
     const dtScale = Math.max(0.5, Math.min(2.0, dt * 60));
     this._age += dtScale;
 
@@ -4994,6 +5319,11 @@ class EndlessRunnerEngine {
 
   // ── Drawing ───────────────────────────────────────────────────
   draw() {
+    this._drawScene();
+    if (this._paused) this._drawPauseOverlay(this.ctx);
+  }
+
+  _drawScene() {
     const ctx  = this.ctx;
     const W    = this.W, H = this.H;
     const zone = this._currentZone;
@@ -5477,3 +5807,269 @@ class EndlessRunnerEngine {
     if (this._dpadAbort) this._dpadAbort.abort();
   }
 }
+
+/**
+ * New canvas size during an Endless run (the phone was turned, or full
+ * screen or the browser bars changed the height). The ground line was fixed
+ * at the old height, so after turning a phone sideways Riku and the track
+ * were drawn below the bottom of the screen. Everything on the track moves
+ * with the ground, and Riku is resized to the new height, feet kept down.
+ */
+EndlessRunnerEngine.prototype.relayout = function (W, H) {
+  const dy = (H - E_GROUND_H) - this.groundY;
+  this.W = W; this.H = H;
+  if (!dy) return;
+  this.groundY += dy;
+  for (const list of [this._platforms, this._spikes, this._grains, this._powerItems, this._pterodactyls, this._gates]) {
+    for (const o of list || []) if (typeof o.y === 'number') o.y += dy;
+  }
+  const p = this.player;
+  if (p) {
+    const feet = p.y + p.h + dy;
+    p.h = Math.round(H * 0.14);
+    p.w = Math.round(p.h * 0.8);
+    p.y = feet - p.h;
+  }
+};
+// Endless pauses with the same panel as the campaign.
+EndlessRunnerEngine.prototype._drawPauseOverlay = RunnerEngine.prototype._drawPauseOverlay;
+
+// ─────────────────────────────────────────────────────────────
+// BAMBOO DOJO SHOWCASE — the giant bamboo that falls as a bridge, the
+// secret room, the boss who arrives in the level, and Giri.
+// Only stages whose layout asks for them use these (stage 10 for now).
+// ─────────────────────────────────────────────────────────────
+const R_FELL_FRAMES = 30;    // a cut giant stalk takes half a second to fall
+const R_GATE_INTRO  = 170;   // frames of the boss's arrival before the fight
+const R_GIRI_SHOW   = 260;   // frames a Giri line stays up
+
+Object.assign(RunnerEngine.prototype, {
+  // Cut: the stalk stays a wall while it topples, so Riku cannot walk into
+  // the gap before the bridge is there.
+  _startFell(t) {
+    if (t._felling != null) return;
+    t._felling = 0;
+    this._screenShake = Math.max(this._screenShake, 8);
+    this.bambooCut = (this.bambooCut || 0) + 1;
+    this.particles.push(new RunnerParticle(t.x - this.camOffset + t.w / 2, this.groundY - this.H * 0.45, '🎋 TIMBER!', '#C5E1A5', -3));
+    this.audio?.sfxGroundPound?.();
+  },
+
+  _fell(t) {
+    const i = this.terrain.indexOf(t);
+    if (i >= 0) this.terrain.splice(i, 1);
+    // The bridge is the hidden platform that starts at the stalk's foot.
+    const bridge = this.platforms
+      .filter(q => q.felled && q.hidden && q.worldX >= t.x - t.w && q.worldX <= t.x + t.w * 2)
+      .sort((a, b) => Math.abs(a.worldX - t.x) - Math.abs(b.worldX - t.x))[0];
+    if (bridge) { bridge.hidden = false; bridge.broken = false; }
+    this.timberFelled = (this.timberFelled || 0) + 1;
+    this._screenShake = Math.max(this._screenShake, 16);
+    for (let n = 0; n < 8 && bridge; n++) {
+      this.dustParticles.push(new DustParticle(bridge.sx + (bridge.w * n) / 8, this.groundY));
+    }
+  },
+
+  _updateShowcase() {
+    for (const t of this.terrain) {
+      if (t._felling != null && ++t._felling >= R_FELL_FRAMES) { this._fell(t); break; }
+    }
+    // Secret room: found by standing on its floor.
+    const p = this.player;
+    if (this.secret && !this.secretFound && p.onGround && !p._standingOn) {
+      const cx = p.worldX + p.w / 2;
+      if (cx > this.secret.x0 && cx < this.secret.x1) {
+        this.secretFound = true;
+        this.score += 500;
+        this.particles.push(new RunnerParticle(this.W / 2, this.H * 0.3, '🏯 SECRET DOJO! +500', '#FFD54F', -2.5, 0, 90));
+        this._tip = { text: 'You found the secret dojo!', age: 0 };
+        this.audio?.sfxCheckpoint?.();
+        this.progress?.recordSecret?.(this.stage.id);
+        this._giriSay('A secret room! I always knew you were nosy.', 'secret');
+      }
+    }
+    if (!this._giriOn) return;
+    if (this._giri && this._giri.age < R_GIRI_SHOW) this._giri.age++;
+    // Pushing at bamboo without swinging: Giri has a word.
+    const ahead = this.terrain.find(t => t.bamboo && t._felling == null
+      && Math.abs(t.x - (p.worldX + p.w - p._footInset())) < 14 * p.k);
+    if (ahead && this.keys.right && p.onGround && !(p._slashFrames > 0)) {
+      if (++this._bambooPush === 150) {
+        this._giriSay('Psst, Riku! Bamboo is scared of swords. Press SLASH!', 'bamboo');
+      }
+    } else if (!ahead) this._bambooPush = 0;
+    // Hearts lost: after the second, a hint about whoever is nearest.
+    if (this._lastHp != null && p.hp < this._lastHp) {
+      this._hurts = (this._hurts || 0) + 1;
+      if (this._hurts % 2 === 0) {
+        const near = list => list.some(e => !e.defeated && Math.abs(e.sx - p.screenX) < this.W * 0.3);
+        if (near(this.spinyDinos)) this._giriSay('Spiny dinos are pointy on top. Jump OVER, not on!', 'spiny');
+        else this._giriSay('Ouch! Jump on dinos from above, or SLASH them.', 'hurt' + this._hurts);
+      }
+    }
+    this._lastHp = p.hp;
+  },
+
+  // Giri's line: once per topic, shown for a few seconds, read aloud.
+  _giriSay(text, topic) {
+    if (!this._giriOn) return false;
+    this._giriSaid ||= new Set();
+    if (this._giriSaid.has(topic)) return false;
+    this._giriSaid.add(topic);
+    this._giri = { text, age: 0 };
+    this.giriLines = (this.giriLines || 0) + 1;
+    this.audio?.speak?.(text);
+    return true;
+  },
+
+  // Third fall at the same gap: Giri lends a hand. A rice-ball step in the
+  // middle of the gap halves the jump; over a river he just says to wait.
+  _giriHelpAtGap(pit) {
+    if (!this._giriOn || pit._giriStep) return;
+    const raft = this.movingPlatforms.some(mp => mp.worldX < pit.x + pit.w && mp.worldX + mp.w > pit.x);
+    if (raft) { this._giriSay('The raft is slow. Like me before breakfast. Wait for it!', 'raft'); return; }
+    const k = this.player.k || 1;
+    const w = Math.round(110 * k);
+    const step = new RunnerPlatform(Math.round(pit.x + pit.w / 2 - w / 2), this.groundY - Math.round(40 * k), w, 'rice');
+    step.h = Math.round(20 * k);
+    step.giri = true;
+    step.updateScreen(this.camOffset);
+    this.platforms.push(step);
+    pit._giriStep = step;
+    this.giriSteps = (this.giriSteps || 0) + 1;
+    this._giri = null; this._giriSaid?.delete('gap');
+    this._giriSay('I made you a rice-ball step. Please do not eat it.', 'gap');
+  },
+
+  // The boss lands at the dojo gate; the fight follows without a cut to
+  // black (SlashGame skips its title card for a boss-gate stage).
+  _updateGateIntro() {
+    const g = this._gateIntro, p = this.player;
+    g.age++;
+    p.vx *= 0.85;
+    p.applyInput({}, this.levelW);
+    p.update(this.groundY, this.platforms);
+    p.screenX = p.worldX - this.camOffset;
+    if (g.age === 60) { this._screenShake = 22; this.audio?.sfxGroundPound?.(); }
+    if (this._screenShake > 0) this._screenShake--;
+    if (g.age >= R_GATE_INTRO) this._end('flag');
+  },
+
+  _drawGateIntro(ctx) {
+    const g = this._gateIntro;
+    if (!g) return;
+    const W = this.W, H = this.H, gy = this.groundY;
+    const spr = this.sprites?.[this.stage.bossFile];
+    const bh = H * 0.42, bw = spr && spr.naturalWidth ? bh * spr.naturalWidth / spr.naturalHeight : bh;
+    const bx = Math.min(W - bw - 20, this.flag.sx - bw * 0.2);
+    // Drops from the sky, lands at frame 60, then stands.
+    const t = Math.min(1, g.age / 60);
+    const by = (gy - bh) * (t * t) - bh * (1 - t * t);
+    ctx.save();
+    ctx.fillStyle = `rgba(20,0,10,${Math.min(0.35, g.age / 200)})`;
+    ctx.fillRect(0, 0, W, H);
+    if (spr && spr.complete && spr.naturalWidth) ctx.drawImage(spr, bx, by, bw, bh);
+    if (g.age > 60) {
+      const a = Math.min(1, (g.age - 60) / 20);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(10,6,14,0.85)';
+      ctx.fillRect(0, H * 0.08, W, H * 0.14);
+      ctx.fillStyle = '#FFD54F';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(H * 0.06)}px sans-serif`;
+      ctx.fillText(`${this.stage.bossName || 'The Guardian'} blocks the dojo!`, W / 2, H * 0.15);
+    }
+    // The last moments brighten to white; the battle fades in from it.
+    if (g.age > R_GATE_INTRO - 30) {
+      ctx.globalAlpha = (g.age - (R_GATE_INTRO - 30)) / 30;
+      ctx.fillStyle = '#FFF8E1';
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  },
+
+  // A torii: two red posts, two beams. Drawn at the flag's place.
+  _drawDojoGate(ctx) {
+    const k = this.player.k || 1, gy = this.groundY;
+    const x = this.flag.sx, w = 150 * k, h = 250 * k, post = 16 * k;
+    ctx.save();
+    ctx.fillStyle = '#C62828';
+    ctx.fillRect(x, gy - h, post, h);
+    ctx.fillRect(x + w - post, gy - h, post, h);
+    ctx.fillRect(x - 20 * k, gy - h - 4 * k, w + 40 * k, 18 * k);
+    ctx.fillRect(x - 4 * k, gy - h * 0.78, w + 8 * k, 12 * k);
+    ctx.fillStyle = '#212121';
+    ctx.fillRect(x - 24 * k, gy - h - 12 * k, w + 48 * k, 9 * k);
+    ctx.restore();
+  },
+
+  _drawFelling(ctx, t) {
+    const pivotX = t.x + t.w / 2 - this.camOffset;
+    const u = Math.min(1, t._felling / R_FELL_FRAMES);
+    ctx.save();
+    ctx.translate(pivotX, this.groundY);
+    ctx.rotate((Math.PI / 2) * u * u);             // slow start, fast finish
+    ctx.translate(-pivotX, -this.groundY);
+    this._drawBamboo(ctx, t);
+    ctx.restore();
+  },
+
+  // The room under a walkway: a dark wooden interior with lanterns, so
+  // a player walking above can see there is something down there.
+  _drawChambers(ctx) {
+    for (const c of this.chambers) {
+      const x0 = c.x0 - this.camOffset, x1 = c.x1 - this.camOffset;
+      if (x1 < 0 || x0 > this.W) continue;
+      const top = this.groundY - c.up;
+      ctx.save();
+      ctx.fillStyle = 'rgba(40,24,16,0.82)';
+      ctx.fillRect(x0, top, x1 - x0, c.up);
+      ctx.strokeStyle = 'rgba(120,80,50,0.5)'; ctx.lineWidth = 2;
+      for (let x = x0 + 40; x < x1; x += 80) { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, this.groundY); ctx.stroke(); }
+      const k = this.player.k || 1;
+      for (let x = x0 + 90; x < x1 - 40; x += 240) {
+        const glow = 0.6 + 0.2 * Math.sin(this._age * 0.05 + x);
+        ctx.fillStyle = `rgba(255,152,0,${glow})`;
+        ctx.beginPath(); ctx.ellipse(x, top + 50 * k, 12 * k, 16 * k, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+  },
+
+  // Giri's line in a bubble at the bottom left. Giri's own art is drawn
+  // only if it is in the sprite set (assets/sprites/giri.webp): this code
+  // does not invent a look for an established character.
+  _drawGiri(ctx) {
+    const g = this._giri;
+    if (!g || g.age >= R_GIRI_SHOW) return;
+    const H = this.H, W = this.W;
+    const a = Math.min(1, g.age / 12, (R_GIRI_SHOW - g.age) / 20);
+    const spr = this.sprites?.giri;
+    const art = spr && spr.complete && spr.naturalWidth ? H * 0.16 : 0;
+    const fs = Math.max(13, Math.round(H * 0.034));
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = `bold ${fs}px sans-serif`;
+    const maxW = Math.min(W * 0.62, 520);
+    const words = g.text.split(' '), lines = [];
+    let line = '';
+    for (const w of words) {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+    }
+    lines.push(line);
+    const bw = maxW + 24, bh = (lines.length + 1) * fs * 1.25 + 16;
+    // Top centre, under the tip banner: clear of Riku, the stage label
+    // and the touch controls, which all live along the bottom.
+    const x = (W - bw) / 2 + art / 2, y = H * 0.31;
+    if (art) ctx.drawImage(spr, x - art - 6, y, art * spr.naturalWidth / spr.naturalHeight, art);
+    ctx.fillStyle = 'rgba(255,253,245,0.96)';
+    ctx.strokeStyle = '#5D4037'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, bw, bh, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#BF360C'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('Giri', x + 12, y + 8);
+    ctx.fillStyle = '#3E2723';
+    lines.forEach((l, i) => ctx.fillText(l, x + 12, y + 8 + (i + 1) * fs * 1.25));
+    ctx.restore();
+  },
+});

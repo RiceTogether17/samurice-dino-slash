@@ -144,18 +144,24 @@ class EndlessBattleEngine {
         const tap = (e) => { e.preventDefault(); this._onTap(ph, i, btn); };
         btn.addEventListener('touchstart', tap, { passive: false });
         btn.addEventListener('mousedown',  tap);
-        btn.addEventListener('mouseenter', () => this.audio?.playPhoneme(ph));
+        btn.addEventListener('mouseenter', () => this.audio?.playPhoneme(this._sound(i)));
       }
       this._tilesEl.appendChild(btn);
       this._tileEls[i] = btn;
     }
   }
 
+  /** The sound of tile i (its letters unless the word says otherwise). */
+  _sound(i) {
+    return typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf
+      ? PHONICS_DATA.soundOf(this.word, i) : this.word.phonemes[i];
+  }
+
   _onTap(ph, idx, btn) {
     if (this._state !== 'blend') return;
     if (this._usedIdx.has(idx)) return;
 
-    this.audio?.playPhoneme(ph);
+    this.audio?.playPhoneme(this._sound(idx));
 
     const expected = this.word.phonemes[this._built.length];
     if (ph === expected) {
@@ -197,7 +203,11 @@ class EndlessBattleEngine {
   }
 
   _finish() {
-    const timeUsed = (performance.now() - this._startTime) / 1000;
+    // The Onigiri Auto power-up built this word, not the child: it gets
+    // them through the gate, but must never be scored as their blending.
+    // (result 'assisted')
+    if (this._autoBlend) { this._result = 'assisted'; this._showResult(false); return; }
+    const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
     const isPerfect = timeUsed < this.timeLimit * 0.5 && this._wrongCount === 0;
     this._result = isPerfect ? 'perfect' : 'good';
     this._showResult(isPerfect);
@@ -295,7 +305,7 @@ class EndlessBattleEngine {
       document.removeEventListener('keydown', this._kbHandler);
       this._kbHandler = null;
     }
-    const timeUsed = (performance.now() - this._startTime) / 1000;
+    const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
     this.overlay.classList.remove('active');
     this.overlay.innerHTML = '';
     if (this.onDone) this.onDone(this._result, timeUsed);
@@ -338,7 +348,7 @@ class EndlessBattleEngine {
         btn.classList.add('ebe-tile-used');
         this._renderBlanks();
         this._spawnTileParticles(btn, '#FFD700');
-        if (this.audio) this.audio.playPhoneme(ph);
+        if (this.audio) this.audio.playPhoneme(this._sound(i));
       }
       setTimeout(() => autoNext(i + 1), 250);
     };

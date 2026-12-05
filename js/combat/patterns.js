@@ -377,25 +377,44 @@
   };
 
   // ═══════════════════════════════════════════════════════════
-  // 3. SOUND STRIKE — the sound in a named position, out of a moving ring
+  // 3. SOUND STRIKE — the sound in a named position, out of a moving ring.
+  //    For 'letter-sound' there is no position: one sound is said aloud
+  //    and the child strikes the letter that makes it. (It used to fall
+  //    through to "middle" under a prompt that named no position, so only
+  //    the middle letter counted while nothing said so.)
   // ═══════════════════════════════════════════════════════════
   const soundStrike = {
     id: 'sound-strike',
     title: 'Sound Strike',
-    howTo: 'The sounds circle the boss. Strike the one in the position you are asked for.',
+    howTo: 'The sounds circle the boss. Strike the one you are asked for.',
     skills: ['first', 'last', 'middle', 'letter-sound'],
 
     canBuild(word, ctx) {
       const n = (word.phonemes || []).length;
+      if (ctx.which === 'letter-sound') return n >= 2 && soundStrike._askable(word.phonemes).length > 0;
       return ctx.which === 'middle' ? n >= 3 : n >= 2;
+    },
+
+    // Positions whose sound appears once in the word: asking for a sound
+    // the word has twice ("pop") would make two answers right.
+    _askable(phonemes) {
+      return phonemes.map((ph, i) => i).filter(i => phonemes.indexOf(phonemes[i]) === phonemes.lastIndexOf(phonemes[i]));
     },
 
     build(word, ctx) {
       const phonemes = word.phonemes.slice();
       const which = ctx.which || 'first';
-      const answerIdx = which === 'first' ? 0
-        : which === 'last' ? phonemes.length - 1
-        : Math.floor(phonemes.length / 2);
+      let answerIdx;
+      if (which === 'letter-sound') {
+        // Any position, so "always the middle" (or any fixed slot) is never
+        // the trick. ctx.rng lets tests and seeded modes pin the choice.
+        const askable = soundStrike._askable(phonemes);
+        answerIdx = askable[Math.floor((ctx.rng || Math.random)() * askable.length)];
+      } else {
+        answerIdx = which === 'first' ? 0
+          : which === 'last' ? phonemes.length - 1
+          : Math.floor(phonemes.length / 2);
+      }
       const runes = phonemes.map((ph, i) => ({
         id: `s${i}`, ph, idx: i,
         angle: (i / phonemes.length) * TAU, wrongFx: 0,
@@ -409,10 +428,24 @@
 
     instruction(round) {
       const w = round.which;
+      if (w === 'letter-sound') {
+        const D = root.PHONICS_DATA;
+        const snd = D && D.soundOf ? D.soundOf(round.word, round.answerIdx) : round.phonemes[round.answerIdx];
+        const m = /^long_([aeiou])$/.exec(snd);
+        return m ? `Which letters make the long ${m[1]} sound?` : `Which letter makes the /${snd}/ sound?`;
+      }
       return `Strike the ${w} sound in "${round.word.word}".`;
     },
 
-    speak(round, audio) { audio.playWord(round.word.word); },
+    // Letter-sound plays the one sound being asked about; the others play
+    // the word, whose sound in a position is the question.
+    speak(round, audio) {
+      if (round.which === 'letter-sound' && audio.playPhoneme) {
+        const D = root.PHONICS_DATA;
+        audio.playPhoneme(D && D.soundOf ? D.soundOf(round.word, round.answerIdx) : round.phonemes[round.answerIdx]);
+      }
+      else audio.playWord(round.word.word);
+    },
     hint(round) { round.hinted = 50; },
     reveal(round) { round.revealed = true; },
 
@@ -482,7 +515,7 @@
       ctx.textAlign = 'center';
       ctx.font = '900 17px "Nunito", system-ui';
       ctx.fillStyle = '#EAF2FF';
-      ctx.fillText(round.which.toUpperCase() + ' SOUND', cx, env.field.y - 12);
+      ctx.fillText(round.which === 'letter-sound' ? 'FIND THE LETTER' : round.which.toUpperCase() + ' SOUND', cx, env.field.y - 12);
       ctx.restore();
     },
   };

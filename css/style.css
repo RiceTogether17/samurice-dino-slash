@@ -664,6 +664,19 @@ body {
     border-radius: 50%;
     box-shadow: 0 5px 0 rgba(0,0,80,0.6), inset 0 1px 0 rgba(255,255,255,0.2);
 }
+.dpad-actions {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    pointer-events: auto;
+}
+/* Smaller than JUMP and tucked beside it: jump stays the main thumb. */
+.dpad-slash {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    margin-bottom: 6px;
+}
 .dpad-jump:active,
 .dpad-jump.held {
     background: rgba(80,150,255,0.55);
@@ -3236,4 +3249,31 @@ body { background: #101b25; }
 }
 .dpad-btn { background: rgba(16,35,44,.86); border: 2px solid rgba(242,193,78,.55); box-shadow: 0 4px 0 rgba(5,14,19,.8); }
 .dpad-jump { background: linear-gradient(145deg, #bb4838, #762c28); border-color: #e6bc72; }
+.dpad-slash { background: linear-gradient(145deg, #5f7f8c, #2c4450); border-color: #cfe3ea; }
 .dpad-btn.held, .dpad-btn:active { background: #385b61; }
+
+/* Dino Dash: menu controls only between runs (see FlappyGame._loop). */
+#flappyScreen[data-state="playing"] .fd-skin-picker,
+#flappyScreen[data-state="playing"] .fd-mode-row,
+#flappyScreen[data-state="paused"] .fd-skin-picker,
+#flappyScreen[data-state="paused"] .fd-mode-row { display: none; }
+
+/* ── Short landscape screens (phones held sideways) ──────────
+   The coarse-pointer rule above sizes the runner buttons by screen
+   WIDTH (84 px, JUMP 98 px). A phone held sideways is wide but often
+   only ~350 px tall, so JUMP alone took 28% of the height and the
+   arrows covered Riku. Here the size follows the HEIGHT, so the
+   buttons fit in the ground strip below his feet (the ground line is
+   at 83% of the height). */
+@media (max-height: 439px) and (orientation: landscape) {
+    .runner-controls {
+        bottom: calc(4px + env(safe-area-inset-bottom));
+        padding-left:  calc(10px + env(safe-area-inset-left));
+        padding-right: calc(10px + env(safe-area-inset-right));
+    }
+    .runner-controls .dpad-btn { width: clamp(46px, 15vh, 64px); height: clamp(46px, 15vh, 64px); border-radius: 14px; font-size: 1.3rem; }
+    .runner-controls .dpad-jump { width: clamp(52px, 17vh, 72px); height: clamp(52px, 17vh, 72px); border-radius: 50%; }
+    .runner-controls .dpad-slash { width: clamp(46px, 14vh, 60px); height: clamp(46px, 14vh, 60px); border-radius: 50%; margin-bottom: 4px; }
+    .runner-controls .dpad-btn span { font-size: 0.55rem; }
+    .runner-controls .dpad-move { gap: 6px; }
+}
