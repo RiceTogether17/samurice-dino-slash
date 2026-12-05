@@ -884,16 +884,19 @@
     }
 
     _resolveBossSpriteKey() {
-      const sp = this.sprites[this.stage.bossFile];
+      // "base~tint" is a recoloured boss: its poses carry the same tint.
+      const [baseKey, tint] = String(this.stage.bossFile).split('~');
+      const sfx = tint ? `~${tint}` : '';
+      const sp = this.sprites[this.stage.bossFile] || this.sprites[baseKey];
       const src = sp && typeof sp.src === 'string' ? sp.src : '';
       // Any image extension: pinning this to .png once silently disabled every
       // phase pose the moment the art moved to WebP.
       const m = src.match(/\/([A-Za-z0-9_-]+)\.[A-Za-z0-9]+(?:$|[?#])/);
       const species = (m ? m[1] : '').replace(/-(attack|hurt)$/, '');
-      if (this._bossShake > 6 && species && this.sprites[`${species}-hurt`]) return `${species}-hurt`;
-      if (this.state === 'duel' && species && this.sprites[`${species}-attack`]
-          && this._age % 240 < 40) return `${species}-attack`;
-      if (species && this.sprites[species]) return species;
+      if (this._bossShake > 6 && species && this.sprites[`${species}-hurt${sfx}`]) return `${species}-hurt${sfx}`;
+      if (this.state === 'duel' && species && this.sprites[`${species}-attack${sfx}`]
+          && this._age % 240 < 40) return `${species}-attack${sfx}`;
+      if (!tint && species && this.sprites[species]) return species;
       return this.stage.bossFile;
     }
 

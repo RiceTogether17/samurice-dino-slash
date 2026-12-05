@@ -45,7 +45,8 @@ test('every boss sprite key resolves to a file that exists', () => {
   const slashSrc = fs.readFileSync(path.join(ROOT, 'js/slashGame.js'), 'utf8');
 
   const problems = [];
-  for (const key of new Set(Array.from(PHONICS_DATA.stageList, s => s.bossFile))) {
+  // "base~tint" is a recoloured copy of base, made in the browser at load.
+  for (const key of new Set(Array.from(PHONICS_DATA.stageList, s => s.bossFile.split('~')[0]))) {
     const m = slashSrc.match(
       new RegExp(`['"\`]${key}['"\`]\\s*:\\s*['"\`]([^'"\`]+)['"\`]`));
     if (!m) { problems.push(`${key}: no entry in SLASH_SPRITES`); continue; }

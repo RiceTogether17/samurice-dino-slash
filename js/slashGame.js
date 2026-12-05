@@ -159,6 +159,57 @@ const SLASH_SPRITES = {
 
 // Preload only startup-critical sprites before leaving loading screen.
 // Non-critical assets continue streaming in the background.
+// Recoloured boss art. A stage's bossFile "stage-2-stego~stone" means the
+// stegosaurus drawn through the "stone" filter. Worlds 3-6 have four
+// practice-stage bosses each but not four unique pictures, and every one of
+// those stages used to draw the same world picture. Matching art to each
+// boss's name, with a recolour where a world needs a dinosaur twice, gives
+// every stage its own boss.
+const BOSS_TINTS = {
+  stone:    'grayscale(1) brightness(1.05) contrast(1.05)',
+  relic:    'sepia(0.9) saturate(1.3) brightness(0.95)',
+  crag:     'grayscale(0.75) brightness(0.85)',
+  gold:     'hue-rotate(60deg) saturate(1.3)',
+  frost:    'hue-rotate(150deg) brightness(1.1)',
+  ash:      'grayscale(0.9) brightness(0.95)',
+  magma:    'sepia(1) saturate(10) hue-rotate(-20deg) brightness(0.75) contrast(1.3)',
+  obsidian: 'grayscale(1) brightness(0.62) contrast(1.3)',
+};
+
+/** Sprite keys a tinted boss needs: its picture plus attack and hurt poses. */
+function bossTintJobs() {
+  const jobs = new Map();   // source key -> Set of tints
+  for (const st of (typeof PHONICS_DATA !== 'undefined' ? PHONICS_DATA.stageList : [])) {
+    if (!st.bossTint) continue;
+    const base = st.bossFile.split('~')[0];
+    const m = String(SLASH_SPRITES[base] || '').match(/([A-Za-z0-9_-]+)\.[a-z0-9]+$/i);
+    const species = m ? m[1] : base;
+    for (const k of [base, `${species}-attack`, `${species}-hurt`]) {
+      if (!SLASH_SPRITES[k]) continue;
+      if (!jobs.has(k)) jobs.set(k, new Set());
+      jobs.get(k).add(st.bossTint);
+    }
+  }
+  return jobs;
+}
+
+/**
+ * A recoloured copy that draws like the original image: drawing code checks
+ * complete/naturalWidth, and the battle reads src to find the poses. Where
+ * the browser has no canvas filter the copy keeps the original colours.
+ */
+function tintedSprite(img, filter) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  g.filter = filter;
+  g.drawImage(img, 0, 0);
+  c.complete = true;
+  c.naturalWidth = c.width; c.naturalHeight = c.height;
+  c.src = img.src;
+  return c;
+}
+
 const CRITICAL_SPRITE_KEYS = new Set([
   // Keep startup gate intentionally small so players can begin quickly.
   // Non-critical stage content continues loading in the background.
@@ -341,6 +392,7 @@ class SlashGame {
     let criticalLoaded = 0;
     const criticalTotal = entries.reduce((n, [key]) => n + (CRITICAL_SPRITE_KEYS.has(key) ? 1 : 0), 0);
     this._spritesReady = criticalTotal === 0;
+    const tintJobs = bossTintJobs();
     entries.forEach(([key, url]) => {
       const img = new Image();
       const done = () => {
@@ -361,7 +413,11 @@ class SlashGame {
         img.src = attempts === 1 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${Date.now()}-${attempts}`;
       };
 
-      img.onload = done;
+      const tints = tintJobs.get(key);
+      img.onload = () => {
+        if (tints) for (const t of tints) this.sprites[`${key}~${t}`] = tintedSprite(img, BOSS_TINTS[t]);
+        done();
+      };
       img.onerror = () => {
         if (attempts < maxAttempts) {
           loadAttempt();

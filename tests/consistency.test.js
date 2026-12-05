@@ -127,3 +127,10 @@ test('turning the phone during Endless keeps the track and Riku on screen', () =
   assert.equal(e.player.y + e.player.h, e.groundY, 'Riku stands on it');
   assert.equal(e._grains.at(-1).y, e.groundY - 40, 'grains move with the ground');
 });
+
+test('a caught coin says its sound, not its letters (cake: c · long a · k)', () => {
+  const { RunnerEngine } = load(null);
+  const e = new RunnerEngine(canvas, stage(16), {}, null, 900, 520, {}, null);
+  const cake = e.coins.filter(c => c.word === 'cake').map(c => c.sound).join(' ');
+  assert.equal(cake, 'c long_a k');
+});

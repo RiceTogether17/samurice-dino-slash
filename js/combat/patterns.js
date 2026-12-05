@@ -428,14 +428,22 @@
 
     instruction(round) {
       const w = round.which;
-      if (w === 'letter-sound') return `Which letter makes the /${round.phonemes[round.answerIdx]}/ sound?`;
+      if (w === 'letter-sound') {
+        const D = root.PHONICS_DATA;
+        const snd = D && D.soundOf ? D.soundOf(round.word, round.answerIdx) : round.phonemes[round.answerIdx];
+        const m = /^long_([aeiou])$/.exec(snd);
+        return m ? `Which letters make the long ${m[1]} sound?` : `Which letter makes the /${snd}/ sound?`;
+      }
       return `Strike the ${w} sound in "${round.word.word}".`;
     },
 
     // Letter-sound plays the one sound being asked about; the others play
     // the word, whose sound in a position is the question.
     speak(round, audio) {
-      if (round.which === 'letter-sound' && audio.playPhoneme) audio.playPhoneme(round.phonemes[round.answerIdx]);
+      if (round.which === 'letter-sound' && audio.playPhoneme) {
+        const D = root.PHONICS_DATA;
+        audio.playPhoneme(D && D.soundOf ? D.soundOf(round.word, round.answerIdx) : round.phonemes[round.answerIdx]);
+      }
       else audio.playWord(round.word.word);
     },
     hint(round) { round.hinted = 50; },

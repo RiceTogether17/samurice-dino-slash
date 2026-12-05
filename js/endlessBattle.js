@@ -144,18 +144,24 @@ class EndlessBattleEngine {
         const tap = (e) => { e.preventDefault(); this._onTap(ph, i, btn); };
         btn.addEventListener('touchstart', tap, { passive: false });
         btn.addEventListener('mousedown',  tap);
-        btn.addEventListener('mouseenter', () => this.audio?.playPhoneme(ph));
+        btn.addEventListener('mouseenter', () => this.audio?.playPhoneme(this._sound(i)));
       }
       this._tilesEl.appendChild(btn);
       this._tileEls[i] = btn;
     }
   }
 
+  /** The sound of tile i (its letters unless the word says otherwise). */
+  _sound(i) {
+    return typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf
+      ? PHONICS_DATA.soundOf(this.word, i) : this.word.phonemes[i];
+  }
+
   _onTap(ph, idx, btn) {
     if (this._state !== 'blend') return;
     if (this._usedIdx.has(idx)) return;
 
-    this.audio?.playPhoneme(ph);
+    this.audio?.playPhoneme(this._sound(idx));
 
     const expected = this.word.phonemes[this._built.length];
     if (ph === expected) {
@@ -342,7 +348,7 @@ class EndlessBattleEngine {
         btn.classList.add('ebe-tile-used');
         this._renderBlanks();
         this._spawnTileParticles(btn, '#FFD700');
-        if (this.audio) this.audio.playPhoneme(ph);
+        if (this.audio) this.audio.playPhoneme(this._sound(i));
       }
       setTimeout(() => autoNext(i + 1), 250);
     };

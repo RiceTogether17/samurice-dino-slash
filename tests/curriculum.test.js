@@ -24,3 +24,47 @@ test('World 1 runs first, last, rhyme, middle, then the guardian', () => {
   assert.equal(JSON.stringify(lead), JSON.stringify(['first', 'last', 'rhyme', 'middle']));
   assert.equal(PHONICS_DATA.getStage(4).name, 'Middle Sound Trail');
 });
+
+const fs = require('node:fs');
+const recorded = new Set(fs.readdirSync('assets/audio/phonemes').map(f => f.replace(/\.mp3$/, '')));
+const D = PHONICS_DATA;
+
+test('a long vowel sounds long: magic-e and vowel teams use the long recordings', () => {
+  const by = word => D.stageList.flatMap(s => s.words).find(w => w.word === word);
+  assert.equal(JSON.stringify(D.soundsOf(by('cake'))), '["c","long_a","k"]', 'cake: c · /ā/ · k (silent e)');
+  assert.equal(JSON.stringify(D.soundsOf(by('bike'))), '["b","long_i","k"]');
+  assert.equal(JSON.stringify(D.soundsOf(by('rose'))), '["r","long_o","z"]', 'the s in rose says /z/');
+  assert.equal(JSON.stringify(D.soundsOf(by('rain'))), '["r","long_a","n"]');
+  assert.equal(JSON.stringify(D.soundsOf(by('play'))), '["pl","long_a"]');
+  assert.equal(JSON.stringify(D.soundsOf(by('boat'))), '["b","long_o","t"]');
+  assert.equal(JSON.stringify(D.soundsOf(by('light'))), '["l","long_i","t"]');
+  // Short-vowel words and irregular sight words are left alone.
+  assert.equal(JSON.stringify(D.soundsOf(by('ship'))), '["sh","i","p"]');
+  assert.equal(JSON.stringify(D.soundsOf(by('come'))), '["c","o","me"]', 'come is a sight word, not magic-e');
+  assert.equal(JSON.stringify(D.soundsOf(by('said'))), '["s","ai","d"]', 'said is a sight word');
+});
+
+test('every sound in the long-vowel world has a recording (or a spoken fallback for oo)', () => {
+  for (const s of D.stageList.filter(st => st.world === 4)) {
+    for (const w of s.words) {
+      D.soundsOf(w).forEach((snd, i) => {
+        const ok = recorded.has(snd) || snd === 'oo' || /^[a-z]{2,3}$/.test(snd) && /^(?:[bcdfghjklmnpqrstvwxyz]+)$/.test(snd);
+        assert.ok(ok, `stage ${s.id} "${w.word}" tile ${w.phonemes[i]} plays "${snd}", which has no recording`);
+      });
+    }
+  }
+});
+
+test('every guardian in the game looks different', () => {
+  const src = fs.readFileSync('js/slashGame.js', 'utf8');
+  const spriteKeys = new Set([...src.matchAll(/^\s*'([a-z0-9-]+)':\s*'assets\//gm)].map(m => m[1]));
+  const tints = new Set([...src.slice(src.indexOf('const BOSS_TINTS')).matchAll(/^\s{2}(\w+):\s*'/gm)].map(m => m[1]));
+  const files = D.stageList.map(s => s.bossFile);
+  const dupes = files.filter((f, i) => files.indexOf(f) !== i);
+  assert.equal(dupes.length, 0, `stages share boss art: ${[...new Set(dupes)].join(', ')}`);
+  for (const s of D.stageList) {
+    const [base, tint] = s.bossFile.split('~');
+    assert.ok(spriteKeys.has(base), `stage ${s.id} boss art "${base}" is not loaded`);
+    if (tint) assert.ok(tints.has(tint), `stage ${s.id} tint "${tint}" is not defined`);
+  }
+});

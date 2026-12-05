@@ -2202,9 +2202,13 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
       ));
     } else {
       word.phonemes.forEach((ph, pIdx) => {
-        items.coins.push(new PhonemeCoin(
+        const coin = new PhonemeCoin(
           wx + pIdx * 82, coinY, ph, wIdx, pIdx, word.hint, word.word,
-        ));
+        );
+        // What the coin says when caught: the tile's sound, not its letters.
+        coin.sound = typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf
+          ? PHONICS_DATA.soundOf(word, pIdx) : ph;
+        items.coins.push(coin);
       });
     }
 
@@ -2360,6 +2364,9 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
       const coin = new PhonemeCoin(
         Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word);
       coin.r = Math.round(R_COIN_R * k); // the same size against Riku on any screen
+      if (!word.sight && typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf) {
+        coin.sound = PHONICS_DATA.soundOf(word, pIdx);  // cake's "a" says /ā/
+      }
       items.coins.push(coin);
     });
   });
@@ -3348,7 +3355,7 @@ class RunnerEngine {
   // ── Coin collection logic ────────────────────────────────────
   _onCoinCollect(coin) {
     if (this.audio) this.audio.sfxCoin();
-    if (this.audio) this.audio.playPhoneme(coin.phoneme);
+    if (this.audio) this.audio.playPhoneme(coin.sound || coin.phoneme);
     this.collectedPhonemes.push({ phoneme: coin.phoneme, wordId: coin.wordId, phIdx: coin.phIdx });
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
