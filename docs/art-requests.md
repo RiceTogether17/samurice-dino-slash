@@ -8,6 +8,46 @@ problem are in `docs/screenshots/`.
 Every item below needs a small code change to draw the new image. Send the
 files back and I'll wire them in.
 
+## Status (11 December 2026)
+
+**In the game (20):**
+- Dino Dash:
+  - `dash-bamboo-body`
+  - `dash-bamboo-bar`
+  - `dash-bg`
+  - `dash-ground`
+  - `dash-clouds`
+- Platforms, ground, water and lava:
+  - `platform-bamboo`
+  - `platform-stone` (the second version)
+  - `platform-cracked`
+  - `ground-w1`
+  - `water-strip`
+  - `lava-strip`
+- Objects and Giri:
+  - `question-block`
+  - `question-block-used`
+  - `goal-banner`
+  - `torii-gate`
+  - `bamboo-wall`
+  - `bamboo-fallen`
+  - `riceball-step`
+  - `dojo-wall`
+  - `giri`
+
+**Still missing (7):**
+- `dash-bamboo-cap` (#2)
+- `ground-w2` to `ground-w6` (#10, five files)
+- `raft` (#17)
+
+The game works without them: those places keep the drawn version, and moving platforms use the bamboo platform for now.
+
+**To add art later:** put the files, with their card names, in one folder, and run:
+
+    python3 -I tools/import-art.py <folder>
+
+It trims each file, makes the strips repeat cleanly, shrinks it and writes it into `assets/`. `raft` then needs one line in the game's load list (`SLASH_SPRITES` in `js/slashGame.js`); the drawing code is ready. `dash-bamboo-cap` needs a small drawing change in `js/game.js` (`Obstacle._drawStalk`).
+
 ## How to ask ChatGPT
 
 1. **Attach two style references to every request:**

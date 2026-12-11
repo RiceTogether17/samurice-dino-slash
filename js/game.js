@@ -89,6 +89,41 @@ const SKINS = [
   { name: 'T-Rex Boss',   file: 'assets/dinosaurs/trex.webp'         },
 ];
 
+// Painted scenery (docs/art-requests.md, items 1–6). Every piece is
+// optional: until an image has loaded, or if it is missing, the shape-drawn
+// version below is used instead.
+const DASH_ART = {
+  bg:     'assets/dash/dash-bg.jpg',
+  body:   'assets/dash/dash-bamboo-body.webp',
+  bar:    'assets/dash/dash-bamboo-bar.webp',
+  ground: 'assets/dash/dash-ground.webp',
+  cloud1: 'assets/dash/dash-cloud-1.webp',
+  cloud2: 'assets/dash/dash-cloud-2.webp',
+  cloud3: 'assets/dash/dash-cloud-3.webp',
+};
+// Where the grass top sits in dash-ground.webp, as a share of its height.
+const DASH_GROUND_SURFACE = 0.35;
+// The image set Dash draws from (filled by FlappyGame._loadSprites).
+const dashArt = {};
+function dashReady(img) { return !!(img && img.complete && img.naturalWidth > 0); }
+
+// Repeat a strip side by side across [x, x + w), tiles counted from
+// `anchor`. Edges are whole pixels, so no hairline shows between tiles.
+function dashStripX(ctx, img, x, y, w, h, anchor) {
+  const tw = h * img.naturalWidth / img.naturalHeight;
+  let k = Math.floor((x - anchor) / tw);
+  for (;;) {
+    const t0 = anchor + k * tw, d0 = Math.max(Math.round(t0), Math.round(x));
+    const d1 = Math.min(Math.round(t0 + tw), Math.round(x + w));
+    if (d0 >= Math.round(x + w)) break;
+    if (d1 > d0) {
+      const u0 = (d0 - t0) / tw * img.naturalWidth, u1 = (d1 - t0) / tw * img.naturalWidth;
+      ctx.drawImage(img, u0, 0, Math.max(1, u1 - u0), img.naturalHeight, d0, y, d1 - d0, h);
+    }
+    k++;
+  }
+}
+
 // ── SEEDED RANDOM (for Daily Challenge) ─────────────────────
 function seededRandom(seed) {
   let s = seed >>> 0;
@@ -250,6 +285,12 @@ class Obstacle {
   }
 
   draw(ctx, canvasH) {
+    if (dashReady(dashArt.body)) {
+      this._drawStalk(ctx, this.top, false);
+      this._drawStalk(ctx, this.bot, true);
+      if (this.bar) this._drawBar(ctx, this.bar);
+      return;
+    }
     const palettes = [
       { body: '#7a4a1e', cap: '#9b5e25', hi: '#c07a3a', shadow: '#4a2800' },
       { body: '#6B7B6B', cap: '#888A88', hi: '#aaa',    shadow: '#444'    },
@@ -261,8 +302,36 @@ class Obstacle {
     if (this.bar) this._drawBar(ctx, this.bar);
   }
 
+  // A bamboo stalk from the screen edge to the gap. The rings are counted
+  // from the gap end, so every opening looks the same, and the end facing
+  // the gap is a fresh sword cut.
+  _drawStalk(ctx, rect, isBottom) {
+    if (rect.h <= 0) return;
+    const img = dashArt.body;
+    const th = rect.w * img.naturalHeight / img.naturalWidth;
+    const end = isBottom ? rect.y : rect.y + rect.h;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rect.x - 4, rect.y, rect.w + 8, rect.h); ctx.clip();
+    for (let i = 0; i * th < rect.h + th; i++) {
+      const ty = isBottom ? end + i * th : end - (i + 1) * th;
+      ctx.drawImage(img, Math.round(rect.x), Math.round(ty), Math.round(rect.w), Math.ceil(th) + 1);
+    }
+    ctx.restore();
+    // the cut face: a pale ring with the hollow inside
+    const cx = rect.x + rect.w / 2, rx = rect.w * 0.47, ry = rect.w * 0.16;
+    ctx.save();
+    ctx.lineWidth = Math.max(2, rect.w * 0.05);
+    ctx.strokeStyle = '#3B2414';
+    ctx.fillStyle = '#F4E3A1';
+    ctx.beginPath(); ctx.ellipse(cx, end, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#C79A45';
+    ctx.beginPath(); ctx.ellipse(cx, end, rx * 0.66, ry * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   _drawBar(ctx, b) {
     if (b.cut && b.cutAge > 30) return;
+    const art = dashReady(dashArt.bar) ? dashArt.bar : null;
     ctx.save();
     const halves = b.cut ? [[b.y, b.h / 2, -1], [b.y + b.h / 2, b.h / 2, 1]] : [[b.y, b.h, 0]];
     for (const [y, h, dir] of halves) {
@@ -274,12 +343,19 @@ class Obstacle {
         ctx.rotate(dir * b.cutAge * 0.08);
         ctx.translate(-(b.x + b.w / 2), -(y + h / 2));
       }
-      const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
-      g.addColorStop(0, '#5E8F2F'); g.addColorStop(0.5, '#AED581'); g.addColorStop(1, '#4E7A25');
-      ctx.fillStyle = g;
-      ctx.fillRect(b.x, y, b.w, h);
-      ctx.fillStyle = 'rgba(40,70,20,0.8)';
-      for (let ny = y + 18; ny < y + h - 6; ny += 34) ctx.fillRect(b.x - 2, ny, b.w + 4, 3);
+      if (art) {
+        // the pole is drawn a little wider than its hit box: the rope
+        // bindings stick out past the stalk
+        const v0 = (y - b.y) / b.h * art.naturalHeight, vh = h / b.h * art.naturalHeight;
+        ctx.drawImage(art, 0, v0, art.naturalWidth, vh, b.x - b.w * 0.25, y, b.w * 1.5, h);
+      } else {
+        const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+        g.addColorStop(0, '#5E8F2F'); g.addColorStop(0.5, '#AED581'); g.addColorStop(1, '#4E7A25');
+        ctx.fillStyle = g;
+        ctx.fillRect(b.x, y, b.w, h);
+        ctx.fillStyle = 'rgba(40,70,20,0.8)';
+        for (let ny = y + 18; ny < y + h - 6; ny += 34) ctx.fillRect(b.x - 2, ny, b.w + 4, 3);
+      }
       if (!dir) { // cracks say "this one breaks"
         ctx.strokeStyle = '#FFF59D'; ctx.lineWidth = 2;
         ctx.beginPath();
@@ -421,6 +497,7 @@ class Cloud {
     this.ry = Math.random() * 18 + 14;
     this.sp = Math.random() * 0.5 + 0.25;
     this.op = Math.random() * 0.35 + 0.3;
+    this.kind = 1 + Math.floor(Math.random() * 3);   // which painted cloud
   }
 
   update() {
@@ -432,6 +509,17 @@ class Cloud {
   }
 
   draw(ctx) {
+    const img = dashArt['cloud' + this.kind];
+    if (dashReady(img)) {
+      // smaller and see-through: the painting has its own clouds, and these
+      // drift past behind the bamboo without hiding the dino
+      const w = this.rx * 1.5, h = w * img.naturalHeight / img.naturalWidth;
+      ctx.save();
+      ctx.globalAlpha = 0.55 + this.op * 0.5;
+      ctx.drawImage(img, this.x - w / 2, this.y - h / 2, w, h);
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.globalAlpha = this.op;
     ctx.fillStyle   = '#fff';
@@ -502,13 +590,24 @@ class Ground {
     this.W      = W;
     this.offset = 0;
     this.tileW  = 40;
+    this.scroll = 0;   // total distance, for the painted strip
   }
 
   update(speed) {
     this.offset = (this.offset + speed) % this.tileW;
+    this.scroll += speed;
   }
 
   draw(ctx, H) {
+    const art = dashArt.ground;
+    if (dashReady(art)) {
+      const g = px(GROUND_H);
+      const h = g / (1 - DASH_GROUND_SURFACE);
+      ctx.fillStyle = '#5B3A22';   // under the strip, should it end short
+      ctx.fillRect(0, H - g * 0.5, this.W, g * 0.5);
+      dashStripX(ctx, art, 0, H - g - h * DASH_GROUND_SURFACE, this.W, h, -this.scroll);
+      return;
+    }
     // Dirt base
     ctx.fillStyle = '#8B6040';
     ctx.fillRect(0, H - px(GROUND_H), this.W, px(GROUND_H));
@@ -625,6 +724,12 @@ class FlappyGame {
 
   // ── SPRITE LOADING ────────────────────────────────────────
   _loadSprites() {
+    for (const [key, url] of Object.entries(DASH_ART)) {
+      if (dashArt[key]) continue;
+      const img = new Image();
+      img.src = url;
+      dashArt[key] = img;
+    }
     SKINS.forEach(skin => {
       if (this.sprites[skin.file]) return;
       const img = new Image();
@@ -935,7 +1040,18 @@ class FlappyGame {
     ctx.fillStyle = this._skyGrad;
     ctx.fillRect(0, 0, this.W, this.H);
 
-    this.hills.forEach(h => h.draw(ctx));
+    const bg = dashArt.bg;
+    if (dashReady(bg)) {
+      // Cover the screen. The painting keeps its bottom eighth empty for
+      // the ground, so its 7/8 line sits on the ground's top edge; on a
+      // wide screen that shows the terraces and mountains, not the sand.
+      const s = Math.max(this.W / bg.naturalWidth, this.H / bg.naturalHeight);
+      const w = bg.naturalWidth * s, h = bg.naturalHeight * s;
+      const y = Math.min(0, Math.max(this.H - h, this.H - px(GROUND_H) - h * 0.875));
+      ctx.drawImage(bg, (this.W - w) / 2, y, w, h);
+    } else {
+      this.hills.forEach(h => h.draw(ctx));
+    }
     this.clouds.forEach(c => c.draw(ctx));
     this.ground.draw(ctx, this.H);
   }
