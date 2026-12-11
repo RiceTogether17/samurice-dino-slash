@@ -15,6 +15,35 @@
 // Screen X of any world object = obj.worldX - camera.offsetX
 // ============================================================
 
+// ── Painted scenery ──────────────────────────────────────────
+// The art from docs/art-requests.md. Every piece is optional: a sprite
+// that has not loaded (or is not in the set) falls back to the shapes.
+function artReady(img) { return !!(img && img.complete !== false && img.naturalWidth > 0); }
+
+// Where the walking surface sits in each strip, as a share of its height
+// (measured from the files: the first row the art fills edge to edge).
+// `ground` is per world, 1 to 6.
+const ART_SURFACE = { ground: [0.31, 0.47, 0.15, 0.15, 0.12, 0.15], water: 0.11, lava: 0.24, platform: 0.1 };
+
+// Repeat a strip side by side across [x, x + w), tiles counted from
+// `anchor` (a screen x). Edges land on whole pixels so no hairline shows
+// between tiles.
+// v0..v1 picks a band of the picture (shares of its height), drawn into h.
+function drawStripX(ctx, img, x, y, w, h, anchor, v0 = 0, v1 = 1) {
+  const sy = img.naturalHeight * v0, sh = img.naturalHeight * (v1 - v0);
+  const tw = h * img.naturalWidth / sh;
+  if (!(tw > 0) || w <= 0) return;
+  const xEnd = Math.round(x + w);
+  for (let k = Math.floor((x - anchor) / tw); ; k++) {
+    const t0 = anchor + k * tw;
+    const d0 = Math.max(Math.round(t0), Math.round(x)), d1 = Math.min(Math.round(t0 + tw), xEnd);
+    if (d0 >= xEnd) break;
+    if (d1 <= d0) continue;
+    const u0 = (d0 - t0) / tw * img.naturalWidth, u1 = (d1 - t0) / tw * img.naturalWidth;
+    ctx.drawImage(img, u0, sy, Math.max(1, u1 - u0), sh, d0, y, d1 - d0, h);
+  }
+}
+
 // ── Constants ────────────────────────────────────────────────
 const R_GROUND_H   = 90;    // height of ground strip on a 520px-tall screen
 // The ground strip scales with the screen like everything standing on it,
@@ -636,8 +665,8 @@ class RunnerPlatform {
     }
     if (this.broken) ctx.globalAlpha = Math.max(0, 1 - this._fallVy / 14);
     this._drawBody(ctx, tileSprites);
-    // Crack lines while the timer runs
-    if (this.fragile && this.breakTimer >= 0 && !this.broken) {
+    // Crack lines while the timer runs (the painted cracked strip has its own)
+    if (this.fragile && this.breakTimer >= 0 && !this.broken && !artReady(tileSprites?.cracked)) {
       ctx.strokeStyle = 'rgba(60,30,0,0.7)'; ctx.lineWidth = 2;
       for (let cx2 = this.sx + 14; cx2 < this.sx + this.w - 8; cx2 += 34) {
         ctx.beginPath();
@@ -654,7 +683,31 @@ class RunnerPlatform {
   }
 
   _drawBody(ctx, tileSprites) {
-    const sp = tileSprites && tileSprites[this.style];
+    const t = tileSprites || {};
+    // Giri's rice-ball step: one onigiri sitting in the gap, its top the floor.
+    if (this.giri && artReady(t.giri)) {
+      const w = this.w * 1.1, h = w * t.giri.naturalHeight / t.giri.naturalWidth;
+      ctx.drawImage(t.giri, this.sx + (this.w - w) / 2, this.sy - h * 0.1, w, h);
+      return;
+    }
+    // The felled giant bamboo: one stalk lying across the gap.
+    if (this.style === 'bamboo') {
+      if (artReady(t.bamboo)) {
+        const h = this.h * 3;   // the trunk is the middle ~43% of the picture
+        ctx.drawImage(t.bamboo, this.sx - this.h * 0.4, this.sy - h * 0.31, this.w + this.h * 0.8, h);
+      } else this._drawFallback(ctx);
+      return;
+    }
+    // Painted platforms repeat sideways from the platform's own left end,
+    // drawn a little taller than the hit box so the poles have their round.
+    const cracking = this.fragile && (this.breakTimer >= 0 || this.broken);
+    const strip = cracking && artReady(t.cracked) ? t.cracked : t[this.style];
+    if (artReady(strip)) {
+      const h = this.h * 1.25;
+      drawStripX(ctx, strip, this.sx, this.sy - h * ART_SURFACE.platform, this.w, h, this.sx);
+      return;
+    }
+    const sp = t[this.style + 'Old'];
     if (sp && sp.complete && sp.naturalWidth > 0) {
       // Tile the sprite across the platform width at its native aspect
       // (previously the whole texture was squashed into the 20px strip)
@@ -1408,10 +1461,28 @@ class EndFlag {
     return false;
   }
 
-  draw(ctx, groundY) {
+  draw(ctx, groundY, sprites, k = 1) {
     this._age++;
     const x  = this.sx;
     const flagWave = Math.sin(this._age * 0.12) * 8;
+
+    const banner = sprites && sprites['goal-banner'];
+    if (artReady(banner)) {
+      // A war banner on a bamboo pole. The pole is the picture's left
+      // eighth, so it stands where the old flag pole stood; the cloth sways.
+      const h = 170 * k, w = h * banner.naturalWidth / banner.naturalHeight;
+      const glow = ctx.createRadialGradient(x + w * 0.4, groundY - h * 0.6, 5, x + w * 0.4, groundY - h * 0.6, h * 0.55);
+      glow.addColorStop(0, 'rgba(255,215,0,0.35)');
+      glow.addColorStop(1, 'rgba(255,215,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - h * 0.3, groundY - h * 1.2, w + h * 0.6, h * 1.2);
+      ctx.save();
+      ctx.translate(x, groundY);
+      ctx.scale(1 + Math.sin(this._age * 0.08) * 0.04, 1);
+      ctx.drawImage(banner, -w * 0.12, -h, w, h);
+      ctx.restore();
+      return;
+    }
 
     // Pole
     ctx.strokeStyle = '#888';
@@ -1485,7 +1556,23 @@ class MovingPlatform extends RunnerPlatform {
     this.sx = this.worldX - camOffsetX;
   }
 
-  draw(ctx) {
+  draw(ctx, tiles) {
+    // Rafts and lifts: the raft art if there is one, else the bamboo platform.
+    const raft = tiles && (artReady(tiles.raftArt) ? tiles.raftArt : null);
+    if (raft) {
+      // Three slices: the roped ends keep their shape, the plain middle
+      // stretches to the platform's width. Its top pole is the floor.
+      const h = this.h * 2.2, iw = raft.naturalWidth, ih = raft.naturalHeight;
+      const end = Math.min(this.w * 0.35, h * (iw * 0.2) / ih), y = this.sy - h * 0.06;
+      ctx.drawImage(raft, 0, 0, iw * 0.2, ih, this.sx, y, end, h);
+      ctx.drawImage(raft, iw * 0.2, 0, iw * 0.6, ih, this.sx + end, y, this.w - 2 * end, h);
+      ctx.drawImage(raft, iw * 0.8, 0, iw * 0.2, ih, this.sx + this.w - end, y, end, h);
+      return;
+    }
+    if (tiles && artReady(tiles.raft)) {
+      super.draw(ctx, { rice: tiles.raft, dojo: tiles.raft });
+      return;
+    }
     super.draw(ctx, null); // use fallback (no tile sprites for moving)
     // Pulsing outline to hint movement
     ctx.save();
@@ -1547,12 +1634,20 @@ class QuestionBlock {
     return this.rewardType;
   }
 
-  draw(ctx) {
+  draw(ctx, sprites) {
     const x = this.sx;
     const y = this.sy;
     const w = this.w;
     const h = this.h;
     const pulse = this.hit ? 0 : 0.08 * Math.sin(this._age * 0.15);
+
+    const art = sprites && sprites[this.hit ? 'question-block-used' : 'question-block'];
+    if (artReady(art)) {
+      // drawn a touch larger than the hit box; an unopened one breathes
+      const s = 1.15 + pulse * 0.4;
+      ctx.drawImage(art, x + w / 2 - w * s / 2, y + h / 2 - h * s / 2, w * s, h * s);
+      return;
+    }
 
     ctx.save();
     // Block body
@@ -2420,9 +2515,19 @@ class RunnerEngine {
     this.stage      = stageData;
     this.sprites    = sprites || {};
     this.spriteSheets = spriteSheets || {};
-    this.sprites.tiles = this.sprites.tiles || {
-      rice: this.sprites['tile-rice'] || null,
-      dojo: this.sprites['tile-dojo'] || null,
+    const sp = this.sprites;
+    // Platform art by style. rice → bamboo poles, dojo → temple stone; the
+    // old portrait tiles stay as a fallback while the new strips load.
+    sp.tiles = sp.tiles || {
+      rice: sp['platform-bamboo'] || null,
+      dojo: sp['platform-stone'] || null,
+      riceOld: sp['tile-rice'] || null,
+      dojoOld: sp['tile-dojo'] || null,
+      cracked: sp['platform-cracked'] || null,
+      raftArt: sp['raft'] || null,
+      raft: sp['platform-bamboo'] || null,
+      bamboo: sp['bamboo-fallen'] || null,
+      giri: sp['riceball-step'] || null,
     };
     this.audio      = audio;
     this.progress   = progress;
@@ -3163,6 +3268,8 @@ class RunnerEngine {
   _drawBamboo(ctx, t, fall = 0) {
     const sx = t.x - this.camOffset, base = this.groundY;
     if (sx > this.W + 40 || sx + t.w < -40) return;
+    const art = this.sprites?.['bamboo-wall'];
+    if (artReady(art)) { this._drawBambooArt(ctx, t, fall, art, sx, base); return; }
     const n = Math.max(3, Math.round(t.w / 18));
     const sw = t.w / n;
     ctx.save();
@@ -3189,6 +3296,28 @@ class RunnerEngine {
         ctx.fillStyle = '#558B2F';
         ctx.fillRect(cx - sw * 0.36, base - hgt * 0.15, sw * 0.72, hgt * 0.15);
       }
+    }
+    ctx.restore();
+  }
+
+  // The painted grove: as many clumps as fit the wall's width, a little
+  // wider than the hit box for the leaves. Cut, each clump splits above
+  // its base: the top tips over and fades, the stump stays.
+  _drawBambooArt(ctx, t, fall, art, sx, base) {
+    const iw = art.naturalWidth, ih = art.naturalHeight;
+    const n = Math.max(1, Math.round(t.w / (t.up * iw / ih)));
+    const cw = t.w * 1.15 / n, x0 = sx - t.w * 0.075, h = t.up, cut = 0.15;
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * cw;
+      if (!fall) { ctx.drawImage(art, x, base - h, cw, h); continue; }
+      ctx.drawImage(art, 0, ih * (1 - cut), iw, ih * cut, x, base - h * cut, cw, h * cut);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - fall / 40);
+      ctx.translate(x + cw / 2, base - h * cut);
+      ctx.rotate(Math.min(1.4, fall * 0.06) * (i % 2 ? 1 : 0.8));
+      ctx.drawImage(art, 0, 0, iw, ih * (1 - cut), -cw / 2, -h * (1 - cut), cw, h * (1 - cut));
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3436,7 +3565,7 @@ class RunnerEngine {
     // Moving platforms
     for (let i = 0; i < this.movingPlatforms.length; i++) {
       const mp = this.movingPlatforms[i];
-      if (mp.isVisible(this.W)) mp.draw(ctx);
+      if (mp.isVisible(this.W)) mp.draw(ctx, this.sprites.tiles);
     }
 
     // Static platforms
@@ -3449,7 +3578,7 @@ class RunnerEngine {
     // Question blocks
     for (let i = 0; i < this.questionBlocks.length; i++) {
       const qb = this.questionBlocks[i];
-      if (qb.isVisible(this.W)) qb.draw(ctx);
+      if (qb.isVisible(this.W)) qb.draw(ctx, this.sprites);
     }
     if (this.thorns.length) this._drawThorns(ctx);
 
@@ -3476,7 +3605,7 @@ class RunnerEngine {
 
     // Flag
     if (this.flag.sx < this.W + 100 && this.flag.sx > -100) {
-      if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY);
+      if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY, this.sprites, this.player.k || 1);
     }
 
     // Phase 7: shockwave rings drawn behind dust (ground-level ellipses)
@@ -3760,6 +3889,27 @@ class RunnerEngine {
     ctx.fillStyle = this._dirtGrad;
     ctx.fillRect(0, gy, W, this.groundH);
 
+    const art = this._groundArt();
+    if (art) {
+      // The world's painted ground, its grass top on the ground line,
+      // reaching the bottom of the screen. Gaps are left out, so no
+      // grass or rice hangs over a pit.
+      const h = (this.H - gy) / (1 - this._groundSurface()), top = gy - h * this._groundSurface();
+      let x0 = 0;
+      const gaps = this.pits.map(p => [p.x - this.camOffset, p.x + p.w - this.camOffset])
+        .filter(([a, b]) => b > 0 && a < W).sort((a, b) => a[0] - b[0]);
+      for (const [a, b] of [...gaps, [W, W]]) {
+        if (a > x0) drawStripX(ctx, art, x0, top, a - x0, h, -this.camOffset);
+        x0 = Math.max(x0, b);
+      }
+      for (const pit of this.pits) {
+        const sx = pit.x - this.camOffset;
+        if (sx > W || sx + pit.w < 0) continue;
+        this._drawPit(ctx, sx, pit.w, gy, gc);
+      }
+      return;
+    }
+
     // Scrolling soil speckles (pebbles) for texture
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
     const spkW = 64;
@@ -3802,6 +3952,14 @@ class RunnerEngine {
     }
   }
 
+  // This world's painted ground strip (ground-w1 … ground-w6), if loaded.
+  _groundSurface() { return ART_SURFACE.ground[(this.stage.world || 1) - 1] ?? 0.3; }
+
+  _groundArt() {
+    const img = this.sprites?.[`ground-w${this.stage.world || 1}`];
+    return artReady(img) ? img : null;
+  }
+
   // Raised ground: the world's soil with a grass (or stone, or snow) cap,
   // drawn to the bottom of the screen so it reads as solid, not floating.
   _drawTerrain(ctx) {
@@ -3825,6 +3983,24 @@ class RunnerEngine {
       g.addColorStop(1, soil[1]);
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.roundRect(sx, top, t.w, this.H - top, [10, 10, 0, 0]); ctx.fill();
+      const art = this._groundArt();
+      if (art) {
+        // the same painted ground as the floor, raised: same scale, its
+        // grass on the top edge, the plain soil below where the strip ends
+        const h = (this.H - this.groundY) / (1 - this._groundSurface()), lift = h * this._groundSurface();
+        ctx.save();
+        ctx.beginPath(); ctx.rect(sx, top - lift, t.w, this.H - top + lift); ctx.clip();
+        drawStripX(ctx, art, sx, top - lift, t.w, h, -this.camOffset);
+        // a raised block is taller than the strip: repeat its earth below
+        const band = this._groundSurface() + (1 - this._groundSurface()) * 0.4, bh = h * (1 - band);
+        for (let y = top - lift + h - 2; y < this.H; y += bh - 2) {
+          drawStripX(ctx, art, sx, y, t.w, bh, -this.camOffset, band, 1);
+        }
+        ctx.restore();
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(sx + t.w - 7, top + 10, 7, this.H - top - 10);
+        continue;
+      }
       if (world === 4) {
         // ruin masonry
         ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = 2;
@@ -3868,11 +4044,24 @@ class RunnerEngine {
     const wy = gy + this.groundH * 0.5 + Math.sin(this._age * 0.05) * 2;
     ctx.fillStyle = this._waterGrad;
     ctx.fillRect(sx, wy, w, bottom - wy);
-    // ripples drifting downstream
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    for (let i = 0; i < Math.ceil(w / 70); i++) {
-      const rx = sx + ((i * 70 + this._age * 0.7) % w);
-      ctx.fillRect(rx, wy + 6 + (i % 3) * 9, Math.min(22, sx + w - rx), 2);
+    // Painted water (lava in world 6) drifting downstream; world 4's ruin
+    // shaft stays dark. Otherwise, white ripple dashes on the gradient.
+    const world = this.stage.world || 1;
+    const liquid = world === 4 ? null : this.sprites?.[world === 6 ? 'lava-strip' : 'water-strip'];
+    if (artReady(liquid)) {
+      const surf = world === 6 ? ART_SURFACE.lava : ART_SURFACE.water;
+      const h = (bottom - wy) / (1 - surf);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(sx, gy, w, bottom - gy); ctx.clip();
+      drawStripX(ctx, liquid, sx, wy - h * surf, w, h, -this.camOffset + this._age * (world === 6 ? 0.15 : 0.4));
+      ctx.restore();
+    } else {
+      // ripples drifting downstream
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      for (let i = 0; i < Math.ceil(w / 70); i++) {
+        const rx = sx + ((i * 70 + this._age * 0.7) % w);
+        ctx.fillRect(rx, wy + 6 + (i % 3) * 9, Math.min(22, sx + w - rx), 2);
+      }
     }
     // bank walls
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -5992,6 +6181,13 @@ Object.assign(RunnerEngine.prototype, {
   _drawDojoGate(ctx) {
     const k = this.player.k || 1, gy = this.groundY;
     const x = this.flag.sx, w = 150 * k, h = 250 * k, post = 16 * k;
+    const art = this.sprites?.['torii-gate'];
+    if (artReady(art)) {
+      // the painted gate, centred where the drawn one stood, about as tall
+      const aw = 320 * k, ah = aw * art.naturalHeight / art.naturalWidth;
+      ctx.drawImage(art, x + w / 2 - aw / 2, gy - ah, aw, ah);
+      return;
+    }
     ctx.save();
     ctx.fillStyle = '#C62828';
     ctx.fillRect(x, gy - h, post, h);
@@ -6021,6 +6217,24 @@ Object.assign(RunnerEngine.prototype, {
       const x0 = c.x0 - this.camOffset, x1 = c.x1 - this.camOffset;
       if (x1 < 0 || x0 > this.W) continue;
       const top = this.groundY - c.up;
+      const art = this.sprites?.['dojo-wall'];
+      if (artReady(art)) {
+        // The painted dojo wall, repeated with every other copy mirrored so
+        // the edges always meet, and shaded: it is a room under the floor.
+        const h = c.up, tw = h * art.naturalWidth / art.naturalHeight;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x0, top, x1 - x0, h); ctx.clip();
+        for (let i = 0, x = x0; x < x1; i++, x += tw) {
+          ctx.save();
+          if (i % 2) { ctx.translate(x + tw, top); ctx.scale(-1, 1); } else ctx.translate(x, top);
+          ctx.drawImage(art, 0, 0, Math.ceil(tw) + 1, h);
+          ctx.restore();
+        }
+        ctx.fillStyle = 'rgba(30,16,8,0.28)';
+        ctx.fillRect(x0, top, x1 - x0, h);
+        ctx.restore();
+        continue;
+      }
       ctx.save();
       ctx.fillStyle = 'rgba(40,24,16,0.82)';
       ctx.fillRect(x0, top, x1 - x0, c.up);
