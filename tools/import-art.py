@@ -49,7 +49,7 @@ JOBS = {
     'question-block-used.webp': ('assets/scenery/question-block-used.webp', 'sprite', (192, 192)),
     'goal-banner.webp':      ('assets/scenery/goal-banner.webp', 'sprite', (384, 384)),
     'torii-gate.webp':       ('assets/scenery/torii-gate.webp', 'sprite', (480, 480)),
-    'raft.webp':             ('assets/scenery/raft.webp', 'hstrip', 96),
+    'raft.webp':             ('assets/scenery/raft.webp', 'sprite', (768, 768)),
     'bamboo-wall.webp':      ('assets/scenery/bamboo-wall.webp', 'sprite', (512, 512)),
     'bamboo-fallen.webp':    ('assets/scenery/bamboo-fallen.webp', 'fallen', (768, 768)),
     'riceball-step.webp':    ('assets/scenery/riceball-step.webp', 'sprite', (256, 256)),

@@ -46,9 +46,10 @@ test('every scenery key the engine draws is in the game\'s load list', () => {
   const game = fs.readFileSync(path.join(ROOT, 'js/slashGame.js'), 'utf8');
   const keys = ['platform-bamboo', 'platform-stone', 'platform-cracked', 'bamboo-fallen',
     'riceball-step', 'question-block', 'question-block-used', 'goal-banner', 'torii-gate',
-    'bamboo-wall', 'dojo-wall', 'water-strip', 'lava-strip', 'ground-w1', 'giri'];
+    'bamboo-wall', 'dojo-wall', 'water-strip', 'lava-strip', 'ground-w1', 'ground-w2', 'ground-w3', 'ground-w4', 'ground-w5', 'ground-w6',
+    'raft', 'giri'];
   for (const k of keys) {
-    assert.ok(engine.includes(`'${k}'`) || k === 'ground-w1' || k === 'giri', `engine uses ${k}`);
+    assert.ok(engine.includes(`'${k}'`) || k.startsWith('ground-w') || k === 'giri', `engine uses ${k}`);
     assert.ok(game.includes(`'${k}': 'assets/`), `${k} is loaded`);
   }
 });

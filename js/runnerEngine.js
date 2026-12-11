@@ -22,7 +22,8 @@ function artReady(img) { return !!(img && img.complete !== false && img.naturalW
 
 // Where the walking surface sits in each strip, as a share of its height
 // (measured from the files: the first row the art fills edge to edge).
-const ART_SURFACE = { ground: 0.31, water: 0.11, lava: 0.24, platform: 0.1 };
+// `ground` is per world, 1 to 6.
+const ART_SURFACE = { ground: [0.31, 0.47, 0.15, 0.15, 0.12, 0.15], water: 0.11, lava: 0.24, platform: 0.1 };
 
 // Repeat a strip side by side across [x, x + w), tiles counted from
 // `anchor` (a screen x). Edges land on whole pixels so no hairline shows
@@ -1557,6 +1558,17 @@ class MovingPlatform extends RunnerPlatform {
 
   draw(ctx, tiles) {
     // Rafts and lifts: the raft art if there is one, else the bamboo platform.
+    const raft = tiles && (artReady(tiles.raftArt) ? tiles.raftArt : null);
+    if (raft) {
+      // Three slices: the roped ends keep their shape, the plain middle
+      // stretches to the platform's width. Its top pole is the floor.
+      const h = this.h * 2.2, iw = raft.naturalWidth, ih = raft.naturalHeight;
+      const end = Math.min(this.w * 0.35, h * (iw * 0.2) / ih), y = this.sy - h * 0.06;
+      ctx.drawImage(raft, 0, 0, iw * 0.2, ih, this.sx, y, end, h);
+      ctx.drawImage(raft, iw * 0.2, 0, iw * 0.6, ih, this.sx + end, y, this.w - 2 * end, h);
+      ctx.drawImage(raft, iw * 0.8, 0, iw * 0.2, ih, this.sx + this.w - end, y, end, h);
+      return;
+    }
     if (tiles && artReady(tiles.raft)) {
       super.draw(ctx, { rice: tiles.raft, dojo: tiles.raft });
       return;
@@ -2512,7 +2524,8 @@ class RunnerEngine {
       riceOld: sp['tile-rice'] || null,
       dojoOld: sp['tile-dojo'] || null,
       cracked: sp['platform-cracked'] || null,
-      raft: sp['raft'] || sp['platform-bamboo'] || null,
+      raftArt: sp['raft'] || null,
+      raft: sp['platform-bamboo'] || null,
       bamboo: sp['bamboo-fallen'] || null,
       giri: sp['riceball-step'] || null,
     };
@@ -3881,7 +3894,7 @@ class RunnerEngine {
       // The world's painted ground, its grass top on the ground line,
       // reaching the bottom of the screen. Gaps are left out, so no
       // grass or rice hangs over a pit.
-      const h = (this.H - gy) / (1 - ART_SURFACE.ground), top = gy - h * ART_SURFACE.ground;
+      const h = (this.H - gy) / (1 - this._groundSurface()), top = gy - h * this._groundSurface();
       let x0 = 0;
       const gaps = this.pits.map(p => [p.x - this.camOffset, p.x + p.w - this.camOffset])
         .filter(([a, b]) => b > 0 && a < W).sort((a, b) => a[0] - b[0]);
@@ -3940,6 +3953,8 @@ class RunnerEngine {
   }
 
   // This world's painted ground strip (ground-w1 … ground-w6), if loaded.
+  _groundSurface() { return ART_SURFACE.ground[(this.stage.world || 1) - 1] ?? 0.3; }
+
   _groundArt() {
     const img = this.sprites?.[`ground-w${this.stage.world || 1}`];
     return artReady(img) ? img : null;
@@ -3972,12 +3987,12 @@ class RunnerEngine {
       if (art) {
         // the same painted ground as the floor, raised: same scale, its
         // grass on the top edge, the plain soil below where the strip ends
-        const h = (this.H - this.groundY) / (1 - ART_SURFACE.ground), lift = h * ART_SURFACE.ground;
+        const h = (this.H - this.groundY) / (1 - this._groundSurface()), lift = h * this._groundSurface();
         ctx.save();
         ctx.beginPath(); ctx.rect(sx, top - lift, t.w, this.H - top + lift); ctx.clip();
         drawStripX(ctx, art, sx, top - lift, t.w, h, -this.camOffset);
         // a raised block is taller than the strip: repeat its earth below
-        const band = 0.55, bh = h * (1 - band);
+        const band = this._groundSurface() + (1 - this._groundSurface()) * 0.4, bh = h * (1 - band);
         for (let y = top - lift + h - 2; y < this.H; y += bh - 2) {
           drawStripX(ctx, art, sx, y, t.w, bh, -this.camOffset, band, 1);
         }

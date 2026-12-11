@@ -10,43 +10,17 @@ files back and I'll wire them in.
 
 ## Status (11 December 2026)
 
-**In the game (20):**
-- Dino Dash:
-  - `dash-bamboo-body`
-  - `dash-bamboo-bar`
-  - `dash-bg`
-  - `dash-ground`
-  - `dash-clouds`
-- Platforms, ground, water and lava:
-  - `platform-bamboo`
-  - `platform-stone` (the second version)
-  - `platform-cracked`
-  - `ground-w1`
-  - `water-strip`
-  - `lava-strip`
-- Objects and Giri:
-  - `question-block`
-  - `question-block-used`
-  - `goal-banner`
-  - `torii-gate`
-  - `bamboo-wall`
-  - `bamboo-fallen`
-  - `riceball-step`
-  - `dojo-wall`
-  - `giri`
+**All 27 files are in the game.**
 
-**Still missing (7):**
-- `dash-bamboo-cap` (#2)
-- `ground-w2` to `ground-w6` (#10, five files)
-- `raft` (#17)
+The game still works without any one of them: that place falls back to the old drawing.
 
-The game works without them: those places keep the drawn version, and moving platforms use the bamboo platform for now.
-
-**To add art later:** put the files, with their card names, in one folder, and run:
+**To replace a picture later:** put the new file, named as on its card, in a folder and run:
 
     python3 -I tools/import-art.py <folder>
 
-It trims each file, makes the strips repeat cleanly, shrinks it and writes it into `assets/`. `raft` then needs one line in the game's load list (`SLASH_SPRITES` in `js/slashGame.js`); the drawing code is ready. `dash-bamboo-cap` needs a small drawing change in `js/game.js` (`Obstacle._drawStalk`).
+It trims the file, makes strips repeat cleanly, shrinks it and writes it into `assets/`.
+
+A new ground strip may sit its grass line at a different height. If so, update that world's number in `ART_SURFACE.ground` in `js/runnerEngine.js`. The tool's numbers come from the first row the picture fills edge to edge.
 
 ## How to ask ChatGPT
 

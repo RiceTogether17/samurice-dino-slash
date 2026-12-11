@@ -61,15 +61,24 @@ Taller screens are unchanged apart from where the stage name sits. Evidence: `do
 
 **Long vowels pair the right sound with each tile (user report).** Tiles were played by their letters. So in *cake* (c · a · ke) the **a** played the short /ă/ recording, and the **ke** was read aloud by the device's voice. The vowel teams ai, ay, ee, ea, oa and igh had no recording and went to the device's voice, which tends to say "eye" for *ai*. The long-vowel recordings (`long_a` … `long_u`) were never used. Now `PHONICS_DATA.soundsOf(word)` gives each tile its sound: *cake* is c · /ā/ · k, *rain* is r · /ā/ · n, *light* is l · /ī/ · t, and the s in *rose* and *nose* says /z/. Sight words (*said*, *come*, *have*) are untouched. The tiles themselves are unchanged, so counting and cutting sounds still treat *cake* as three sounds. Runner coins, Endless tiles and the letter-sound question all use it. *oo* (moon) has no recording and falls back to a spoken "ooo". Evidence: `tests/curriculum.test.js` (2 tests) and `tests/consistency.test.js` (the cake coins say c · long a · k). Not checked by ear: the long-vowel recordings are real audio and longer than the short ones, but I could not listen to them.
 
-**New painted scenery (art from `docs/art-requests.md`).** 20 of the 27 requested images arrived and are in the game. They were made with ChatGPT from the prompts in that document. `tools/import-art.py` prepares them:
+**New painted scenery (art from `docs/art-requests.md`).** All 27 requested images are in the game. They were made with ChatGPT from the prompts in that document. `tools/import-art.py` prepares them:
 - trims the empty margins;
 - cuts each strip where its two ends match best, then blends the join, so it repeats with no visible seam;
 - shrinks each file to its drawn size.
 
 What changed on screen:
 - **Dino Dash:** the purple and green pipes are now bamboo stalks with a sword-cut end. The cuttable bar is a roped bamboo pole. Behind them is a painted sky with rice terraces, clouds and grassy ground.
-- **Platforms:** the main game's platforms are bamboo poles (the old rice style) or carved temple stone (the old dojo style). They used to be tall images squashed into dashed lines. Cracking platforms switch to a split-bamboo picture.
-- **World 1:** the ground is painted rice-paddy earth, on raised terraces too.
+- **Platforms:**
+  - The main game's platforms are bamboo poles (the old rice style) or carved temple stone (the old dojo style). They used to be tall images squashed into dashed lines.
+  - Cracking platforms switch to a split-bamboo picture.
+  - Moving platforms are a roped raft. Its ends keep their shape and only its plain middle stretches.
+- **Ground:** each world has its own painted ground, on raised blocks too:
+  - world 1: rice paddy;
+  - world 2: forest soil with bamboo shoots;
+  - world 3: a petal path;
+  - world 4: temple stone;
+  - world 5: terrace earth;
+  - world 6: volcanic rock.
 - **Gaps:** gaps hold painted water, or lava in world 6. World 4's dark shaft is unchanged.
 - **Objects:**
   - ? blocks and used blocks;
@@ -81,20 +90,16 @@ What changed on screen:
   - the secret dojo's painted wall.
 - **Giri** now appears beside every line he says.
 
-Every piece is optional: until an image loads, or if it is missing, the old drawing is used. Moving platforms use the bamboo platform until `raft.webp` arrives. Still missing:
-- `dash-bamboo-cap` (the cut end is drawn as a pale ring for now);
-- `ground-w2` to `ground-w6` (those worlds keep the drawn ground);
-- `raft`.
-
-Running the tool again on the folder of art brings them in.
+Every piece is optional: until an image loads, or if it is missing, the old drawing is used. The Dino Dash cut end is drawn a little wider than the stalk's hit box: the slanted rim overhangs, which only makes near misses more forgiving.
 
 Evidence:
 - `tests/sceneryArt.test.js` (3 tests: strips meet with no gap, they scroll with the world, and every key is in the load list);
 - `docs/screenshots/art-world1-and-lava.jpg`;
+- `docs/screenshots/art-worlds-2-6-and-raft.jpg`;
 - `docs/screenshots/art-bamboo-dojo.jpg`;
 - `docs/screenshots/art-dino-dash.jpg`.
 
-All 20 files add 0.6 MB, fetched once and then cached offline.
+The 27 files add 0.9 MB, fetched once and then cached offline.
 
 ## Results
 

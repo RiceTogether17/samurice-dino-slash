@@ -95,6 +95,7 @@ const SKINS = [
 const DASH_ART = {
   bg:     'assets/dash/dash-bg.jpg',
   body:   'assets/dash/dash-bamboo-body.webp',
+  cap:    'assets/dash/dash-bamboo-cap.webp',
   bar:    'assets/dash/dash-bamboo-bar.webp',
   ground: 'assets/dash/dash-ground.webp',
   cloud1: 'assets/dash/dash-cloud-1.webp',
@@ -317,6 +318,19 @@ class Obstacle {
       ctx.drawImage(img, Math.round(rect.x), Math.round(ty), Math.round(rect.w), Math.ceil(th) + 1);
     }
     ctx.restore();
+    const cap = dashArt.cap;
+    if (dashReady(cap)) {
+      // The sword-cut end. Its stalk is the picture's 6%–81% across, sized
+      // to match this stalk; the slanted rim is at the gap. A top stalk
+      // hangs down, so its cut end is the picture upside down.
+      const cw = rect.w / 0.75, ch = cw * cap.naturalHeight / cap.naturalWidth;
+      ctx.save();
+      ctx.translate(rect.x - cw * 0.063, end);
+      if (!isBottom) ctx.scale(1, -1);
+      ctx.drawImage(cap, 0, -ch * 0.05, cw, ch);
+      ctx.restore();
+      return;
+    }
     // the cut face: a pale ring with the hollow inside
     const cx = rect.x + rect.w / 2, rx = rect.w * 0.47, ry = rect.w * 0.16;
     ctx.save();
