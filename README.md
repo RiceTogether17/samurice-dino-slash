@@ -132,7 +132,7 @@ and the words that keep slipping, *by name*, so there is something to read
 together tonight. The sound map only claims a sound is solid when there is a
 record of the child getting it right.
 
-**Dino Dash** — Flappy-style side mode.
+**Dino Dash** — Tap or press Space to flap through bamboo, and flap near a bar to cut it. Practice has slower obstacles and wider gaps without saving scores. Classic and Daily keep separate records. Use the on-screen pause button or P; switching tabs or resizing pauses the run without discarding it.
 
 ## Development
 

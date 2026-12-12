@@ -72,6 +72,8 @@ const PARTICLE_COUNT  = 22;
 // spacing no longer changes with the display's refresh rate.
 const PIPE_INTERVAL_STEPS = Math.round(PIPE_INTERVAL / (1000 / 60));
 const SLASH_STEPS     = 10;   // how long a tap's claw swipe can cut
+const PRACTICE_SPEED = 2.15;
+const PRACTICE_GAP = 260;
 const BAR_FROM_SCORE  = 3;    // bamboo bars start once the flapping is learnt
 
 // Every length above is tuned for a 700px-tall playfield. S scales them to
@@ -218,6 +220,11 @@ class Player {
       // nose still points up when rising / down when diving.
       ctx.scale(-1, 1);
       ctx.rotate(-this.angle * Math.PI / 180);
+      // A quick stretch makes the flap readable without changing collision.
+      if (this.slashT > 0 && !window.REDUCED_MOTION) {
+        const kick = 0.09 * this.slashT / SLASH_STEPS;
+        ctx.scale(1 - kick, 1 + kick);
+      }
       ctx.drawImage(this.sprite, -this.w / 2, -this.h / 2, this.w, this.h);
     } else {
       ctx.rotate(this.angle * Math.PI / 180);
@@ -663,7 +670,7 @@ class FlappyGame {
 
     // Game state
     this.state     = 'start';   // start | playing | paused | gameover
-    this.mode      = 'classic'; // classic | daily
+    this.mode      = 'classic'; // practice | classic | daily
     this.score     = 0;
     this.bestScore = readBest('classic');
     this.isNewBest = false;
@@ -694,6 +701,7 @@ class FlappyGame {
     this._bindEvents();
     this._updateSkinDisplay();
     this._updateModeButtons();
+    this._syncState();
 
     this._loop = this._loop.bind(this);
     this._rafId = requestAnimationFrame(this._loop);
@@ -703,31 +711,44 @@ class FlappyGame {
   _setupCanvas() {
     const dpr  = this._dpr;
     const wrap = this.canvas.parentElement;
-    const W    = wrap.clientWidth  || 480;
-    const H    = wrap.clientHeight || 700;
-    this.canvas.width  = W * dpr;
-    this.canvas.height = H * dpr;
-    this.canvas.style.width  = W + 'px';
-    this.canvas.style.height = H + 'px';
-    this.ctx.scale(dpr, dpr);
-    this.W = W;
-    this.H = H;
-    setDashScale(H);
-
-    window.addEventListener('resize', () => {
-      const W2 = wrap.clientWidth  || 480;
-      const H2 = wrap.clientHeight || 700;
-      this.canvas.width  = W2 * dpr;
-      this.canvas.height = H2 * dpr;
-      this.canvas.style.width  = W2 + 'px';
-      this.canvas.style.height = H2 + 'px';
+    const resize = () => {
+      if (!wrap.clientWidth || !wrap.clientHeight) return;
+      const W = wrap.clientWidth, H = wrap.clientHeight;
+      if (W === this.W && H === this.H) return;
+      if (this.H && this.player && ['playing', 'paused', 'gameover'].includes(this.state)) {
+        this._scaleFlight(H / this.H);
+        if (this.state === 'playing') this._pause('Screen resized. Resume when you’re ready.');
+      }
+      this.canvas.width = W * dpr;
+      this.canvas.height = H * dpr;
+      this.canvas.style.width = W + 'px';
+      this.canvas.style.height = H + 'px';
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.W = W2;
-      this.H = H2;
-      setDashScale(H2);
-      this.ground = new Ground(this.W);
+      this.W = W;
+      this.H = H;
+      setDashScale(H);
+      const scroll = this.ground && this.H ? this.ground.scroll : 0;
+      this.ground = new Ground(W);
+      this.ground.scroll = scroll;
       this._initBackground();
-    });
+    };
+    this._resize = resize;
+    resize();
+    window.addEventListener('resize', resize);
+    document.addEventListener('fullscreenchange', () => requestAnimationFrame(resize));
+  }
+
+  _scaleFlight(factor) {
+    const scale = (o, keys) => keys.forEach(k => { o[k] *= factor; });
+    scale(this.player, ['x', 'y', 'w', 'h', 'vy']);
+    for (const o of this.obstacles) {
+      scale(o, ['x', 'gap', 'gapCenter', 'w']);
+      for (const bounds of [o.top, o.bot, o.bar]) {
+        if (bounds) scale(bounds, ['x', 'y', 'w', 'h']);
+      }
+      if (o.bar) o.bar.dx *= factor;
+    }
+    this.particles.length = this.popAnims.length = this.rings.length = 0;
   }
 
   // ── BACKGROUND ───────────────────────────────────────────
@@ -756,29 +777,42 @@ class FlappyGame {
 
   // ── EVENTS ───────────────────────────────────────────────
   _bindEvents() {
-    const act = (e) => {
-      if (e.target.closest && e.target.closest('.flappy-overlay-btn')) return;
-      if (e.target.id === 'prevSkin' || e.target.id === 'nextSkin') return;
-      this._handleAction();
-    };
-
-    // One pointer path for mouse, touch and pen: click + touchstart fired
-    // twice on some devices (one tap, two flaps).
-    this.canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); act(e); });
-
-    document.addEventListener('keydown', (e) => {
-      if (!this._isVisible()) return;
-      // Jump and slash keys are both "tap"; a held key does not auto-flap.
-      if (Input.is(e, 'jump') || Input.is(e, 'slash')) { e.preventDefault(); this._handleAction(); }
-      if (Input.is(e, 'pause') && this.state === 'playing') this.state = 'paused';
-      if (e.code === 'Enter' && !e.repeat && this.state === 'gameover') this._startGame();
+    const button = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      e.preventDefault();
+      if (this.state === 'playing') this._jump();
     });
 
-    document.getElementById('muteBtn')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const m = this.audio.toggleMute();
-      const btn = document.getElementById('muteBtn');
-      if (btn) btn.textContent = m ? '🔇' : '🔊';
+    document.addEventListener('keydown', (e) => {
+      if (!this._isVisible() || e.defaultPrevented || e.repeat) return;
+      if (Input.is(e, 'pause') || e.code === 'Escape') {
+        if (this.state === 'playing' || this.state === 'paused') {
+          e.preventDefault();
+          this._togglePause();
+        }
+        return;
+      }
+      // Let Space and Enter activate the real button when one has focus.
+      if (e.target.closest?.('button, input, textarea, select, a, [contenteditable]')) return;
+      if (Input.is(e, 'jump') || Input.is(e, 'slash') || (e.code === 'Enter' && this.state !== 'playing')) {
+        e.preventDefault();
+        this._handleAction();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this._isVisible()) this._pause('Your flight paused while you were away.');
+    });
+    button('dashStartBtn', () => this._startGame());
+    button('dashRetryBtn', () => this._startGame());
+    button('dashResumeBtn', () => this._resume());
+    button('flappyPauseBtn', () => this._togglePause());
+    button('dashSetupBtn', () => this._showSetup());
+    button('dashQuitBtn', () => this._showSetup());
+    button('modeBtnPractice', () => this._setMode('practice'));
+    button('muteBtn', () => {
+      this.audio.toggleMute();
+      this._syncMute();
     });
 
     document.getElementById('prevSkin')?.addEventListener('click', (e) => {
@@ -803,53 +837,116 @@ class FlappyGame {
       this._setMode('daily');
     });
 
-    document.getElementById('shareBtn')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const txt = `I scored ${this.score} in Dino Dash 🦖🔥 Can you beat me?`;
-      const btn = document.getElementById('shareBtn');
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(txt).then(() => {
-          btn.textContent = '✅ Copied!';
-          setTimeout(() => { btn.textContent = '📤 Share Score'; }, 2200);
-        });
-      } else {
-        prompt('Copy this:', txt);
+    button('shareBtn', async () => {
+      const status = document.getElementById('dashShareStatus');
+      const mode = this.mode === 'daily' ? 'Daily' : 'Classic';
+      const score = this.score;
+      const text = `I scored ${score} in Dino Dash (${mode})! 🦖`;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (this.state !== 'gameover' || this.score !== score) return;
+        status.textContent = 'Score copied!';
+      } catch {
+        if (this.state !== 'gameover' || this.score !== score) return;
+        status.textContent = text;
       }
+      status.hidden = false;
     });
   }
 
   _isVisible() {
-    const scr = document.getElementById('flappyScreen');
-    return scr && scr.classList.contains('active');
+    return document.getElementById('flappyScreen')?.classList.contains('active');
   }
 
   _handleAction() {
-    switch (this.state) {
-      case 'start':    this._startGame();   break;
-      case 'playing':  this._jump();        break;
-      case 'paused':   this.state = 'playing'; this._clock.reset(); break;
-      case 'gameover': this._startGame();   break;
+    if (this.state === 'paused') this._resume();
+    else if (this.state === 'playing') this._jump();
+    else this._startGame();
+  }
+
+  _syncMute() {
+    const btn = document.getElementById('muteBtn');
+    if (!btn) return;
+    btn.textContent = this.audio.muted ? '🔇' : '🔊';
+    btn.setAttribute('aria-pressed', String(this.audio.muted));
+  }
+
+  _syncState(focus = false) {
+    if (typeof document === 'undefined') return;
+    const el = id => document.getElementById(id);
+    const screen = el('flappyScreen');
+    if (!screen) return;
+    screen.dataset.state = this.state;
+    el('dashOverlay').hidden = this.state === 'playing';
+    for (const [state, id] of [['start', 'dashStart'], ['paused', 'dashPaused'], ['gameover', 'dashResults']]) {
+      el(id).hidden = this.state !== state;
+    }
+    el('flappyPauseBtn').hidden = this.state !== 'playing';
+    if (focus && this._isVisible()) {
+      const target = { start: 'dashStartBtn', playing: 'flappyCanvas', paused: 'dashResumeBtn', gameover: 'dashRetryBtn' };
+      el(target[this.state]).focus({ preventScroll: true });
     }
   }
 
-  // ── MODE ─────────────────────────────────────────────────
+  _pause(reason = 'Your flight is paused.') {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this._clock.reset();
+    this._lastNow = null;
+    const hint = document.getElementById('dashPauseReason');
+    if (hint) hint.textContent = reason;
+    this._syncState(!document.hidden);
+  }
+
+  _resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this._lastNow = null;
+    this._clock.reset();
+    this._syncState(true);
+  }
+
+  _togglePause() {
+    if (this.state === 'playing') this._pause();
+    else if (this.state === 'paused') this._resume();
+  }
+
+  _showSetup() {
+    this.state = 'start';
+    this._updateModeButtons();
+    this._syncState(true);
+  }
+
   _setMode(mode) {
+    if (this.state !== 'start') return;
     this.mode = mode;
-    this.bestScore = readBest(mode);
-    this.rng  = mode === 'daily'
-      ? seededRandom(getDailySeed())
-      : Math.random.bind(Math);
+    this.bestScore = mode === 'practice' ? 0 : readBest(mode);
     this._updateModeButtons();
   }
 
   _updateModeButtons() {
-    document.getElementById('modeBtnClassic')?.classList.toggle('fd-active', this.mode === 'classic');
-    document.getElementById('modeBtnDaily')?.classList.toggle('fd-active',   this.mode === 'daily');
+    for (const [mode, id] of [['practice', 'modeBtnPractice'], ['classic', 'modeBtnClassic'], ['daily', 'modeBtnDaily']]) {
+      const btn = document.getElementById(id);
+      btn?.classList.toggle('fd-active', this.mode === mode);
+      btn?.setAttribute('aria-pressed', String(this.mode === mode));
+    }
+    const hint = document.getElementById('dashModeHint');
+    if (hint) {
+      const lines = {
+        practice: 'Wider gaps and slower bamboo. No records are saved.',
+        classic: `Fly for your best score. Best: ${this.bestScore}`,
+        daily: `The same route all day. Best: ${this.bestScore}`,
+      };
+      hint.textContent = lines[this.mode];
+    }
   }
 
   _updateSkinDisplay() {
-    const el = document.getElementById('skinName');
-    if (el) el.textContent = SKINS[this.currentSkin].name;
+    const skin = SKINS[this.currentSkin];
+    const name = document.getElementById('skinName');
+    if (name) name.textContent = skin.name;
+    const preview = document.getElementById('dashPreview');
+    if (preview) preview.src = skin.file;
   }
 
   // ── GAME FLOW ─────────────────────────────────────────────
@@ -860,7 +957,7 @@ class FlappyGame {
     this.particles     = [];
     this.popAnims      = [];
     this.rings         = [];
-    this.speed         = PIPE_SPEED_INIT;
+    this.speed         = this.mode === 'practice' ? PRACTICE_SPEED : PIPE_SPEED_INIT;
     this.shakeFrames   = 0;
     this._simSteps     = 0;
     this._lastPipeStep = 0;
@@ -869,11 +966,13 @@ class FlappyGame {
     this._tip          = null;
     this._clock.reset();
 
-    if (this.mode === 'daily') this.rng = seededRandom(getDailySeed());
+    this.rng = this.mode === 'daily' ? seededRandom(getDailySeed()) : Math.random;
 
     this.player = new Player(this.H / 2 - px(DINO_H) / 2, this._sprite());
-    this.state  = 'playing';
-    this._setShareVisible(false);
+    this.state = 'playing';
+    this._lastNow = null;
+    this._jump();
+    this._syncState(true);
   }
 
   _jump() {
@@ -881,7 +980,7 @@ class FlappyGame {
     this.audio.jump();
   }
 
-  _gameOver() {
+  _gameOver(cause = 'bamboo') {
     this.state       = 'gameover';
     this.shakeFrames = SHAKE_DURATION;
     this.audio.hit();
@@ -890,20 +989,29 @@ class FlappyGame {
     // not comparable with Classic, and neither is comparable with Endless
     // (which this used to be filed as, with dist = score × 10).
     try {
-      window._progressTracker?.recordDinoDashRun?.(this.score, this.mode);
+      if (this.mode !== 'practice') window._progressTracker?.recordDinoDashRun?.(this.score, this.mode);
     } catch { /* tracker optional when Dino Dash runs standalone */ }
-    if (this.score > this.bestScore) {
+    if (this.mode !== 'practice' && this.score > this.bestScore) {
       this.bestScore = this.score;
       this.isNewBest = true;
       try { localStorage.setItem(bestKey(this.mode), this.bestScore); } catch { /* private mode */ }
       setTimeout(() => this.audio.highScore(), 350);
     }
-    this._setShareVisible(true);
+    this._showResults(cause);
   }
 
-  _setShareVisible(v) {
-    const btn = document.getElementById('shareBtn');
-    if (btn) btn.style.display = v ? 'block' : 'none';
+  _showResults(cause) {
+    const el = id => document.getElementById(id);
+    const practice = this.mode === 'practice';
+    const mode = { practice: 'Practice', daily: 'Daily', classic: 'Classic' }[this.mode];
+    el('dashResultMode').textContent = this.isNewBest ? `${mode} · New best!` : mode;
+    el('dashResultScore').textContent = practice ? `Score: ${this.score}` : `Score: ${this.score} · Best: ${this.bestScore}`;
+    el('dashResultTip').textContent = cause === 'ground'
+      ? 'Try small, steady taps to stay above the ground.'
+      : 'Aim through the middle of each gap. Tap near a bar to cut it.';
+    el('shareBtn').hidden = practice;
+    el('dashShareStatus').hidden = true;
+    this._syncState(true);
   }
 
   // ── SPAWNING ─────────────────────────────────────────────
@@ -911,7 +1019,8 @@ class FlappyGame {
     if (this._simSteps - this._lastPipeStep < PIPE_INTERVAL_STEPS) return;
     this._lastPipeStep = this._simSteps;
 
-    const gap    = px(Math.max(GAP_MIN, GAP_INITIAL - Math.floor(this.score / 10) * GAP_SHRINK));
+    const gap    = px(this.mode === 'practice' ? PRACTICE_GAP
+      : Math.max(GAP_MIN, GAP_INITIAL - Math.floor(this.score / 10) * GAP_SHRINK));
     const margin = px(80);
     const center = margin + gap / 2 + this.rng() * (this.H - px(GROUND_H) - margin * 2 - gap);
     // Bamboo bars: from a few points in, about a third of gaps, never two
@@ -922,7 +1031,7 @@ class FlappyGame {
     this.obstacles.push(new Obstacle(this.W + px(20), this.H, center, gap, withBar));
     if (withBar && !this._barTold) {
       this._barTold = true;
-      this._tip = { text: 'Bamboo bar! Tap as you reach it to slice it', life: 200 };
+      this._tip = { text: 'Tap beside the bamboo bar to slice it', life: Math.ceil((this.W - this.player.x) / px(this.speed)) + 90 };
     }
   }
 
@@ -953,7 +1062,7 @@ class FlappyGame {
       else this.audio.score();
 
       // Speed ramp every 10 points
-      this.speed = Math.min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + Math.floor(this.score / 10) * SPEED_INCREMENT);
+      if (this.mode !== 'practice') this.speed = Math.min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + Math.floor(this.score / 10) * SPEED_INCREMENT);
 
       // Confetti
       const px = obs.x + obs.w / 2;
@@ -969,17 +1078,10 @@ class FlappyGame {
   // ── MAIN LOOP ─────────────────────────────────────────────
   _loop(now) {
     this._rafId = requestAnimationFrame(this._loop);
-    // The dino picker and mode buttons are menu controls: hidden while a run
-    // is on, or a tap meant as a flap lands on "Classic" and switches mode.
-    if (this._shownState !== this.state) {
-      this._shownState = this.state;
-      const scr = typeof document !== 'undefined' && document.getElementById('flappyScreen');
-      if (scr) scr.dataset.state = this.state;
-    }
     const elapsed = this._lastNow == null ? 0 : (now - this._lastNow) / 1000;
     this._lastNow = now;
     // Off screen (the main game is open): draw nothing, simulate nothing.
-    if (!this._isVisible()) { if (this.state === 'playing') this.state = 'paused'; return; }
+    if (!this._isVisible()) return;
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.W, this.H);
 
@@ -987,20 +1089,21 @@ class FlappyGame {
     let sx = 0, sy = 0;
     if (this.shakeFrames > 0) {
       const mag = SHAKE_MAG * (this.shakeFrames / SHAKE_DURATION);
-      sx = (Math.random() - 0.5) * mag;
-      sy = (Math.random() - 0.5) * mag;
+      if (typeof window === 'undefined' || !window.REDUCED_MOTION) {
+        sx = (Math.random() - 0.5) * mag;
+        sy = (Math.random() - 0.5) * mag;
+      }
       this.shakeFrames--;
     }
     ctx.save();
     ctx.translate(sx, sy);
 
-    if      (this.state === 'start')    { this._drawBg(); this._drawStartScreen(); }
+    if (this.state === 'start') this._drawBg();
     else if (this.state === 'playing')  {
       this._clock.advance(elapsed, () => { if (this.state === 'playing') this._update(); });
       this._drawFrame();
     }
-    else if (this.state === 'paused')   { this._drawFrame(); this._drawPauseOverlay(); }
-    else if (this.state === 'gameover') { this._drawFrame(); this._drawGameOverlay(); }
+    else { this._drawFrame(); }
 
     ctx.restore();
   }
@@ -1008,6 +1111,7 @@ class FlappyGame {
   // One simulation step (1/60s), whatever the display's refresh rate.
   _update() {
     this._simSteps++;
+    if (this._tip && --this._tip.life <= 0) this._tip = null;
     // Background
     this.clouds.forEach(c => c.update());
     this.hills.forEach(h => h.update());
@@ -1015,7 +1119,7 @@ class FlappyGame {
 
     // Player
     this.player.update(this.H);
-    if (!this.player.alive) { this._gameOver(); return; }
+    if (!this.player.alive) { this._gameOver('ground'); return; }
 
     // Obstacles
     this._spawnObstacle();
@@ -1083,7 +1187,7 @@ class FlappyGame {
   _drawHUD() {
     const ctx = this.ctx;
     ctx.textAlign = 'center';
-    if (this._tip && this.state === 'playing' && --this._tip.life > 0) {
+    if (this._tip && this.state === 'playing' && this._tip.life > 0) {
       const size = Math.max(14, Math.min(20, Math.round(this.W / 26)));
       ctx.save();
       ctx.globalAlpha = Math.min(1, this._tip.life / 30);
@@ -1111,149 +1215,26 @@ class FlappyGame {
     ctx.fillStyle = this.mode === 'daily' ? '#FFD700' : 'rgba(255,255,255,0.85)';
     // Below the round buttons in the corners (they end ~62px down), which
     // used to cover these labels.
-    ctx.fillText(this.mode === 'daily' ? '📅 DAILY' : '🎲 CLASSIC', 14, 84);
+    ctx.fillText({ daily: 'DAILY', classic: 'CLASSIC', practice: 'PRACTICE' }[this.mode], 14, 84);
 
     // Best score (small)
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.fillText(`Best: ${this.bestScore}`, this.W - 14, 84);
+    if (this.mode !== 'practice') ctx.fillText(`Best: ${this.bestScore}`, this.W - 14, 84);
   }
 
-  _drawStartScreen() {
-    const ctx = this.ctx;
-    const cx  = this.W / 2;
-    const cy  = this.H / 2;
-
-    // Panel
-    ctx.fillStyle = 'rgba(10,10,30,0.55)';
-    ctx.roundRect(cx - 180, cy - 190, 360, 390, 24);
-    ctx.fill();
-
-    ctx.textAlign = 'center';
-
-    // Title
-    ctx.font        = 'bold 40px "Comic Sans MS", system-ui, sans-serif';
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth   = 5;
-    ctx.strokeText('🦖 DINO DASH 🦖', cx, cy - 145);
-    ctx.fillStyle   = '#FFD700';
-    ctx.fillText('🦖 DINO DASH 🦖', cx, cy - 145);
-
-    // Dino preview
-    const sp = this._sprite();
-    if (sp && sp.complete && sp.naturalWidth > 0) {
-      ctx.drawImage(sp, cx - 64, cy - 120, 128, 128);
-    }
-
-    // Best
-    ctx.font      = 'bold 22px "Comic Sans MS", system-ui, sans-serif';
-    ctx.fillStyle = '#FFD700';
-    ctx.fillText(`Best: ${this.bestScore}`, cx, cy + 20);
-
-    // Tap prompt (pulsing opacity)
-    const pulse = 0.65 + 0.35 * Math.sin(Date.now() / 450);
-    ctx.save();
-    ctx.globalAlpha = pulse;
-    ctx.font        = 'bold 26px "Comic Sans MS", system-ui, sans-serif';
-    ctx.fillStyle   = '#fff';
-    ctx.fillText('Tap / Space to Fly!', cx, cy + 65);
-    ctx.restore();
-
-    // Controls hint
-    ctx.font      = '15px "Comic Sans MS", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
-    ctx.fillText('P = pause  |  Space / Tap = flap', cx, cy + 115);
-  }
-
-  _drawPauseOverlay() {
-    const ctx = this.ctx;
-    ctx.fillStyle = 'rgba(0,0,0,0.52)';
-    ctx.fillRect(0, 0, this.W, this.H);
-
-    ctx.textAlign = 'center';
-    ctx.font      = 'bold 48px "Comic Sans MS", system-ui, sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.fillText('PAUSED', this.W / 2, this.H / 2 - 10);
-
-    ctx.font      = '20px system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.fillText('Tap / Space to continue', this.W / 2, this.H / 2 + 38);
-  }
-
-  _drawGameOverlay() {
-    const ctx = this.ctx;
-    const cx  = this.W / 2;
-    const cy  = this.H / 2;
-
-    ctx.fillStyle = 'rgba(0,0,0,0.62)';
-    ctx.fillRect(0, 0, this.W, this.H);
-
-    // Panel
-    ctx.fillStyle   = 'rgba(18,12,8,0.92)';
-    ctx.strokeStyle = '#FFD700';
-    ctx.lineWidth   = 3;
-    ctx.roundRect(cx - 175, cy - 175, 350, 350, 22);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-
-    // Game Over title
-    ctx.font        = 'bold 40px "Comic Sans MS", system-ui, sans-serif';
-    ctx.strokeStyle = '#800';
-    ctx.lineWidth   = 4;
-    ctx.strokeText('GAME OVER', cx, cy - 128);
-    ctx.fillStyle   = '#FF4444';
-    ctx.fillText('GAME OVER', cx, cy - 128);
-
-    // Score
-    ctx.lineWidth   = 0;
-    ctx.font        = 'bold 30px system-ui, sans-serif';
-    ctx.fillStyle   = '#fff';
-    ctx.fillText(`Score: ${this.score}`, cx, cy - 74);
-
-    // Best
-    ctx.font      = '22px system-ui, sans-serif';
-    ctx.fillStyle = '#FFD700';
-    ctx.fillText(`Best: ${this.bestScore}`, cx, cy - 36);
-
-    // New High Score
-    if (this.isNewBest) {
-      const pulse = 0.8 + 0.2 * Math.sin(Date.now() / 200);
-      ctx.save();
-      ctx.globalAlpha = pulse;
-      ctx.font        = 'bold 22px "Comic Sans MS", system-ui, sans-serif';
-      ctx.fillStyle   = '#FFD700';
-      ctx.fillText('🏆 NEW HIGH SCORE! 🏆', cx, cy + 4);
-      ctx.restore();
-    }
-
-    // Mode info
-    ctx.font      = '15px system-ui, sans-serif';
-    ctx.fillStyle = this.mode === 'daily' ? '#FFD700' : 'rgba(180,180,180,0.9)';
-    ctx.fillText(this.mode === 'daily' ? '📅 Daily Challenge' : '🎲 Classic Mode', cx, cy + 40);
-
-    // Tap to retry (pulsing)
-    const p2 = 0.65 + 0.35 * Math.sin(Date.now() / 500);
-    ctx.save();
-    ctx.globalAlpha = p2;
-    ctx.font        = 'bold 20px "Comic Sans MS", system-ui, sans-serif';
-    ctx.fillStyle   = '#fff';
-    ctx.fillText('Tap to try again', cx, cy + 80);
-    ctx.restore();
-  }
-
-  // Called when the screen becomes visible
   onShow() {
-    if (this.state !== 'playing') {
-      this.state = 'start';
-      this._setShareVisible(false);
-    }
+    this._resize();
+    this._syncMute();
+    this._showSetup();
   }
 
-  // Called when navigating away
   onHide() {
-    if (this.state === 'playing') this.state = 'paused';
+    // Returning through the launcher opens setup, so don't leave a run ticking.
+    this.state = 'start';
+    this._clock.reset();
+    this._lastNow = null;
+    this._syncState();
   }
 }
 
@@ -1264,15 +1245,15 @@ function launchFlappyGame() {
 
   if (!window._flappyGame) {
     window._flappyGame = new FlappyGame('flappyCanvas');
-  } else {
-    window._flappyGame.onShow();
   }
+  window._flappyGame.onShow();
 }
 
 function exitFlappy() {
   if (window._flappyGame) window._flappyGame.onHide();
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('modeChooser').classList.add('active');
+  document.getElementById('launchFlappyBtn')?.focus({ preventScroll: true });
 }
 
 // launchSlashGame() is defined in slashGame.js (loaded before this file)

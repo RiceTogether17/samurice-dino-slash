@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
 
 function serve(root) {
@@ -59,6 +59,45 @@ function check(name, ok, detail = '') {
 
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
   check('page loads', true);
+
+  // Use the actual home-screen launcher and controls on a narrow touch device.
+  const dash = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+  dash.on('pageerror', e => pageErrors.push(String(e)));
+  dash.on('response', r => {
+    if (r.status() >= 400 && r.url().startsWith(`http://127.0.0.1:${port}/`)) {
+      badRequests.push(`${r.status()} ${r.url()}`);
+    }
+  });
+  await dash.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+  await dash.getByRole('button', { name: 'Dino Dash', exact: true }).tap();
+  await dash.getByRole('button', { name: 'Practice', exact: true }).tap();
+  check('Dino Dash practice is selected on touch', await dash.getByRole('button', { name: 'Practice', exact: true }).getAttribute('aria-pressed') === 'true');
+  await dash.getByRole('button', { name: 'Start flight' }).tap();
+  check('Dino Dash starts with an upward flap', await dash.evaluate(() => window._flappyGame.player.vy < 0));
+  await dash.getByRole('button', { name: 'Pause Dino Dash' }).tap();
+  const frozen = await dash.evaluate(() => window._flappyGame._simSteps);
+  await dash.waitForTimeout(100);
+  check('Dino Dash touch pause freezes simulation', await dash.evaluate(n => window._flappyGame._simSteps === n, frozen));
+  await dash.setViewportSize({ width: 740, height: 360 });
+  await dash.waitForFunction(() => window._flappyGame.H === 360);
+  check('Dino Dash stays paused after rotating', await dash.getByRole('button', { name: 'Resume flight' }).isVisible());
+  await dash.evaluate(() => { window._flappyGame.score = 3; });
+  await dash.getByRole('button', { name: 'Resume flight' }).tap();
+  await dash.waitForFunction(n => window._flappyGame._simSteps > n, frozen);
+  await dash.getByRole('button', { name: 'Fly again' }).waitFor();
+  check('Dino Dash gives a ground-collision hint and keeps practice out of records',
+    await dash.locator('#dashResultTip').innerText() === 'Try small, steady taps to stay above the ground.'
+    && await dash.getByRole('button', { name: 'Copy score' }).count() === 0
+    && await dash.evaluate(() => window.localStorage.getItem('dinoDashBest') === null));
+  await dash.getByRole('button', { name: 'Change setup' }).tap();
+  await dash.getByRole('button', { name: 'Daily', exact: true }).tap();
+  await dash.getByRole('button', { name: 'Start flight' }).focus();
+  await dash.keyboard.press('Enter');
+  await dash.keyboard.press('p');
+  check('Dino Dash accepts keyboard start and pause', await dash.getByRole('button', { name: 'Resume flight' }).isVisible());
+  await dash.getByRole('button', { name: 'Back to main menu' }).tap();
+  check('Dino Dash returns focus to its home launcher', await dash.evaluate(() => document.activeElement.id === 'launchFlappyBtn'));
+  await dash.close();
 
   await page.evaluate(() => window.launchSlashGame());
   await page.waitForFunction(

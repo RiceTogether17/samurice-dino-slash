@@ -5518,8 +5518,8 @@ class EndlessRunnerEngine {
     const zone = this._currentZone;
 
     // Screen shake offset
-    const shakeX = this._shake > 0 ? (Math.random()-0.5) * this._shakeAmt : 0;
-    const shakeY = this._shake > 0 ? (Math.random()-0.5) * this._shakeAmt : 0;
+    const shakeX = this._shake > 0 && !window.REDUCED_MOTION ? (Math.random()-0.5) * this._shakeAmt : 0;
+    const shakeY = this._shake > 0 && !window.REDUCED_MOTION ? (Math.random()-0.5) * this._shakeAmt : 0;
 
     ctx.save();
     ctx.translate(shakeX, shakeY);

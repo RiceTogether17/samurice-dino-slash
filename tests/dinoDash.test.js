@@ -94,3 +94,33 @@ test('no bars before the flapping is learnt', () => {
   for (let i = 0; i < D.PIPE_INTERVAL_STEPS * 3; i++) g._update();
   assert.ok(g.obstacles.every(o => !o.bar));
 });
+
+test('practice keeps wider gaps and does not ramp speed', () => {
+  const g = bareGame();
+  g.mode = 'practice';
+  g.speed = 2.15;
+  g.score = 9;
+  g._simSteps = D.PIPE_INTERVAL_STEPS;
+  g._spawnObstacle();
+  assert.ok(g.obstacles[0].gap > D.GAP_INITIAL);
+  g.obstacles[0].x = 0;
+  g._checkScoring();
+  assert.equal(g.score, 10);
+  assert.equal(g.speed, 2.15);
+});
+
+test('rotation preserves flight geometry, cut bars and score', () => {
+  const g = bareGame();
+  g.obstacles = [new D.Obstacle(380, 700, 350, 210, true)];
+  g.obstacles[0].bar.cut = true;
+  g.player.vy = -4;
+  g.score = 7;
+  g._scaleFlight(0.5);
+  assert.equal(g.player.y, 175);
+  assert.equal(g.player.vy, -2);
+  assert.equal(g.obstacles[0].gap, 105);
+  assert.equal(g.obstacles[0].bot.y, 227.5);
+  assert.equal(g.obstacles[0].bar.x, g.obstacles[0].x + g.obstacles[0].bar.dx);
+  assert.equal(g.obstacles[0].bar.cut, true);
+  assert.equal(g.score, 7);
+});

@@ -332,27 +332,53 @@
         <div id="battleOverlay" class="battle-overlay"></div>
     </div>
 </div>
-<!-- ══════════════════════════════════════════════════════════
-     DINO DASH — Flappy Bird Screen (unchanged)
-═══════════════════════════════════════════════════════════════ -->
-<div id="flappyScreen" class="screen">
+<!-- Dino Dash: canvas playfield, semantic controls and focusable panels. -->
+<div id="flappyScreen" class="screen" data-state="start">
     <div id="flappyWrapper">
-        <canvas id="flappyCanvas"></canvas>
-        <button id="muteBtn" class="fd-btn fd-mute flappy-overlay-btn">🔊</button>
-        <button id="flappyBackBtn" class="fd-btn fd-back flappy-overlay-btn">✕</button>
-        <button id="flappyFsBtn" class="fd-btn fd-fs flappy-overlay-btn game-fs-btn" title="Fullscreen">⛶</button>
-        <div id="skinPicker" class="fd-skin-picker">
-            <button id="prevSkin" class="fd-skin-arrow flappy-overlay-btn">◀</button>
-            <span id="skinName" class="fd-skin-name">Velociraptor</span>
-            <button id="nextSkin" class="fd-skin-arrow flappy-overlay-btn">▶</button>
+        <canvas id="flappyCanvas" tabindex="-1" aria-label="Dino Dash playfield. Press Space to flap, P to pause."></canvas>
+        <button type="button" id="muteBtn" class="fd-btn fd-mute" aria-label="Mute sound" aria-pressed="false">🔊</button>
+        <button type="button" id="flappyBackBtn" class="fd-btn fd-back" aria-label="Back to main menu">✕</button>
+        <button type="button" id="flappyFsBtn" class="fd-btn fd-fs game-fs-btn" aria-label="Toggle fullscreen">⛶</button>
+        <button type="button" id="flappyPauseBtn" class="fd-btn fd-pause" aria-label="Pause Dino Dash" hidden>⏸</button>
+        <div class="fd-overlay" id="dashOverlay">
+            <section class="fd-panel" id="dashStart" aria-labelledby="dashTitle">
+                <div class="fd-intro">
+                    <img id="dashPreview" src="assets/dinosaurs/velociraptor.webp" alt="">
+                    <div><p class="fd-eyebrow">Bamboo flight school</p><h2 id="dashTitle">Dino Dash</h2></div>
+                </div>
+                <p class="fd-help">Tap the playfield or press Space to flap. Flap near a bamboo bar to cut through it.</p>
+                <div id="skinPicker" class="fd-skin-picker" role="group" aria-label="Choose your dinosaur">
+                    <button type="button" id="prevSkin" class="fd-skin-arrow" aria-label="Previous dinosaur">◀</button>
+                    <span id="skinName" class="fd-skin-name" aria-live="polite">Velociraptor</span>
+                    <button type="button" id="nextSkin" class="fd-skin-arrow" aria-label="Next dinosaur">▶</button>
+                </div>
+                <div id="modeButtons" class="fd-mode-row" role="group" aria-label="Flight mode">
+                    <button type="button" id="modeBtnPractice" class="fd-mode-btn" aria-pressed="false">Practice</button>
+                    <button type="button" id="modeBtnClassic" class="fd-mode-btn fd-active" aria-pressed="true">Classic</button>
+                    <button type="button" id="modeBtnDaily" class="fd-mode-btn" aria-pressed="false">Daily</button>
+                </div>
+                <p id="dashModeHint" class="fd-hint" aria-live="polite">Fly for your best score.</p>
+                <button type="button" id="dashStartBtn" class="fd-primary">Start flight</button>
+            </section>
+            <section class="fd-panel" id="dashPaused" aria-labelledby="dashPauseTitle" hidden>
+                <h2 id="dashPauseTitle">Taking a breather</h2>
+                <p class="fd-help" id="dashPauseReason">Your flight is paused.</p>
+                <button type="button" id="dashResumeBtn" class="fd-primary">Resume flight</button>
+                <button type="button" id="dashQuitBtn" class="fd-secondary">Back to flight setup</button>
+            </section>
+            <section class="fd-panel" id="dashResults" aria-labelledby="dashResultsTitle" hidden>
+                <p class="fd-eyebrow" id="dashResultMode"></p>
+                <h2 id="dashResultsTitle">Flight complete</h2>
+                <p class="fd-results-score" id="dashResultScore"></p>
+                <p class="fd-hint" id="dashResultTip"></p>
+                <button type="button" id="dashRetryBtn" class="fd-primary">Fly again</button>
+                <div class="fd-result-actions">
+                    <button type="button" id="dashSetupBtn" class="fd-secondary">Change setup</button>
+                    <button type="button" id="shareBtn" class="fd-secondary" hidden>Copy score</button>
+                </div>
+                <p id="dashShareStatus" class="fd-hint" role="status" hidden></p>
+            </section>
         </div>
-        <div id="modeButtons" class="fd-mode-row">
-            <button id="modeBtnClassic" class="fd-mode-btn fd-active flappy-overlay-btn">🎲 Classic</button>
-            <button id="modeBtnDaily" class="fd-mode-btn flappy-overlay-btn">📅 Daily</button>
-        </div>
-        <button id="shareBtn" class="fd-share-btn flappy-overlay-btn" style="display:none">
-            📤 Share Score
-        </button>
     </div>
 </div>
 <!-- ══════════════════════════════════════════════════════════
@@ -363,7 +389,7 @@
        4. runnerEngine – campaign runner + EndlessRunnerEngine (appended)
        5. battleEngine – campaign boss battle + EndlessBattleEngine (appended)
        6. slashGame – main orchestrator; overrides launchSlashGame()
-       7. game.js – Dino Dash (untouched)
+       7. game.js – Dino Dash
 ═══════════════════════════════════════════════════════════════ -->
 <!-- Core systems — must load before the engines that use them -->
 <script src="js/core/arrays.js"></script>
@@ -570,10 +596,10 @@ function toggleFullscreen(wrapperId) {
     const target = (wrapperId && document.getElementById(wrapperId))
                    || document.documentElement;
     const req = target.requestFullscreen || target.webkitRequestFullscreen;
-    if (req) req.call(target).catch(() => {});
+    if (req) Promise.resolve(req.call(target)).catch(() => {});
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen;
-    if (exit) exit.call(document).catch(() => {});
+    if (exit) Promise.resolve(exit.call(document)).catch(() => {});
   }
 }
 function _syncFsIcons() {
@@ -602,13 +628,8 @@ function _slashPause() {
   gameWrapperIds.forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.addEventListener('contextmenu', e => e.preventDefault());
-    let lastTap = 0;
-    el.addEventListener('touchend', function(e) {
-      const now = Date.now();
-      if (now - lastTap < 300) e.preventDefault();
-      lastTap = now;
-    }, { passive: false });
+    const canvas = el.querySelector('canvas');
+    canvas?.addEventListener('contextmenu', e => e.preventDefault());
   });
 })();
 </script>
