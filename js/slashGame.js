@@ -39,6 +39,7 @@ const SLASH_SPRITES = {
   'riku-hurt': 'assets/sprites/riku-hurt.webp',
   'riku-victory': 'assets/sprites/riku-victory.webp',
   // ── Runner entities & tiles ──────────────────────────────
+  'phonics-coin': 'assets/sprites/phonics-coin.webp',
   'checkpoint-flag': 'assets/sprites/checkpoint-flag.webp',
   'flying-enemy': 'assets/sprites/flying-enemy.webp',
   'spring-pad': 'assets/sprites/spring-pad.webp',
@@ -240,7 +241,7 @@ const CRITICAL_SPRITE_KEYS = new Set([
   'riku-run', 'riku-jump', 'riku-jump-1', 'riku-hurt',
   'dino-minion', 'flying-enemy', 'tile-dojo', 'tile-rice',
   // Stage 1 first-play assets
-  'stage-1-rice-paddy', 'stage-1-rex', 'trex-attack', 'trex-hurt', 'stage-1-tri',
+  'phonics-coin', 'stage-1-rice-paddy', 'stage-1-rex', 'trex-attack', 'trex-hurt', 'stage-1-tri',
 ]);
 
 // Sprite sheets for animated canvas entities. These are optional and gracefully
@@ -1166,7 +1167,7 @@ class SlashGame {
     const samples = retry ? [] : won
       ? (results?.learnedWords || []).slice(0, 4)
       : stage.words.slice(0, 3).map(w => w.word);
-    words.hidden = samples.length === 0 || (stage.oralOnly && !won);
+    words.hidden = samples.length === 0;
     if (!words.hidden) {
       words.setAttribute('role', 'group');
       words.setAttribute('aria-label', won ? 'Words you got right first time' : 'Listen to example words');
@@ -1194,10 +1195,10 @@ class SlashGame {
             : task === 'vowel-pattern' ? `${demo.word} → ${spelling}`
               : task === 'sight-word' ? `Read “${demo.word}” as one word.`
                 : chunks ? `${demo.word} → ${demo.phonemes.join(' · ')}`
-                  : `${demo.word} → /${sounds[pos]}/`;
+                  : stage.guidedSoundChoices ? `${demo.word} → ${demo.phonemes[pos]}`
+                    : `${demo.word} → /${sounds[pos]}/`;
       const caption = document.createElement('span');
-      caption.textContent = stage.oralOnly ? (Settings.giri() ? 'Listen to Giri’s example' : 'Listen to an example')
-        : `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
+      caption.textContent = `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
       model.append(caption);
       let playId = 0;
       button('Hear example', () => {
@@ -1546,7 +1547,7 @@ class SlashGame {
       words: queue.map(({ word, stage }) => {
         const block = stage.lessonBlocks?.find(part => part.words.includes(word.word));
         const peers = block ? stage.words.filter(w => block.words.includes(w.word)) : stage.words;
-        return { ...word, reviewOral: stage.oralOnly, reviewSkills: block ? [block.skill] : stage.activities, reviewPeers: peers };
+        return { ...word, reviewGuidedSoundChoices: stage.guidedSoundChoices, reviewSkills: block ? [block.skill] : stage.activities, reviewPeers: peers };
       }),
       activities: activities.length ? activities : ['oral-blend'],
       oneShotWords: true,          // each due word once, then the fight ends

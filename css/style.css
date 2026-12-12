@@ -2763,6 +2763,39 @@ button, [role="button"], a, input, .mc-btn, .dpad-btn {
 .battle-overlay .cb-hint { background: linear-gradient(180deg, #C8922E, #8A5E14); }
 .battle-overlay .cb-btn:focus-visible { outline: 3px solid #ffd7a8; outline-offset: 2px; }
 
+/* Optional rhyme audio is out of the way until a player asks for it. */
+.battle-overlay .cb-listen {
+  position: relative;
+  flex: 0 1 auto;
+}
+.battle-overlay .cb-listen[hidden] { display: none; }
+.battle-overlay .cb-listen summary {
+  list-style: none;
+  text-align: center;
+}
+.battle-overlay .cb-listen summary::-webkit-details-marker { display: none; }
+.battle-overlay:has(.cb-listen[open]) { overflow: visible; }
+.battle-overlay .cb-listen-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: min(245px, 80vw);
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid #ffe392;
+  background: #141c3a;
+  box-shadow: 0 4px 14px #0007;
+}
+.battle-overlay .cb-listen-menu .cb-btn {
+  flex: 0 1 auto;
+  min-height: 44px;
+}
+
 .battle-overlay .cb-coach {
   margin: 8px auto 0;
   max-width: 46ch;

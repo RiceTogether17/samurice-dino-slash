@@ -129,7 +129,7 @@ function check(name, ok, detail = '') {
   await startRun.waitFor();
   check('campaign stage card previews the named skill and has word audio',
     await page.getByRole('heading', { name: 'Rhyme Rice Fields' }).isVisible()
-    && await page.locator('#campaignWords button').count() === 0
+    && await page.locator('#campaignWords button').count() === 3
     && await page.getByRole('button', { name: 'Hear example' }).isVisible());
   const relaxed = page.getByRole('button', { name: 'Relaxed mode', exact: true });
   await relaxed.click();
@@ -501,6 +501,73 @@ function check(name, ok, detail = '') {
         && _slashGameInstance.stageId === 6 && window.localStorage.getItem('samurice_letter_bridge') === 'done'));
     await p2.close();
   }
+
+  // Exercise the World 1 runner and rhyme controls on a phone, using the live
+  // buttons and canvas taps. Audio is optional and never submits an answer.
+  const soundPage = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+  soundPage.on('pageerror', e => pageErrors.push(String(e)));
+  await soundPage.goto(`http://127.0.0.1:${port}/index.html?s=3`, { waitUntil: 'domcontentloaded' });
+  await soundPage.getByRole('button', { name: 'Hear example' }).waitFor();
+  check('the World 1 stage guide displays the worked rhyme',
+    await soundPage.getByText(/Example: .* rhymes with/i).isVisible());
+  await soundPage.getByRole('button', { name: 'Start run' }).tap();
+  await soundPage.waitForFunction(() => _slashGameInstance.state === 'runner');
+  const coinCheck = await soundPage.evaluate(() => {
+    const g = _slashGameInstance;
+    const c = g.runner.coins[0];
+    const art = g.sprites['phonics-coin'];
+    if (!c || !art?.naturalWidth) return false;
+    const label = c.phoneme;
+    const fallback = c.constructor._sprite(label, c.r);
+    const drawn = c.constructor._sprite(label, c.r, art);
+    const px = canvas => Array.from(canvas.getContext('2d').getImageData(
+      0, 0, canvas.width, canvas.height).data);
+    const blank = px(c.constructor._sprite('', c.r, art));
+    const rendered = px(drawn);
+    return /[a-z]/.test(label) && fallback !== drawn
+      && rendered.some((channel, i) => channel !== blank[i])
+      && drawn === c.constructor._sprite(label, c.r, art);
+  });
+  check('the runner uses loaded coin art and caches its live letter overlay', coinCheck);
+  await soundPage.evaluate(() => {
+    const g = _slashGameInstance;
+    g._runnerCountdownAge = -1;
+    g.runner.done = true;
+    g.runner.outcome = 'flag';
+  });
+  await soundPage.waitForFunction(() => _slashGameInstance.battle?.state === 'primer'
+    && _slashGameInstance.battle._primerAge > 20);
+  await soundPage.evaluate(() => _slashGameInstance.battle.canvas.focus());
+  await soundPage.keyboard.press('Enter');
+  await soundPage.waitForFunction(() => _slashGameInstance.battle?.state === 'duel');
+  const hearWord = soundPage.getByText('Listen to a word', { exact: true });
+  await hearWord.tap();
+  const audioPick = soundPage.getByRole('group', { name: 'Listen to a rhyme choice' })
+    .getByRole('button').first();
+  const previewed = await audioPick.innerText();
+  await soundPage.evaluate(() => {
+    const be = _slashGameInstance.battle;
+    window._heardRhyme = [];
+    be.audio.playWord = word => window._heardRhyme.push(word);
+  });
+  await audioPick.tap();
+  check('optional rhyme audio plays only the selected word and never answers the question',
+    await soundPage.evaluate(word => {
+      const be = _slashGameInstance.battle;
+      return window._heardRhyme.at(-1) === word && be._round.choicePreviewed
+        && be._round.got === 0 && be._attempts === 0;
+    }, previewed));
+  await hearWord.tap();
+  const rightRhyme = await soundPage.evaluate(() => {
+    const be = _slashGameInstance.battle;
+    const t = be._round.stones.find(stone => stone.rhymes);
+    const bounds = be.canvas.getBoundingClientRect();
+    return { x: bounds.left + t.x * bounds.width / be.W, y: bounds.top + t.y * bounds.height / be.H };
+  });
+  await soundPage.touchscreen.tap(rightRhyme.x, rightRhyme.y);
+  check('a visible rhyme word can be tapped directly',
+    await soundPage.evaluate(() => _slashGameInstance.battle._round.got === 1));
+  await soundPage.close();
 
   // Verify all six guardians from real campaign links. Use the public
   // start buttons on mobile and advance the actual combat engine between
