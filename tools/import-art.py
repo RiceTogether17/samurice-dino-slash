@@ -34,6 +34,32 @@ wet him log bud zip run pet red ten hen tap rat sit cup pot win hot bit mop nut 
 hand gift pond shop shed bath chin stamp stump cake lake gate kite bike rose bone nose rain boat coat goat road moon seed leaf feet""").split()
 
 JOBS = {
+    # Runner assets preserve the legacy box and content footprint.
+    'dino-minion.webp': ('assets/sprites/dino-minion.webp', 'matchframe', ((427, 640), (37, 126, 390, 572))),
+    'spiny-dino.webp': ('assets/sprites/spiny-dino.webp', 'matchframe', ((512, 512), (0, 31, 483, 450))),
+    'shell-dino.webp': ('assets/sprites/shell-dino.webp', 'matchframe', ((512, 512), (18, 104, 478, 468))),
+    'shell-dino-shell.webp': ('assets/sprites/shell-dino-shell.webp', 'matchframe', ((512, 512), (54, 79, 458, 424))),
+    'flying-enemy.webp': ('assets/sprites/flying-enemy.webp', 'matchframe', ((640, 427), (25, 7, 630, 404))),
+    'bomb-minion.webp': ('assets/sprites/bomb-minion.webp', 'matchframe', ((512, 512), (65, 4, 497, 452))),
+    # Matched chibi boss sets, ready for the 768px rendering ceiling.
+    'trex.webp': ('assets/dinosaurs/trex.webp', 'sprite', (768, 768)),
+    'trex-attack.webp': ('assets/dinosaurs/trex-attack.webp', 'sprite', (768, 768)),
+    'trex-hurt.webp': ('assets/dinosaurs/trex-hurt.webp', 'sprite', (768, 768)),
+    'velociraptor.webp': ('assets/dinosaurs/velociraptor.webp', 'sprite', (768, 768)),
+    'velociraptor-attack.webp': ('assets/dinosaurs/velociraptor-attack.webp', 'sprite', (768, 768)),
+    'velociraptor-hurt.webp': ('assets/dinosaurs/velociraptor-hurt.webp', 'sprite', (768, 768)),
+    'brachiosaurus.webp': ('assets/dinosaurs/brachiosaurus.webp', 'sprite', (768, 768)),
+    'brachiosaurus-attack.webp': ('assets/dinosaurs/brachiosaurus-attack.webp', 'sprite', (768, 768)),
+    'brachiosaurus-hurt.webp': ('assets/dinosaurs/brachiosaurus-hurt.webp', 'sprite', (768, 768)),
+    'ankylosaurus.webp': ('assets/dinosaurs/ankylosaurus.webp', 'sprite', (768, 768)),
+    'ankylosaurus-attack.webp': ('assets/dinosaurs/ankylosaurus-attack.webp', 'sprite', (768, 768)),
+    'ankylosaurus-hurt.webp': ('assets/dinosaurs/ankylosaurus-hurt.webp', 'sprite', (768, 768)),
+    'spinosaurus.webp': ('assets/dinosaurs/spinosaurus.webp', 'sprite', (768, 768)),
+    'spinosaurus-attack.webp': ('assets/dinosaurs/spinosaurus-attack.webp', 'sprite', (768, 768)),
+    'spinosaurus-hurt.webp': ('assets/dinosaurs/spinosaurus-hurt.webp', 'sprite', (768, 768)),
+    'dilophosaurus.webp': ('assets/dinosaurs/dilophosaurus.webp', 'sprite', (768, 768)),
+    'dilophosaurus-attack.webp': ('assets/dinosaurs/dilophosaurus-attack.webp', 'sprite', (768, 768)),
+    'dilophosaurus-hurt.webp': ('assets/dinosaurs/dilophosaurus-hurt.webp', 'sprite', (768, 768)),
     **{f'{word}.webp': (f'assets/words/{word}.webp', 'wordcard', (256, 256)) for word in WORD_CARDS},
     # Dino Dash
     'dash-bamboo-body.webp': ('assets/dash/dash-bamboo-body.webp', 'vstrip', 128),
@@ -171,6 +197,14 @@ def main(src):
         im = im.convert('RGBA') if 'A' in im.getbands() else im.convert('RGB')
         if kind == 'sprite':
             save(fit(trim(im), size), out)
+        elif kind == 'matchframe':
+            frame, box = size
+            left, top, right, bottom = box
+            art = trim(im.convert('RGBA'))
+            art.thumbnail((right - left, bottom - top), Image.Resampling.LANCZOS)
+            card = Image.new('RGBA', frame)
+            card.paste(art, (left + (right - left - art.width) // 2, bottom - art.height))
+            save(card, out)
         elif kind == 'wordcard':
             art = trim(im.convert('RGBA'))
             art.thumbnail((232, 232), Image.Resampling.LANCZOS)
