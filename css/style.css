@@ -418,6 +418,7 @@ body {
 #flappyWrapper { container-type: inline-size; }
 #flappyWrapper [hidden] { display: none !important; }
 .fd-pause { top: 14px; left: 64px; }
+.fd-hear { top: 14px; left: 114px; }
 .fd-overlay {
     position: absolute; inset: 0; z-index: 5;
     display: grid; place-items: safe center;
@@ -451,8 +452,8 @@ body {
 .fd-panel button:hover { filter: brightness(1.12); }
 #flappyWrapper button:focus-visible, #flappyCanvas:focus-visible { outline: 3px solid #fff5ae; outline-offset: 2px; }
 .fd-results-score { font-size: 1.16rem; font-weight: 900; }
-@media (min-aspect-ratio: 9/16) {
-    #flappyWrapper { max-width: min(540px, max(340px, 75dvh)); }
+@media (orientation: landscape) {
+    #flappyWrapper { max-width: none; }
 }
 @media (max-height: 480px) {
     .fd-overlay { padding-top: 59px; }
