@@ -1181,6 +1181,7 @@ class SlashGame {
       for (const word of samples) {
         const hear = button(word, () => this.audio.playWord(word), false, words);
         hear.setAttribute('aria-label', `Hear “${word}”`);
+        WordPictures.insert(hear, word, WordPictures.fallbackFor(word));
       }
     }
 
@@ -3389,10 +3390,8 @@ class SlashGame {
       ctx.fillStyle = done ? '#A9F5BE' : current ? UI.THEME.gold : UI.THEME.locked;
       ctx.fillText(`${done ? '✓' : current ? '▶' : '·'}  ${(w.word || '?')}`,
                    wx + 12, wy + wordH / 2);
-      ctx.textAlign = 'right';
-      ctx.font = `${Math.min(15, W * 0.035)}px serif`;
-      ctx.globalAlpha = done ? 1 : 0.75;
-      ctx.fillText(w.hint || '', wx + colW - 12, wy + wordH / 2);
+      ctx.globalAlpha = done ? 1 : 0.85;
+      WordPictures.draw(ctx, w.word, w.hint, wx + colW - 19, wy + wordH / 2, wordH - 4);
       ctx.globalAlpha = 1;
     });
     y += rows * (wordH + 5) + 8;

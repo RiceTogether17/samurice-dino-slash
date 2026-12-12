@@ -29,7 +29,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #         'hstrip'  repeats sideways; size = output height
 #         'vstrip'  repeats top to bottom; size = output width
 #         'paint'   opaque painting; size = output height
+WORD_CARDS = ("""sun map dog fan leg bug pig top net web cat bus hop bed can mud jet fox pen bag hat bat mat man pan wig dig big van kit yak jam
+wet him log bud zip run pet red ten hen tap rat sit cup pot win hot bit mop nut pin lip fix box crab flag frog ship chip fish duck nest
+hand gift pond shop shed bath chin stamp stump cake lake gate kite bike rose bone nose rain boat coat goat road moon seed leaf feet""").split()
+
 JOBS = {
+    **{f'{word}.webp': (f'assets/words/{word}.webp', 'wordcard', (256, 256)) for word in WORD_CARDS},
     # Dino Dash
     'dash-bamboo-body.webp': ('assets/dash/dash-bamboo-body.webp', 'vstrip', 128),
     'dash-bamboo-cap.webp':  ('assets/dash/dash-bamboo-cap.webp', 'sprite', (160, 160)),
@@ -166,6 +171,12 @@ def main(src):
         im = im.convert('RGBA') if 'A' in im.getbands() else im.convert('RGB')
         if kind == 'sprite':
             save(fit(trim(im), size), out)
+        elif kind == 'wordcard':
+            art = trim(im.convert('RGBA'))
+            art.thumbnail((232, 232), Image.Resampling.LANCZOS)
+            card = Image.new('RGBA', size)
+            card.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
+            save(card, out)
         elif kind == 'fallen':
             # the cut end goes to the left: that end was the stump
             save(fit(trim(im), size).transpose(Image.Transpose.FLIP_LEFT_RIGHT), out)
