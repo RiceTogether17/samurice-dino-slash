@@ -379,15 +379,17 @@ class AudioManager {
 
   // ── PUBLIC: Segmented blend sequence then full word ──────────
   // Plays each phoneme 400ms apart, then the whole word 300ms after
-  async playBlendSequence(phonemes, word) {
+  async playBlendSequence(phonemes, word, stillCurrent = () => true) {
     if (this.muted) return;
     const PHONEME_GAP = 420;
     for (let i = 0; i < phonemes.length; i++) {
       await new Promise(r => setTimeout(r, i === 0 ? 0 : PHONEME_GAP));
+      if (!stillCurrent()) return;
       this.playPhoneme(phonemes[i]);
     }
+    if (!word) return;
     await new Promise(r => setTimeout(r, PHONEME_GAP + 200));
-    this.playWord(word);
+    if (stillCurrent()) this.playWord(word);
   }
 
   // ── SFX shortcuts ────────────────────────────────────────────

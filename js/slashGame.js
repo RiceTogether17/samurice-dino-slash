@@ -1046,12 +1046,15 @@ class SlashGame {
     const set = (id, value) => { card.querySelector('#' + id).textContent = value; };
     const art = card.querySelector('#campaignArt');
     const words = card.querySelector('#campaignWords');
+    const model = card.querySelector('#campaignModel');
     const actions = card.querySelector('#campaignActions');
     const retry = kind === 'retry';
     const won = kind === 'won';
     const story = won && stage.isBoss && stage.sentences?.length > 0;
     const stageTag = `World ${stage.world} · Stage ${stage.world}-${stage.local}`;
     words.replaceChildren();
+    model.replaceChildren();
+    model.hidden = true;
     actions.replaceChildren();
     set('campaignStatus', '');
     set('campaignKicker', `${stageTag} · ${this._previewStage ? 'Preview' : stage.journey.label}`);
@@ -1068,7 +1071,9 @@ class SlashGame {
     set('campaignMeta', won
       ? (this._previewStage ? 'Preview complete. No progress or rewards saved.'
         : [stars ? `${stars} of 3 stars` : '', earned ? `+${earned} rice` : ''].filter(Boolean).join(' · '))
-      : retry ? 'Your power-up and full hearts are ready.' : `Collect sounds to power up against ${stage.bossName}.`);
+      : retry ? 'Your power-up and full hearts are ready.'
+        : stage.lessonBlocks ? 'Guardian review: four short parts. Each one tells you what to do.'
+          : `Collect sounds to power up against ${stage.bossName}.`);
     const bg = SLASH_SPRITES[won ? 'victory-golden-harvest' : stage.bg];
     const portrait = SLASH_SPRITES[won ? 'riku-victory' : stage.bossFile.split('~')[0]];
     art.style.backgroundImage = bg ? `url("${bg}")` : '';
@@ -1103,6 +1108,39 @@ class SlashGame {
         const hear = button(word, () => this.audio.playWord(word), false, words);
         hear.setAttribute('aria-label', `Hear “${word}”`);
       }
+    }
+
+    if (!won && !retry && stage.focusedLesson) {
+      const task = stage.activities[0];
+      const demo = stage.words[0];
+      const sounds = PHONICS_DATA.soundsOf(demo);
+      const pos = task === 'first' ? 0 : task === 'last' ? sounds.length - 1 : 1;
+      const shown = sounds.map(sound => `/${sound}/`).join(' ');
+      const rhyme = stage.words[1]?.word;
+      const line = task === 'blend' ? `${shown} → ${demo.word}`
+        : task === 'segment-it' ? `${demo.word} → ${shown}`
+          : task === 'rhyme' ? `${demo.word} rhymes with ${rhyme}.`
+            : `${demo.word} → /${sounds[pos]}/`;
+      const caption = document.createElement('span');
+      caption.textContent = `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
+      model.append(caption);
+      let playId = 0;
+      button('Hear example', () => {
+        const id = ++playId;
+        const current = () => card.open && this.state === 'stage-brief'
+          && this.stageId === stage.id && id === playId && model.contains(caption);
+        if (task === 'blend') this.audio.playBlendSequence(sounds, demo.word, current);
+        else if (task === 'rhyme') this.audio.speak(line);
+        else {
+          this.audio.playWord(demo.word);
+          setTimeout(() => {
+            if (!current()) return;
+            if (task === 'segment-it') this.audio.playBlendSequence(sounds, null, current);
+            else this.audio.playPhoneme(sounds[pos]);
+          }, 640);
+        }
+      }, false, model);
+      model.hidden = false;
     }
 
     let primary;
@@ -1705,8 +1743,6 @@ class SlashGame {
     this._tickAchievementPopup();
     this._syncShellMusic();
     const workStart = isGameplay ? performance.now() : 0;
-    const screenEl = this.canvas.closest('#slashScreen');
-    if (screenEl && screenEl.dataset.gameplay !== String(isGameplay)) screenEl.dataset.gameplay = String(isGameplay);
     switch (this.state) {
       case 'onboarding': this._updateOnboarding(); break; // PHASE 6
       case 'mode-select': this._updateModeSelect(); break;
@@ -3558,8 +3594,6 @@ let _slashGameInstance = null;
 function launchSlashGame(opts = {}) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('slashScreen').classList.add('active');
-  // Request landscape lock (mobile) — ignore if unsupported
-  try { screen.orientation?.lock('landscape').catch(() => {}); } catch (_) {}
   if (!_slashGameInstance) {
     _slashGameInstance = new SlashGame('slashCanvas', 'battleOverlay');
   } else {
@@ -3605,8 +3639,6 @@ function exitSlash() {
     _slashGameInstance.exit();
     _slashGameInstance = null;
   }
-  // Release orientation lock
-  try { screen.orientation?.unlock?.(); } catch (_) {}
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('modeChooser').classList.add('active');
 }

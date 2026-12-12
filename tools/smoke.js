@@ -129,7 +129,8 @@ function check(name, ok, detail = '') {
   await startRun.waitFor();
   check('campaign stage card previews the named skill and has word audio',
     await page.getByRole('heading', { name: 'Rhyme Rice Fields' }).isVisible()
-    && await page.locator('#campaignWords button').count() === 3);
+    && await page.locator('#campaignWords button').count() === 3
+    && await page.getByRole('button', { name: 'Hear example' }).isVisible());
   const relaxed = page.getByRole('button', { name: 'Relaxed mode', exact: true });
   await relaxed.click();
   check('Relaxed mode can be changed before play', await relaxed.getAttribute('aria-pressed') === 'false');
@@ -479,6 +480,72 @@ function check(name, ok, detail = '') {
     check('a preview links back to the player’s own adventure',
       await p2.getByRole('heading', { name: 'First Sound Forest' }).isVisible());
     await p2.close();
+  }
+
+  // Verify both early guardians from a real campaign link. Use the public
+  // start buttons on mobile and advance the actual combat engine between
+  // rounds, rather than assuming the phase data reaches the UI.
+  for (const id of [5, 10]) {
+    const guided = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+    guided.on('pageerror', e => pageErrors.push(String(e)));
+    await guided.goto(`http://127.0.0.1:${port}/index.html?s=${id}`, { waitUntil: 'domcontentloaded' });
+    await guided.getByRole('button', { name: 'Start run' }).tap();
+    await guided.waitForFunction(() => _slashGameInstance.state === 'runner');
+    await guided.evaluate(() => {
+      const g = _slashGameInstance;
+      g._runnerCountdownAge = -1;
+      g.runner.done = true;
+      g.runner.outcome = 'flag';
+    });
+    const begin = guided.getByRole('button', { name: 'Start this part' });
+    const actual = [];
+    for (let block = 0; block < 4; block++) {
+      await begin.waitFor();
+      check(`guardian ${id} announces part ${block + 1} without a rotate overlay`,
+        (await guided.locator('.cb-coach').innerText()).includes(`Part ${block + 1} of 4`)
+        && !await guided.locator('#rotatePrompt').isVisible());
+      await begin.tap();
+      const played = await guided.evaluate(first => {
+        const be = _slashGameInstance.battle;
+        const skills = [];
+        let protectedFromSkip = true;
+        if (first) {
+          be._charge = be._chargeMax;
+          be._streak = 100;
+          be._unleashSpecial();
+          protectedFromSkip = be._lessonSolved === 0 && be.bossHp >= 1 && be.state === 'duel';
+          be._streak = 0;
+          // A coached miss cannot advance a part.
+          be._apply({ correct: false, given: 'wrong', expected: 'sound' });
+          protectedFromSkip &&= be._lessonSolved === 0;
+        }
+        for (let i = 0; i < 3; i++) {
+          if (be.state !== 'duel') return { skills, protectedFromSkip };
+          const round = be._round;
+          skills.push(be._pattern.skill(round));
+          const targets = be._pattern.targets(round).filter(t =>
+            be._pattern.id === 'sound-strike' ? t.idx === round.answerIdx :
+              be._pattern.id === 'echo-duel' ? t.rhymes : true);
+          for (const t of targets) {
+            const result = be._pattern.resolve(round, t.id);
+            if (result?.correct) be._apply(result);
+          }
+          be._freeze = 0;
+          be._age = be._nextRoundAt;
+          be.update(1 / 60);
+        }
+        return { skills, protectedFromSkip, cleared: be._lessonSolved };
+      }, block === 0);
+      actual.push(...played.skills);
+      check(`guardian ${id} part ${block + 1} needs three correct rounds`,
+        played.protectedFromSkip && played.skills.length === 3 && played.cleared === (block + 1) * 3);
+    }
+    const expected = (id === 5 ? ['first', 'last', 'rhyme', 'middle'] : ['blend', 'segment-it', 'blend', 'segment-it'])
+      .flatMap(skill => Array(3).fill(skill));
+    check(`guardian ${id} uses only its announced skill in each block`,
+      actual.join(',') === expected.join(','), actual.join(', '));
+    await guided.getByRole('heading', { name: 'World complete!' }).waitFor();
+    await guided.close();
   }
 
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

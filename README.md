@@ -45,6 +45,17 @@ the guardian offers a rematch with the same runner bonus and full health,
 or an option to replay the trail. A rematch clears the stage normally but
 doesn't count for the uninterrupted speed or no-hit medals.
 
+**Worlds 1 and 2: learn one task, then review it.** World 1 gives first,
+last, rhyme and middle sounds their own stages. World 2 pairs blend and
+segment stages that use the same CVC words (short a/e, then short i/o/u).
+Tap Giri’s example before the run to hear the task. In blending rounds,
+read the sounds in print order and say the word; in segmenting rounds,
+hear the word and split it into its sounds. The first two world guardians
+announce four parts, with three correct rounds per part. A Rice Storm
+can help but cannot skip a part. Relaxed rhyme rounds in these worlds
+hold the choices still and can read them aloud. Later worlds retain their
+existing curriculum.
+
 Each stage = an auto-runner (collect phoneme coins = **segmenting**) + a **boss
 fight where the phonics *is* the fighting**. Sounds arrive on the field as runes
 and you act on them directly — each skill has its own mechanic, not a shared

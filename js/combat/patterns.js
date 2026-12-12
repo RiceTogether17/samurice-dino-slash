@@ -105,22 +105,29 @@
       const phonemes = word.phonemes.slice();
       // Positions are shuffled so the child has to find each sound by
       // reading it, not by sweeping left to right along the row.
-      const slots = shuffle(phonemes.map((_, i) => i));
+      const printBlend = ctx.which === 'blend';
+      const positions = phonemes.map((_, i) => i);
+      const slots = printBlend ? positions : shuffle(positions);
       const runes = phonemes.map((ph, i) => ({
         id: `r${i}`, ph, idx: i, slot: slots[i],
         alive: true, hitFx: 0, x: 0, y: 0, drift: 0,
       }));
-      return { word, phonemes, runes, nextIdx: 0, cursor: 0, skill: 'oral-blend',
+      return { word, phonemes, runes, nextIdx: 0, cursor: 0, printBlend, skill: printBlend ? 'blend' : 'oral-blend',
                speed: 0.10 + (ctx.phase - 1) * 0.05 };
     },
 
     skill(round) { return round.skill; },
 
     instruction(round) {
+      if (round.printBlend) return 'Tap the sounds from left to right, then say the word.';
       return `Slash the sounds of "${round.word.word}" in order.`;
     },
 
-    speak(round, audio) { audio.playWord(round.word.word); },
+    speak(round, audio) {
+      if (!round.printBlend) { audio.playWord(round.word.word); return; }
+      const i = Math.min(round.nextIdx, round.phonemes.length - 1);
+      audio.playPhoneme(root.PHONICS_DATA?.soundOf(round.word, i) || round.phonemes[i]);
+    },
 
     hint(round) {
       const next = round.runes.find(r => r.idx === round.nextIdx && r.alive);
@@ -141,8 +148,13 @@
 
     targets(round) { return round.runes.filter(r => r.alive); },
 
+    _radius(round, L) {
+      return Math.min(Math.max(22, Math.round(L.H * 0.055)),
+        Math.floor(L.field.w / (round.runes.length + 1) * 0.46));
+    },
+
     hitTest(round, x, y, L) {
-      const r = Math.max(22, Math.round(L.H * 0.055));
+      const r = this._radius(round, L);
       for (const t of round.runes) if (t.alive && hitRune(t, x, y, r)) return t.id;
       return null;
     },
@@ -178,7 +190,7 @@
     },
 
     draw(round, ctx, env) {
-      const r = Math.max(22, Math.round(env.H * 0.055));
+      const r = this._radius(round, env);
       // Order track: shows what has been blended and what is still to come.
       ctx.save();
       ctx.font = `900 ${Math.round(r * 0.8)}px "Nunito", system-ui`;
@@ -415,9 +427,11 @@
           : which === 'last' ? phonemes.length - 1
           : Math.floor(phonemes.length / 2);
       }
-      const runes = phonemes.map((ph, i) => ({
-        id: `s${i}`, ph, idx: i,
-        angle: (i / phonemes.length) * TAU, wrongFx: 0,
+      const choices = phonemes.map((_, i) => i).filter(i =>
+        i === answerIdx || (phonemes[i] !== phonemes[answerIdx] && phonemes.indexOf(phonemes[i]) === i));
+      const runes = choices.map((i, slot) => ({
+        id: `s${i}`, ph: phonemes[i], idx: i,
+        angle: (slot / choices.length) * TAU, wrongFx: 0,
         x: 0, y: 0,
       }));
       return { word, phonemes, which, answerIdx, runes, cursor: 0, skill: which,
@@ -451,8 +465,12 @@
 
     targets(round) { return round.runes; },
 
+    _portraitRadius(env) {
+      return Math.min(32, Math.floor(env.W / 11));
+    },
+
     hitTest(round, x, y, L) {
-      const r = Math.max(22, Math.round(L.H * 0.055));
+      const r = L.W < L.H ? this._portraitRadius(L) : Math.max(22, Math.round(L.H * 0.055));
       for (const t of round.runes) if (hitRune(t, x, y, r)) return t.id;
       return null;
     },
@@ -469,6 +487,23 @@
     },
 
     update(round, dt, env) {
+      // Tall, narrow phones use a roomy stationary grid; moving runes
+      // on the old narrow ellipse crossed and hid each other's touch areas.
+      if (env.W < env.H) {
+        const cols = Math.min(4, round.runes.length);
+        const width = env.W * 0.86;
+        const rows = Math.ceil(round.runes.length / cols);
+        const rowGap = this._portraitRadius(env) * 2 + 10;
+        round.runes.forEach((t, i) => {
+          const row = Math.floor(i / cols);
+          const inRow = Math.min(cols, round.runes.length - row * cols);
+          t.x = env.W / 2 + (i % cols - (inRow - 1) / 2) * width / cols;
+          t.y = env.field.y + env.field.h * 0.5 + (row - (rows - 1) / 2) * rowGap;
+          if (t.wrongFx > 0) t.wrongFx--;
+        });
+        if (round.hinted > 0) round.hinted--;
+        return {};
+      }
       // The ring turns, so the answer is not a fixed slot on screen. In
       // relaxed mode it turns slowly rather than stopping, which keeps the
       // scene alive without ever taking the answer away from a slow reader.
@@ -486,22 +521,25 @@
     },
 
     draw(round, ctx, env) {
-      const r = Math.max(22, Math.round(env.H * 0.055));
+      const portrait = env.W < env.H;
+      const r = portrait ? this._portraitRadius(env) : Math.max(22, Math.round(env.H * 0.055));
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.10)';
       ctx.lineWidth = 2;
       const cx = env.W * 0.52, cy = env.field.y + env.field.h * 0.5;
       const rad = Math.min(env.field.w * 0.24, env.field.h * 0.62);
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rad, rad * 0.55, 0, 0, TAU);
-      ctx.stroke();
+      if (!portrait) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rad, rad * 0.55, 0, 0, TAU);
+        ctx.stroke();
+      }
       ctx.restore();
 
       // Runes further "back" on the ellipse draw smaller, so the ring reads
       // as a ring rather than a flat scatter of tiles.
       const sorted = [...round.runes].sort((a, b) => a.y - b.y);
       for (const t of sorted) {
-        const depth = 0.86 + ((t.y - cy) / (rad * 0.55)) * 0.14;
+        const depth = portrait ? 1 : 0.86 + ((t.y - cy) / (rad * 0.55)) * 0.14;
         const show = round.revealed || round.hinted > 0;
         drawRune(ctx, t.x, t.y, r, t.ph, {
           state: t.wrongFx > 0 ? 'wrong'
@@ -553,6 +591,7 @@
         lane: i, t: -i * 0.22, alive: true, judged: false, wrongFx: 0, x: 0, y: 0,
       }));
       return { word, stones, cursor: 0, skill: 'rhyme',
+               calmChoices: !!(ctx.relaxed && (ctx.stage?.focusedLesson || ctx.stage?.lessonBlocks)),
                needed: stones.filter(s => s.rhymes).length, got: 0,
                speed: (0.0035 + (ctx.phase - 1) * 0.0012) };
     },
@@ -560,6 +599,7 @@
     skill(round) { return round.skill; },
 
     instruction(round) {
+      if (round.calmChoices) return `Tap the words that rhyme with "${round.word.word}".`;
       return `Slash the words that rhyme with "${round.word.word}". Let the others fly past.`;
     },
 
@@ -594,8 +634,8 @@
     },
 
     _settled(round) {
-      return round.stones.every(s => s.judged || !s.alive) ||
-             round.got >= round.needed && round.stones.every(s => !s.rhymes || !s.alive);
+      // A rhyme that got away was a miss, not a successful judgement.
+      return round.got >= round.needed;
     },
 
     update(round, dt, env) {
@@ -605,22 +645,28 @@
       for (const t of round.stones) {
         if (t.wrongFx > 0) t.wrongFx--;
         if (!t.alive) continue;
+        if (round.calmChoices) {
+          const cols = Math.min(3, round.stones.length);
+          const row = Math.floor(t.lane / cols);
+          const inRow = Math.min(cols, round.stones.length - row * cols);
+          t.x = env.W / 2 + (t.lane % cols - (inRow - 1) / 2) * (env.W * 0.84 / cols);
+          t.y = env.field.y + env.field.h * (row === 0 ? 0.38 : 0.72);
+          continue;
+        }
         t.t += speed;
         t.x = env.field.x + env.field.w * (1 - Math.max(0, t.t));
         const lanes = round.stones.length;
         t.y = env.field.y + env.field.h * ((t.lane + 0.5) / lanes);
         if (t.t >= 1) {
-          t.alive = false;
-          // Letting a rhyme through is a miss; letting a non-rhyme through is
-          // exactly right, and is the only way to "answer" by not acting.
-          if (t.rhymes && !t.judged) breached = true;
-          else if (!t.rhymes && !t.judged) t.judged = true;
+          if (t.rhymes && !t.judged) {
+            // Give the player another chance to hear/catch the missed rhyme.
+            // Do not count the escape as an answer on the next frame.
+            t.t = -0.12;
+            breached = true;
+          } else { t.alive = false; t.judged = true; }
         }
       }
       if (breached) return { breached: true };
-      if (this._settled(round)) {
-        return { complete: true, expected: round.word.word };
-      }
       return {};
     },
 
@@ -631,7 +677,7 @@
       ctx.textBaseline = 'middle';
       for (const t of round.stones) {
         if (!t.alive) continue;
-        const w = ctx.measureText(t.word).width + 28;
+        const w = Math.min(ctx.measureText(t.word).width + 28, round.calmChoices ? env.W * 0.24 : Infinity);
         t.w = w;
         const show = round.revealed || round.hinted > 0;
         ctx.save();

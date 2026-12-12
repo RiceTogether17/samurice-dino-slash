@@ -245,3 +245,46 @@ test('campaign can lead with the named skill and skips Flash Guard for regular w
   assert.equal(P.build(skillsOf(mixed), sight, { words: mixed.words, orderedSkills: true }).pattern.id, 'flash-guard');
   assert.equal(P.build(skillsOf(mixed), regular, { words: mixed.words, orderedSkills: true }).pattern.id, 'echo-duel');
 });
+
+test('print blending shows sounds left-to-right and the hear cue plays the next sound', () => {
+  const w = { word: 'cat', phonemes: ['c', 'a', 't'] };
+  const round = P.bladeRush.build(w, { which: 'blend', phase: 1 });
+  assert.deepEqual(round.runes.map(r => r.slot), [0, 1, 2]);
+  assert.equal(round.skill, 'blend');
+  const heard = [];
+  const audio = { playPhoneme: p => heard.push(p) };
+  P.bladeRush.speak(round, audio);
+  P.bladeRush.resolve(round, 'r0');
+  P.bladeRush.speak(round, audio);
+  assert.deepEqual(heard, ['c', 'a']);
+  assert.ok(!P.bladeRush.instruction(round).includes('cat'));
+});
+
+test('portrait sound choices do not overlap and offer a repeated sound only once', () => {
+  const w = { word: 'pop', phonemes: ['p', 'o', 'p'] };
+  const round = P.soundStrike.build(w, { which: 'last', phase: 1 });
+  assert.equal(round.runes.filter(r => r.ph === 'p').length, 1);
+  const env = { ...ENV, W: 390, H: 844, field: { x: 62, y: 203, w: 226, h: 287 } };
+  P.soundStrike.update(round, 1 / 60, env);
+  const [a, b] = round.runes;
+  const radius = P.soundStrike._portraitRadius(env);
+  assert.ok(Math.abs(a.x - b.x) > radius * 2);
+  assert.equal(P.soundStrike.hitTest(round, b.x, b.y, env), b.id);
+  assert.ok(P.soundStrike.resolve(round, b.id).correct);
+});
+
+test('a missed rhyme cannot be counted as a correct answer by waiting', () => {
+  const stage = PHONICS_DATA.getStage(3);
+  const round = P.echoDuel.build(stage.words[0], { words: stage.words, stage, relaxed: false, phase: 1 });
+  let misses = 0;
+  for (let i = 0; i < 900; i++) {
+    const ev = P.echoDuel.update(round, 1 / 60, { ...ENV, relaxed: false });
+    if (ev.breached) misses++;
+    assert.ok(!ev.complete);
+  }
+  assert.ok(misses > 0);
+  assert.equal(round.got, 0);
+  const calm = P.echoDuel.build(stage.words[0], { words: stage.words, stage, relaxed: true, phase: 1 });
+  for (let i = 0; i < 900; i++) assert.ok(!P.echoDuel.update(calm, 1 / 60, ENV).breached);
+  assert.ok(calm.stones.every(s => s.alive));
+});

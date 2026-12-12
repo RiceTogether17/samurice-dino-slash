@@ -474,30 +474,6 @@ body {
     cursor: pointer;
 }
 
-/* ── Portrait rotation prompt ───────────────────────────── */
-.rotate-prompt {
-    display: none;
-    position: absolute;
-    inset: 0;
-    z-index: 100;
-    background: rgba(0,0,0,0.92);
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    pointer-events: none;
-}
-.rotate-icon { font-size: 3rem; animation: rotatePulse 1.5s ease-in-out infinite; }
-.rotate-text { color: #fff; font-size: 1.1rem; font-family: 'Nunito', 'Comic Sans MS', system-ui, sans-serif; text-align: center; padding: 0 24px; }
-@keyframes rotatePulse {
-    0%,100% { transform: rotate(0deg)  scale(1); }
-    50%      { transform: rotate(15deg) scale(1.1); }
-}
-/* Show only in portrait AND only when slash game is visible */
-@media (orientation: portrait) {
-    #slashScreen.active .rotate-prompt { display: flex; }
-}
-
 /* ── Shared styles for exit + fullscreen overlay buttons ─── */
 .slash-exit-btn,
 .slash-fs-btn {
@@ -3199,10 +3175,6 @@ body { background: #101b25; }
     .screen.active { animation: none; }
     button { transition: none !important; }
 }
-/* Menus work in either orientation; only the action suggests landscape. */
-@media (orientation: portrait) {
-    #slashScreen.active:not([data-gameplay="true"]) .rotate-prompt { display: none; }
-}
 .dpad-btn { background: rgba(16,35,44,.86); border: 2px solid rgba(242,193,78,.55); box-shadow: 0 4px 0 rgba(5,14,19,.8); }
 .dpad-jump { background: linear-gradient(145deg, #bb4838, #762c28); border-color: #e6bc72; }
 .dpad-slash { background: linear-gradient(145deg, #5f7f8c, #2c4450); border-color: #cfe3ea; }
@@ -3310,3 +3282,7 @@ body { background: #101b25; }
 }
 .campaign-actions button[aria-pressed="true"] { background: #e0eed7; border-color: #5b7751; color: #254c30; }
 .campaign-actions button[aria-pressed="true"]::after { content: ' ✓'; }
+
+.campaign-model { padding: 7px 8px; border-radius: 10px; background: #f5e2b9; }
+.campaign-model span { flex: 1 1 138px; }
+.cb-strip .cb-btn[hidden] { display: none; }

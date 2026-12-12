@@ -68,3 +68,31 @@ test('every guardian in the game looks different', () => {
     if (tint) assert.ok(tints.has(tint), `stage ${s.id} tint "${tint}" is not defined`);
   }
 });
+
+test('the eight early practice stages stick to one activity, with paired CVC word lists', () => {
+  const activities = D.stageList.filter(s => s.world <= 2 && !s.isBoss).map(s => s.activities.join(','));
+  assert.deepEqual(Array.from(activities), ['first', 'last', 'rhyme', 'middle', 'blend', 'segment-it', 'blend', 'segment-it']);
+  for (const id of [6, 8]) {
+    const words = s => D.getStage(s).words.filter(w => !w.reviewOnly).map(w => w.word).join(',');
+    assert.equal(words(id), words(id + 1));
+  }
+});
+
+test('each early guardian block has playable words and only uses taught activities', () => {
+  const patterns = require('../js/combat/patterns.js');
+  for (const id of [5, 10]) {
+    const guardian = D.getStage(id);
+    const taught = new Set(D.stageList.filter(s => s.world === guardian.world && !s.isBoss).flatMap(s => s.activities));
+    assert.equal(guardian.lessonBlocks.length, 4);
+    for (const block of guardian.lessonBlocks) {
+      assert.ok(taught.has(block.skill));
+      const words = guardian.words.filter(w => block.words.includes(w.word));
+      assert.equal(words.length, block.words.length);
+      assert.ok(words.length >= block.rounds);
+      for (const word of words) {
+        const result = patterns.build([block.skill], word, { words, orderedSkills: true });
+        assert.equal(result?.activity, block.skill, `stage ${id} ${word.word}: don't silently switch skills`);
+      }
+    }
+  }
+});
