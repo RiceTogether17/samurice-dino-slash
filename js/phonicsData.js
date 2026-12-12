@@ -116,7 +116,7 @@ PHONICS_DATA.buildStageQuest = function(stage) {
   const target = stage.isBoss ? 'beat the boss gate' : 'open the next path tile';
   const samples = (stage.words || [])
     .slice(0, 3)
-    .map((w) => w.word.toUpperCase())
+    .map((w) => w.word)
     .join(' · ');
 
   return {
@@ -145,12 +145,12 @@ const _EARLY_CVC_AE = [
   _w("rat",["r","a","t"],"🐀"), _w("web",["w","e","b"],"🕸️"),
 ];
 const _EARLY_CVC_IOU = [
-  _w("sit",["s","i","t"],"🪑"), _w("dog",["d","o","g"],"🐶"), _w("cup",["c","u","p"],"☕"),
-  _w("pig",["p","i","g"],"🐷"), _w("pot",["p","o","t"],"🍯"), _w("bug",["b","u","g"],"🐛"),
+  _w("sit",["s","i","t"],""), _w("dog",["d","o","g"],"🐶"), _w("cup",["c","u","p"],""),
+  _w("pig",["p","i","g"],"🐷"), _w("pot",["p","o","t"],""), _w("bug",["b","u","g"],"🐛"),
   _w("win",["w","i","n"],"🏆"), _w("hot",["h","o","t"],"🔥"), _w("run",["r","u","n"],"🏃"),
-  _w("bit",["b","i","t"],"🦷"), _w("mop",["m","o","p"],"🧹"), _w("sun",["s","u","n"],"☀️"),
+  _w("bit",["b","i","t"],""), _w("mop",["m","o","p"],"🧹"), _w("sun",["s","u","n"],"☀️"),
   _w("big",["b","i","g"],"🐘"), _w("nut",["n","u","t"],"🥜"), _w("pin",["p","i","n"],"📌"),
-  _w("lip",["l","i","p"],"💋"), _w("dig",["d","i","g"],"⛏️"), _w("zip",["z","i","p"],"🤐"),
+  _w("lip",["l","i","p"],"👄"), _w("dig",["d","i","g"],"⛏️"), _w("zip",["z","i","p"],"🤐"),
   // Bonus review vocabulary for existing saves. Keep /ks/ out of the
   // beginner blending/segmenting rounds, where we model one sound per tile.
   _w("fix",["f","i","x"],"🔧",{ reviewOnly:true }), _w("box",["b","o","x"],"📦",{ reviewOnly:true }),
@@ -172,21 +172,21 @@ const _WORLD_STAGES = {
       words:[ _w("sun",["s","u","n"],"☀️"), _w("map",["m","a","p"],"🗺️"),
         _w("dog",["d","o","g"],"🐶"), _w("fan",["f","a","n"],"🌬️"),
         _w("leg",["l","e","g"],"🦵"), _w("bug",["b","u","g"],"🐛"),
-        _w("pig",["p","i","g"],"🐷"), _w("top",["t","o","p"],"🔝"),
+        _w("pig",["p","i","g"],"🐷"), _w("top",["t","o","p"],""),
         _w("net",["n","e","t"],"🥅"), _w("web",["w","e","b"],"🕸️") ] },
     { name:"Last Sound Lagoon", pattern:"Last Sounds",
       patternDesc:"Hear the sound a word ENDS with", skill:"Phonemic Awareness",
       activities:["last"], challengeEvery:2, miniName:"Echo Imp", miniFile:"echo-imp",
       words:[ _w("cat",["c","a","t"],"🐱"), _w("bus",["b","u","s"],"🚌"),
         _w("hop",["h","o","p"],"🐸"), _w("bed",["b","e","d"],"🛏️"),
-        _w("can",["c","a","n"],"🥫"), _w("mud",["m","u","d"],"🌧️"),
+        _w("can",["c","a","n"],"🥫"), _w("mud",["m","u","d"],""),
         _w("jet",["j","e","t"],"✈️"), _w("fox",["f","o","x"],"🦊",{reviewOnly:true}),
         _w("pen",["p","e","n"],"🖊️"), _w("bag",["b","a","g"],"👜") ] },
     { name:"Rhyme Rice Fields", pattern:"Rhyming Words",
       patternDesc:"Words that sound the same at the end", skill:"Phonemic Awareness · Rhyme",
       activities:["rhyme"], challengeEvery:2, miniName:"Rhyme Sprite", miniFile:"rhyme-sprite",
       words:[ _w("cat",["c","a","t"],"🐱",{rime:"at"}), _w("hat",["h","a","t"],"🎩",{rime:"at"}),
-        _w("bat",["b","a","t"],"🦇",{rime:"at"}), _w("mat",["m","a","t"],"🟫",{rime:"at"}),
+        _w("bat",["b","a","t"],"🦇",{rime:"at"}), _w("mat",["m","a","t"],"",{rime:"at"}),
         _w("man",["m","a","n"],"🧑",{rime:"an"}), _w("pan",["p","a","n"],"🍳",{rime:"an"}),
         _w("fan",["f","a","n"],"🌬️",{rime:"an"}), _w("can",["c","a","n"],"🥫",{rime:"an"}),
         _w("pig",["p","i","g"],"🐷",{rime:"ig"}), _w("wig",["w","i","g"],"💇",{rime:"ig"}),
@@ -199,8 +199,8 @@ const _WORLD_STAGES = {
       activities:["middle"], challengeEvery:2, miniName:"Glyph Goblin", miniFile:"glyph-goblin",
       words:[ _w("van",["v","a","n"],"🚐"), _w("kit",["k","i","t"],"🧰"),
         _w("yak",["y","a","k"],"🐃"), _w("jam",["j","a","m"],"🍓"),
-        _w("wet",["w","e","t"],"💧"), _w("him",["h","i","m"],"🙋"),
-        _w("log",["l","o","g"],"🪵"), _w("bud",["b","u","d"],"🌱"),
+        _w("wet",["w","e","t"],"💧"), _w("him",["h","i","m"],""),
+        _w("log",["l","o","g"],""), _w("bud",["b","u","d"],"🌱"),
         _w("zip",["z","i","p"],"🤐"), _w("sun",["s","u","n"],"☀️") ] },
     { name:"Sound Smash Showdown", pattern:"Sound Detective Boss",
       patternDesc:"First, last, middle & rhyming sounds — all of it!", skill:"Phonemic Awareness Boss",
@@ -215,7 +215,7 @@ const _WORLD_STAGES = {
         _w("sun",["s","u","n"],"☀️",{rime:"un"}), _w("run",["r","u","n"],"🏃",{rime:"un"}),
         _w("dog",["d","o","g"],"🐶"), _w("pig",["p","i","g"],"🐷"),
         _w("man",["m","a","n"],"🧑",{rime:"an"}), _w("pan",["p","a","n"],"🍳",{rime:"an"}),
-        _w("bed",["b","e","d"],"🛏️"), _w("top",["t","o","p"],"🔝") ] },
+        _w("bed",["b","e","d"],"🛏️"), _w("top",["t","o","p"],"") ] },
   ],
 
   // ════════ WORLD 2 — CVC Blending & Segmenting ════════
@@ -243,9 +243,9 @@ const _WORLD_STAGES = {
       ],
       words:[ _w("cat",["c","a","t"],"🐱"), _w("bed",["b","e","d"],"🛏️"),
         _w("pig",["p","i","g"],"🐷"), _w("dog",["d","o","g"],"🐶"),
-        _w("cup",["c","u","p"],"☕"), _w("man",["m","a","n"],"🧑"),
+        _w("cup",["c","u","p"],""), _w("man",["m","a","n"],"🧑"),
         _w("net",["n","e","t"],"🥅"), _w("win",["w","i","n"],"🏆"),
-        _w("pot",["p","o","t"],"🍯"), _w("bug",["b","u","g"],"🐛") ] },
+        _w("pot",["p","o","t"],""), _w("bug",["b","u","g"],"🐛") ] },
   ],
 
   // ════════ WORLD 3 — Digraphs & Consonant Blends ════════
@@ -256,7 +256,7 @@ const _WORLD_STAGES = {
       words:[ _w("ship",["sh","i","p"],"🚢"), _w("shop",["sh","o","p"],"🏪"),
         _w("shed",["sh","e","d"],"🛖"), _w("fish",["f","i","sh"],"🐟"),
         _w("chip",["ch","i","p"],"🍟"), _w("chat",["ch","a","t"],"💬"),
-        _w("chin",["ch","i","n"],"😀"), _w("much",["m","u","ch"],"🔆") ] },
+        _w("chin",["ch","i","n"],"😀"), _w("much",["m","u","ch"],"") ] },
     { name:"TH & WH Wing", pattern:"Split th and wh words",
       patternDesc:"Split the word into sounds. Keep th or wh together.", skill:"Digraphs",
       activities:["segment-it"], miniName:"Blossom Brachi", miniFile:"mini-w3",
@@ -269,15 +269,15 @@ const _WORLD_STAGES = {
       activities:["blend"], miniName:"Temple Tri", miniFile:"stage-1-tri",
       words:[ _w("clap",["cl","a","p"],"👏"), _w("flag",["fl","a","g"],"🚩"),
         _w("glad",["gl","a","d"],"😄"), _w("plan",["pl","a","n"],"📋"),
-        _w("slip",["sl","i","p"],"🫨"), _w("blob",["bl","o","b"],"🫧"),
-        _w("club",["cl","u","b"],"🃏"), _w("flat",["fl","a","t"],"🛹") ] },
+        _w("slip",["sl","i","p"],""), _w("blob",["bl","o","b"],""),
+        _w("club",["cl","u","b"],""), _w("flat",["fl","a","t"],"🛹") ] },
     { name:"R & S-Blends Ridge", pattern:"Split words with r- and s-blends",
       patternDesc:"Separate the consonant sounds in blends like cr and st.", skill:"Consonant Blends",
       activities:["segment-it"], miniName:"Sakura Stego", miniFile:"stage-2-stego",
       words:[ _w("crab",["cr","a","b"],"🦀"), _w("drip",["dr","i","p"],"💧"),
         _w("frog",["fr","o","g"],"🐸"), _w("grin",["gr","i","n"],"😁"),
         _w("trip",["tr","i","p"],"🧳"), _w("stop",["st","o","p"],"🛑"),
-        _w("snap",["sn","a","p"],"🫰"), _w("spin",["sp","i","n"],"🌀"),
+        _w("snap",["sn","a","p"],""), _w("spin",["sp","i","n"],"🌀"),
         _w("swim",["sw","i","m"],"🏊"), _w("step",["st","e","p"],"👟") ] },
     { name:"Blend Storm Boss", pattern:"Digraph & Blend Boss",
       patternDesc:"Review four ways to read and split digraphs and blends.", skill:"Digraph & Blend Boss",
@@ -290,7 +290,7 @@ const _WORLD_STAGES = {
       ],
       words:[ _w("ship",["sh","i","p"],"🚢"), _w("chat",["ch","a","t"],"💬"),
         _w("that",["th","a","t"],"👆"), _w("clap",["cl","a","p"],"👏"),
-        _w("frog",["fr","o","g"],"🐸"), _w("snap",["sn","a","p"],"🫰"),
+        _w("frog",["fr","o","g"],"🐸"), _w("snap",["sn","a","p"],""),
         _w("step",["st","e","p"],"👟"), _w("thin",["th","i","n"],"📏"),
         _w("flag",["fl","a","g"],"🚩"), _w("grin",["gr","i","n"],"😁") ] },
   ],
@@ -301,15 +301,15 @@ const _WORLD_STAGES = {
       patternDesc:"Find the split spelling: a and silent e in cake.", skill:"Long Vowels · Magic-e",
       activities:["vowel-pattern"], miniName:"Ruin Raptor", miniFile:"mini-w2",
       words:[ _w("cake",["c","a","ke"],"🎂"), _w("lake",["l","a","ke"],"🏞️"),
-        _w("make",["m","a","ke"],"🔨"), _w("bake",["b","a","ke"],"👨‍🍳"),
+        _w("make",["m","a","ke"],""), _w("bake",["b","a","ke"],""),
         _w("gate",["g","a","te"],"🚪"), _w("name",["n","a","me"],"🏷️"),
         _w("game",["g","a","me"],"🎮"), _w("tape",["t","a","pe"],"📼"),
         _w("cane",["c","a","ne"],"🦯"), _w("wave",["w","a","ve"],"🌊") ] },
     { name:"Magic-E Manor · I & O", pattern:"Find the i_e or o_e spelling",
       patternDesc:"Choose the split spelling in words like bike and hope.", skill:"Long Vowels · Magic-e",
       activities:["vowel-pattern"], miniName:"Stone Stego", miniFile:"stage-2-stego", miniTint:"stone",
-      words:[ _w("bike",["b","i","ke"],"🚲"), _w("kite",["k","i","te"],"🪁"),
-        _w("time",["t","i","me"],"⏰"), _w("ride",["r","i","de"],"🛷"),
+      words:[ _w("bike",["b","i","ke"],"🚲"), _w("kite",["k","i","te"],""),
+        _w("time",["t","i","me"],"⏰"), _w("ride",["r","i","de"],""),
         _w("hope",["h","o","pe"],"🕊️"), _w("rose",["r","o","se"],"🌹",{sounds:["r","long_o","z"]}),
         _w("note",["n","o","te"],"🎵"), _w("bone",["b","o","ne"],"🦴"),
         _w("hole",["h","o","le"],"🕳️"), _w("nose",["n","o","se"],"👃",{sounds:["n","long_o","z"]}) ] },
@@ -317,7 +317,7 @@ const _WORLD_STAGES = {
       patternDesc:"Find the vowel team in rain, play, feet and leaf.", skill:"Long Vowels · Vowel Teams",
       activities:["vowel-pattern"], miniName:"Relic Ptero", miniFile:"stage-3-ptera", miniTint:"relic",
       words:[ _w("rain",["r","ai","n"],"🌧️",{rime:"ain"}), _w("pain",["p","ai","n"],"🤕",{rime:"ain"}),
-        _w("play",["pl","ay"],"🛝",{rime:"ay"}), _w("day",["d","ay"],"📅",{rime:"ay"}),
+        _w("play",["pl","ay"],"",{rime:"ay"}), _w("day",["d","ay"],"📅",{rime:"ay"}),
         _w("feet",["f","ee","t"],"🦶",{rime:"eet"}), _w("seed",["s","ee","d"],"🌱",{rime:"eed"}),
         _w("leaf",["l","ea","f"],"🍃",{rime:"eaf"}), _w("read",["r","ea","d"],"📖",{rime:"ead", reviewOnly:true}) ] },
     { name:"Vowel Team Vale · O", pattern:"Find oa, igh or oo",
@@ -327,7 +327,7 @@ const _WORLD_STAGES = {
         _w("goat",["g","oa","t"],"🐐",{rime:"oat"}), _w("road",["r","oa","d"],"🛣️"),
         _w("light",["l","igh","t"],"💡",{rime:"ight"}), _w("night",["n","igh","t"],"🌙",{rime:"ight"}),
         _w("moon",["m","oo","n"],"🌕",{rime:"oon"}), _w("soon",["s","oo","n"],"⏳",{rime:"oon"}),
-        _w("food",["f","oo","d"],"🍔") ] },
+        _w("food",["f","oo","d"],"") ] },
     { name:"Long Vowel Boss", pattern:"Long Vowel Boss",
       patternDesc:"Review split spellings and vowel teams, one group at a time.", skill:"Long Vowel Boss",
       activities:["vowel-pattern"],
@@ -340,7 +340,7 @@ const _WORLD_STAGES = {
       words:[ _w("cake",["c","a","ke"],"🎂"), _w("bike",["b","i","ke"],"🚲"),
         _w("hope",["h","o","pe"],"🕊️"), _w("rain",["r","ai","n"],"🌧️",{rime:"ain"}),
         _w("boat",["b","oa","t"],"⛵",{rime:"oat"}), _w("feet",["f","ee","t"],"🦶"),
-        _w("kite",["k","i","te"],"🪁"), _w("rose",["r","o","se"],"🌹",{sounds:["r","long_o","z"]}),
+        _w("kite",["k","i","te"],""), _w("rose",["r","o","se"],"🌹",{sounds:["r","long_o","z"]}),
         _w("goat",["g","oa","t"],"🐐",{rime:"oat"}), _w("light",["l","igh","t"],"💡") ] },
   ],
 
@@ -349,9 +349,9 @@ const _WORLD_STAGES = {
     { name:"Sight Word Summit I", pattern:"Read the whole word",
       patternDesc:"Read and recognise whole words such as the, was and said.", skill:"Sight Words",
       activities:["sight-word"], challengeEvery:1, miniName:"Terrace Pachy", miniFile:"stage-5-pachy",
-      words:[ _w("the",["th","e"],"📘",{sight:true}), _w("was",["w","a","s"],"⏪",{sight:true}),
+      words:[ _w("the",["th","e"],"📘",{sight:true}), _w("was",["w","a","s"],"",{sight:true}),
         _w("said",["s","ai","d"],"🗣️",{sight:true}), _w("you",["y","ou"],"🫵",{sight:true}),
-        _w("are",["ar","e"],"〰️",{sight:true}), _w("for",["f","or"],"🎁",{sight:true}),
+        _w("are",["ar","e"],"",{sight:true}), _w("for",["f","or"],"🎁",{sight:true}),
         _w("to",["t","oo"],"➡️",{sight:true}), _w("he",["h","e"],"👦",{sight:true}) ] },
     { name:"Sight Word Summit II", pattern:"Read the whole word",
       patternDesc:"Read and recognise whole words such as have, they and come.", skill:"Sight Words",
@@ -366,15 +366,15 @@ const _WORLD_STAGES = {
       words:[ _w("ball",["b","all"],"⚽",{rime:"all"}), _w("call",["c","all"],"📞",{rime:"all"}),
         _w("fall",["f","all"],"🍂",{rime:"all"}), _w("wall",["w","all"],"🧱",{rime:"all"}),
         _w("ring",["r","ing"],"💍",{rime:"ing"}), _w("king",["k","ing"],"👑",{rime:"ing"}),
-        _w("sing",["s","ing"],"🎤",{rime:"ing"}), _w("wing",["w","ing"],"🪽",{rime:"ing"}),
+        _w("sing",["s","ing"],"🎤",{rime:"ing"}), _w("wing",["w","ing"],"",{rime:"ing"}),
         _w("duck",["d","u","ck"],"🦆",{rime:"uck"}), _w("luck",["l","u","ck"],"🍀",{rime:"uck"}) ] },
     { name:"Word Family Falls II", pattern:"Split the ending sounds",
       patternDesc:"Separate the sounds in the ending of jump, hand and nest.", skill:"Word Families · Final Blends",
       activities:["segment-it"], challengeEvery:2, miniName:"Summit Spino", miniFile:"stage-5-spino", miniTint:"frost",
-      words:[ _w("jump",["j","u","mp"],"🤸",{rime:"ump"}), _w("bump",["b","u","mp"],"💥",{rime:"ump"}),
+      words:[ _w("jump",["j","u","mp"],"🤸",{rime:"ump"}), _w("bump",["b","u","mp"],"",{rime:"ump"}),
         _w("dump",["d","u","mp"],"🚮",{rime:"ump"}), _w("hand",["h","a","nd"],"✋",{rime:"and"}),
         _w("band",["b","a","nd"],"🎸",{rime:"and"}), _w("land",["l","a","nd"],"🏝️",{rime:"and"}),
-        _w("nest",["n","e","st"],"🪺",{rime:"est"}), _w("best",["b","e","st"],"🏅",{rime:"est"}) ] },
+        _w("nest",["n","e","st"],"",{rime:"est"}), _w("best",["b","e","st"],"🏅",{rime:"est"}) ] },
     { name:"Power Word Boss", pattern:"Sight & Family Boss",
       patternDesc:"Review whole words, rhymes and words with blends at the end.", skill:"Sight & Family Boss",
       activities:["sight-word", "rhyme", "segment-it"], challengeEvery:1,
@@ -384,7 +384,7 @@ const _WORLD_STAGES = {
         { skill:"rhyme", title:"Match the word families", words:["ball", "call", "ring", "king", "duck", "luck"] },
         { skill:"segment-it", title:"Split the ending sounds", words:["jump", "bump", "hand", "band", "nest", "best"] },
       ],
-      words:[ _w("the",["th","e"],"📘",{sight:true}), _w("was",["w","a","s"],"⏪",{sight:true}),
+      words:[ _w("the",["th","e"],"📘",{sight:true}), _w("was",["w","a","s"],"",{sight:true}),
         _w("said",["s","ai","d"],"🗣️",{sight:true}), _w("have",["h","a","ve"],"🤲",{sight:true}),
         _w("they",["th","ey"],"👥",{sight:true}), _w("ball",["b","all"],"⚽",{rime:"all"}),
         _w("call",["c","all"],"📞",{rime:"all"}), _w("ring",["r","ing"],"💍",{rime:"ing"}),
@@ -397,9 +397,9 @@ const _WORLD_STAGES = {
       patternDesc:"Say the word, then split it into two spoken beats.", skill:"Multisyllabic · Syllables",
       activities:["syllable-split"], miniName:"Ash Dilo", miniFile:"stage-6-dilo", miniTint:"ash",
       words:[ _w("robot",["ro","bot"],"🤖"), _w("tiger",["ti","ger"],"🐯"),
-        _w("sunset",["sun","set"],"🌇"), _w("muffin",["muf","fin"],"🧁"),
+        _w("sunset",["sun","set"],"🌇"), _w("muffin",["muf","fin"],""),
         _w("rabbit",["rab","bit"],"🐰"), _w("napkin",["nap","kin"],"🧻"),
-        _w("basket",["bas","ket"],"🧺"), _w("picnic",["pic","nic"],"🧺") ] },
+        _w("basket",["bas","ket"],"🧺"), _w("picnic",["pic","nic"],"") ] },
     { name:"Compound Crater", pattern:"Find both smaller words",
       patternDesc:"Split a compound word into two words, like cup and cake.", skill:"Multisyllabic · Compounds",
       activities:["compound-split"], miniName:"Cinder Dilo", miniFile:"mini-w6",
@@ -417,7 +417,7 @@ const _WORLD_STAGES = {
     { name:"Expert Blend Bluff", pattern:"Blend every sound",
       patternDesc:"Read longer words with consonant blends and digraphs.", skill:"Advanced Blends",
       activities:["blend"], miniName:"Obsidian Dilo", miniFile:"mini-w6", miniTint:"obsidian",
-      words:[ _w("crash",["cr","a","sh"],"💥"), _w("blend",["bl","e","nd"],"🌀"),
+      words:[ _w("crash",["cr","a","sh"],""), _w("blend",["bl","e","nd"],"🌀"),
         _w("stomp",["st","o","mp"],"🦶"), _w("chest",["ch","e","st"],"📦"),
         _w("sprint",["spr","i","nt"],"🏃"), _w("shrub",["shr","u","b"],"🌿"),
         _w("crisp",["cr","i","sp"],"🍪"), _w("thrust",["thr","u","st"],"🚀") ] },
@@ -432,8 +432,8 @@ const _WORLD_STAGES = {
       ],
       words:[ _w("cake",["c","a","ke"],"🎂"), _w("frog",["fr","o","g"],"🐸"),
         _w("robot",["ro","bot"],"🤖"), _w("the",["th","e"],"📘",{sight:true}),
-        _w("crash",["cr","a","sh"],"💥"), _w("ship",["sh","i","p"],"🚢"),
-        _w("jump",["j","u","mp"],"🤸",{rime:"ump"}), _w("bump",["b","u","mp"],"💥",{rime:"ump"}),
+        _w("crash",["cr","a","sh"],""), _w("ship",["sh","i","p"],"🚢"),
+        _w("jump",["j","u","mp"],"🤸",{rime:"ump"}), _w("bump",["b","u","mp"],"",{rime:"ump"}),
         _w("volcano",["vol","ca","no"],"🌋"), _w("light",["l","igh","t"],"💡"),
         _w("blend",["bl","e","nd"],"🌀") ] },
   ],
@@ -454,8 +454,8 @@ const _WORLD_STAGES = {
     w('duck','d u ck','🦆'), w('sing','s i ng','🎵'), ...oldShCh.words.slice(1).filter(x => x.word !== 'chip'),
     ...oldThWh.words.slice(1).filter(x => x.word !== 'when')];
   const both = [w('stamp','s t a m p','📮'), w('blend','b l e n d','🔄'), w('print','p r i n t','🖨️'),
-    w('stomp','s t o m p','🦶'), w('stump','s t u m p','🪵'), w('clamp','c l a m p','🔧'),
-    w('crest','c r e s t','🌊'), w('spent','s p e n t','🪙')];
+    w('stomp','s t o m p','🦶'), w('stump','s t u m p',''), w('clamp','c l a m p','🔧'),
+    w('crest','c r e s t',''), w('spent','s p e n t','')];
   const set = (target, name, pattern, patternDesc, skill, activity, words) =>
     Object.assign(target, { name, pattern, patternDesc, skill, activities:[activity], words });
 
@@ -497,18 +497,34 @@ PHONICS_DATA.letterBridge = [
 // `sounds` (rose and nose: the s says /z/).
 const _LONG_VOWEL = { a: 'long_a', e: 'long_e', i: 'long_i', o: 'long_o', u: 'long_u' };
 const _VOWEL_TEAM = { ai: 'long_a', ay: 'long_a', ee: 'long_e', ea: 'long_e', oa: 'long_o', igh: 'long_i' };
+const _SHORT_OO = new Set([
+  'book', 'brook', 'cook', 'crook', 'foot', 'good', 'hood', 'hook', 'look',
+  'nook', 'rook', 'shook', 'stood', 'took', 'wood', 'wool',
+]);
+
+// Return the stored vowel tile index for a split spelling, not a new word
+// segmentation. Keep the original tile indices for save/review compatibility.
+function _splitVowelIndex(w) {
+  const ph = w?.phonemes;
+  if (w?.sight || !ph || ph.length < 2) return -1;
+  const vowel = ph.length - 2, last = ph[vowel + 1];
+  return /^[bcdfgjklmnprstvz]e$/.test(last) && _LONG_VOWEL[ph[vowel]]
+    && String(w.word).endsWith(ph[vowel] + last) ? vowel : -1;
+}
+
 PHONICS_DATA.soundsOf = function (w) {
   if (!w || !Array.isArray(w.phonemes)) return [];
   if (Array.isArray(w.sounds)) return w.sounds;
   const ph = w.phonemes;
   if (w.sight) return ph.slice();
-  const out = ph.map(p => _VOWEL_TEAM[p] || p);
-  // Magic-e, split as c · a · ke: the vowel says its name, the e is silent.
-  const n = ph.length, last = ph[n - 1];
-  if (n >= 2 && /^[bcdfgjklmnprstvz]e$/.test(last) && _LONG_VOWEL[ph[n - 2]]
-      && String(w.word).endsWith(ph[n - 2] + last)) {
-    out[n - 2] = _LONG_VOWEL[ph[n - 2]];
-    out[n - 1] = last[0] === 'c' ? 'k' : last[0];
+  const out = ph.map(p => p === 'oo' ? (_SHORT_OO.has(w.word) ? 'short_oo' : 'long_oo')
+    : p === 'ə' ? 'schwa' : _VOWEL_TEAM[p] || p);
+  // Magic-e, stored as c · a · ke: the vowel says its name, the e is silent.
+  const vowel = _splitVowelIndex(w);
+  if (vowel >= 0) {
+    out[vowel] = _LONG_VOWEL[ph[vowel]];
+    const consonant = ph[vowel + 1][0];
+    out[vowel + 1] = consonant === 'c' ? 'k' : consonant;
   }
   return out;
 };
@@ -711,11 +727,11 @@ PHONICS_DATA.endlessTiers = [
   {
     label: "Short Vowels", minDist: 200,
     words: [
-      { word:"sit",  phonemes:["s","i","t"],  hint:"🪑" },
+      { word:"sit",  phonemes:["s","i","t"],  hint:"" },
       { word:"big",  phonemes:["b","i","g"],  hint:"🐘" },
       { word:"dog",  phonemes:["d","o","g"],  hint:"🐶" },
       { word:"hop",  phonemes:["h","o","p"],  hint:"🐸" },
-      { word:"cup",  phonemes:["c","u","p"],  hint:"☕" },
+      { word:"cup",  phonemes:["c","u","p"],  hint:"" },
       { word:"run",  phonemes:["r","u","n"],  hint:"🏃" },
       { word:"bug",  phonemes:["b","u","g"],  hint:"🐛" },
       { word:"mix",  phonemes:["m","i","x"],  hint:"🥣" },
@@ -729,7 +745,7 @@ PHONICS_DATA.endlessTiers = [
       { word:"clap",  phonemes:["cl","a","p"],   hint:"👏" },
       { word:"flag",  phonemes:["fl","a","g"],   hint:"🚩" },
       { word:"frog",  phonemes:["fr","o","g"],   hint:"🐸" },
-      { word:"snap",  phonemes:["sn","a","p"],   hint:"🫰" },
+      { word:"snap",  phonemes:["sn","a","p"],   hint:"" },
       { word:"step",  phonemes:["st","e","p"],   hint:"👟" },
       { word:"trip",  phonemes:["tr","i","p"],   hint:"🧳" },
       { word:"crab",  phonemes:["cr","a","b"],   hint:"🦀" },
@@ -759,7 +775,7 @@ PHONICS_DATA.endlessTiers = [
       { word:"cake",  phonemes:["c","a","ke"],   hint:"🎂" },
       { word:"lake",  phonemes:["l","a","ke"],   hint:"🏞️" },
       { word:"bike",  phonemes:["b","i","ke"],   hint:"🚲" },
-      { word:"kite",  phonemes:["k","i","te"],   hint:"🪁" },
+      { word:"kite",  phonemes:["k","i","te"],   hint:"" },
       { word:"hope",  phonemes:["h","o","pe"],   hint:"🕊️" },
       { word:"rose",  phonemes:["r","o","se"],   hint:"🌹" },
       { word:"cube",  phonemes:["c","u","be"],   hint:"🎲" },
@@ -795,7 +811,7 @@ PHONICS_DATA.endlessTiers = [
   {
     label: "Expert Mix", minDist: 2600,
     words: [
-      { word:"crash",  phonemes:["cr","a","sh"],    hint:"💥" },
+      { word:"crash",  phonemes:["cr","a","sh"],    hint:"" },
       { word:"blend",  phonemes:["bl","e","nd"],    hint:"🌀" },
       { word:"stomp",  phonemes:["st","o","mp"],    hint:"🦶" },
       { word:"chest",  phonemes:["ch","e","st"],    hint:"📦" },
@@ -858,7 +874,7 @@ PHONICS_DATA.dailySets = [
   { theme:"Blends!", emoji:"💥", wordObjs:[
     { word:"clap",  phonemes:["cl","a","p"],  hint:"👏" },
     { word:"frog",  phonemes:["fr","o","g"],  hint:"🐸" },
-    { word:"snap",  phonemes:["sn","a","p"],  hint:"🫰" },
+    { word:"snap",  phonemes:["sn","a","p"],  hint:"" },
     { word:"step",  phonemes:["st","e","p"],  hint:"👟" },
     { word:"crab",  phonemes:["cr","a","b"],  hint:"🦀" },
     { word:"spin",  phonemes:["sp","i","n"],  hint:"🌀" },
@@ -879,9 +895,9 @@ PHONICS_DATA.dailySets = [
     { word:"hen",   phonemes:["h","e","n"],   hint:"🐔" },
     { word:"pen",   phonemes:["p","e","n"],   hint:"🖊️" },
   ]},
-  { theme:"Short-I", emoji:"🪑", wordObjs:[
-    { word:"sit",   phonemes:["s","i","t"],   hint:"🪑" },
-    { word:"bit",   phonemes:["b","i","t"],   hint:"🦷" },
+  { theme:"Short-I", emoji:"🔤", wordObjs:[
+    { word:"sit",   phonemes:["s","i","t"],   hint:"" },
+    { word:"bit",   phonemes:["b","i","t"],   hint:"" },
     { word:"win",   phonemes:["w","i","n"],   hint:"🏆" },
     { word:"dig",   phonemes:["d","i","g"],   hint:"⛏️" },
     { word:"pig",   phonemes:["p","i","g"],   hint:"🐷" },
@@ -891,29 +907,29 @@ PHONICS_DATA.dailySets = [
     { word:"hot",   phonemes:["h","o","t"],   hint:"🔥" },
     { word:"dog",   phonemes:["d","o","g"],   hint:"🐶" },
     { word:"hop",   phonemes:["h","o","p"],   hint:"🐸" },
-    { word:"log",   phonemes:["l","o","g"],   hint:"🪵" },
+    { word:"log",   phonemes:["l","o","g"],   hint:"" },
     { word:"dot",   phonemes:["d","o","t"],   hint:"⚫" },
-    { word:"pot",   phonemes:["p","o","t"],   hint:"🍯" },
+    { word:"pot",   phonemes:["p","o","t"],   hint:"" },
   ]},
   { theme:"Short-U", emoji:"☕", wordObjs:[
-    { word:"cup",   phonemes:["c","u","p"],   hint:"☕" },
+    { word:"cup",   phonemes:["c","u","p"],   hint:"" },
     { word:"bug",   phonemes:["b","u","g"],   hint:"🐛" },
     { word:"fun",   phonemes:["f","u","n"],   hint:"🎉" },
     { word:"run",   phonemes:["r","u","n"],   hint:"🏃" },
     { word:"sun",   phonemes:["s","u","n"],   hint:"☀️" },
-    { word:"mud",   phonemes:["m","u","d"],   hint:"🌧️" },
+    { word:"mud",   phonemes:["m","u","d"],   hint:"" },
   ]},
   { theme:"Long-A", emoji:"🎂", wordObjs:[
     { word:"cake",  phonemes:["c","a","ke"],  hint:"🎂" },
     { word:"lake",  phonemes:["l","a","ke"],  hint:"🏞️" },
-    { word:"bake",  phonemes:["b","a","ke"],  hint:"👨‍🍳" },
+    { word:"bake",  phonemes:["b","a","ke"],  hint:"" },
     { word:"rake",  phonemes:["r","a","ke"],  hint:"🍂" },
     { word:"wake",  phonemes:["w","a","ke"],  hint:"⏰" },
-    { word:"make",  phonemes:["m","a","ke"],  hint:"🔨" },
+    { word:"make",  phonemes:["m","a","ke"],  hint:"" },
   ]},
   { theme:"Long-I", emoji:"🚲", wordObjs:[
     { word:"bike",  phonemes:["b","i","ke"],  hint:"🚲" },
-    { word:"kite",  phonemes:["k","i","te"],  hint:"🪁" },
+    { word:"kite",  phonemes:["k","i","te"],  hint:"" },
     { word:"rice",  phonemes:["r","i","ce"],  hint:"🍚" },
     { word:"nice",  phonemes:["n","i","ce"],  hint:"😊" },
     { word:"dice",  phonemes:["d","i","ce"],  hint:"🎲" },
@@ -936,11 +952,11 @@ PHONICS_DATA.dailySets = [
     { word:"chat",  phonemes:["ch","a","t"],  hint:"💬" },
   ]},
   { theme:"Expert Mix", emoji:"🌋", wordObjs:[
-    { word:"crash",  phonemes:["cr","a","sh"],   hint:"💥" },
+    { word:"crash",  phonemes:["cr","a","sh"],   hint:"" },
     { word:"blend",  phonemes:["bl","e","nd"],   hint:"🌀" },
     { word:"stomp",  phonemes:["st","o","mp"],   hint:"🦶" },
     { word:"chest",  phonemes:["ch","e","st"],   hint:"📦" },
-    { word:"snap",   phonemes:["sn","a","p"],    hint:"🫰" },
+    { word:"snap",   phonemes:["sn","a","p"],    hint:"" },
     { word:"shrimp", phonemes:["shr","i","mp"],  hint:"🦐" },
   ]},
   { theme:"CK Endings", emoji:"🦆", wordObjs:[
@@ -956,7 +972,7 @@ PHONICS_DATA.dailySets = [
     { word:"king",  phonemes:["k","i","ng"],  hint:"👑" },
     { word:"song",  phonemes:["s","o","ng"],  hint:"🎵" },
     { word:"long",  phonemes:["l","o","ng"],  hint:"📏" },
-    { word:"wing",  phonemes:["w","i","ng"],  hint:"🪽" },
+    { word:"wing",  phonemes:["w","i","ng"],  hint:"" },
     { word:"sing",  phonemes:["s","i","ng"],  hint:"🎤" },
   ]},
   { theme:"Final Blends", emoji:"🐜", wordObjs:[
@@ -994,23 +1010,23 @@ PHONICS_DATA.getEndlessWords = function(distMeters) {
   return pool;
 };
 
+// Keep the stored tile, displayed grapheme, and spoken sound separate.
+PHONICS_DATA.getRunnerCoinTiles = function (w) {
+  if (w.sight) return [{ phoneme: w.word, label: w.word, phIdx: 0, sight: true }];
+  const vowel = _splitVowelIndex(w);
+  const sounds = PHONICS_DATA.soundsOf(w);
+  return w.phonemes.map((phoneme, phIdx) => {
+    const label = vowel < 0 ? phoneme : phIdx === vowel ? phoneme + '_e'
+      : phIdx === vowel + 1 ? phoneme[0] : phoneme;
+    return { phoneme, label, sound: sounds[phIdx] || phoneme, phIdx };
+  });
+};
+
 // Campaign helpers (stageId is the global 1..30 id)
 PHONICS_DATA.getRunnerCoins = function(stageId) {
   const stage = PHONICS_DATA.stageList[stageId - 1];
-  const selected = stage.words.slice(0, 5);
-  const coins = [];
-  selected.forEach((w, wIdx) => {
-    // Sight words are collected as one whole-word coin (recognise on sight),
-    // every other word is broken into its phoneme coins.
-    if (w.sight) {
-      coins.push({ phoneme: w.word, wordId: wIdx, phIdx: 0, hint: w.hint, word: w.word, sight: true });
-    } else {
-      w.phonemes.forEach((ph, pIdx) => {
-        coins.push({ phoneme: ph, wordId: wIdx, phIdx: pIdx, hint: w.hint, word: w.word });
-      });
-    }
-  });
-  return coins;
+  return stage.words.slice(0, 5).flatMap((w, wordId) => PHONICS_DATA.getRunnerCoinTiles(w)
+    .map(tile => ({ ...tile, wordId, hint: w.hint, word: w.word })));
 };
 
 PHONICS_DATA.getBattleWords = function(stageId) {

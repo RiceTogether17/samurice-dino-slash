@@ -44,14 +44,83 @@ test('a long vowel sounds long: magic-e and vowel teams use the long recordings'
   assert.equal(JSON.stringify(D.soundsOf(by('said'))), '["s","ai","d"]', 'said is a sight word');
 });
 
-test('every sound in the long-vowel world has a recording (or a spoken fallback for oo)', () => {
+test('every sound in the long-vowel world has a recording or is a consonant blend', () => {
   for (const s of D.stageList.filter(st => st.world === 4)) {
     for (const w of s.words) {
       D.soundsOf(w).forEach((snd, i) => {
-        const ok = recorded.has(snd) || snd === 'oo' || /^[a-z]{2,3}$/.test(snd) && /^(?:[bcdfghjklmnpqrstvwxyz]+)$/.test(snd);
+        const ok = recorded.has(snd) || /^[a-z]{2,3}$/.test(snd) && /^(?:[bcdfghjklmnpqrstvwxyz]+)$/.test(snd);
         assert.ok(ok, `stage ${s.id} "${w.word}" tile ${w.phonemes[i]} plays "${snd}", which has no recording`);
       });
     }
+  }
+});
+
+test('split-spelling runner labels keep the silent e with its vowel, not the consonant', () => {
+  const split = D.stageList.filter(stage => stage.world === 4)
+    .flatMap(stage => stage.words)
+    .filter(word => /[aio]_e/.test(word.vowelPattern?.text || ''));
+  assert.ok(split.length >= 20);
+  for (const word of split) {
+    const raw = [...word.phonemes];
+    const tiles = D.getRunnerCoinTiles(word);
+    const vowel = raw.length - 2;
+    assert.deepEqual(Array.from(tiles, tile => tile.phoneme), raw, word.word);
+    assert.equal(tiles[vowel].label, word.vowelPattern.text, word.word);
+    assert.equal(tiles[vowel].sound, 'long_' + raw[vowel], word.word);
+    assert.equal(tiles[vowel + 1].label, raw[vowel + 1][0], word.word);
+    assert.ok(Array.from(tiles).every(tile => !tile.label.endsWith('e') || /_e$/.test(tile.label)), word.word);
+    assert.deepEqual([...word.phonemes], raw, word.word);
+  }
+
+  // Run through the actual handcrafted route builder too. A data-only fix
+  // used to leave the visible builder using its own unprocessed letters.
+  const { STAGE_LAYOUTS } = loadScript('js/levels/stageLayouts.js', { capture: ['STAGE_LAYOUTS'] });
+  const { generateRunnerLevel } = loadScript('js/runnerEngine.js', {
+    capture: ['generateRunnerLevel'], STAGE_LAYOUTS, PHONICS_DATA: D,
+  });
+  const cake = generateRunnerLevel(D.getStage(16), 520, {}).coins.filter(tile => tile.word === 'cake');
+  assert.deepEqual(Array.from(cake, tile => tile.label), ['c', 'a_e', 'k']);
+  assert.deepEqual(Array.from(cake, tile => tile.sound), ['c', 'long_a', 'k']);
+  const rose = D.getStage(17).words.find(word => word.word === 'rose');
+  assert.deepEqual(Array.from(D.getRunnerCoinTiles(rose), tile => tile.label), ['r', 'o_e', 's']);
+  assert.deepEqual(Array.from(D.getRunnerCoinTiles(rose), tile => tile.sound), ['r', 'long_o', 'z']);
+});
+
+test('oo, aw and schwa use the supplied recordings rather than the device voice', async () => {
+  const moon = D.getStage(19).words.find(word => word.word === 'moon');
+  assert.deepEqual(Array.from(D.soundsOf(moon)), ['m', 'long_oo', 'n']);
+  assert.deepEqual(Array.from(D.soundsOf({ word: 'book', phonemes: ['b', 'oo', 'k'] })),
+    ['b', 'short_oo', 'k']);
+  assert.deepEqual(Array.from(D.soundsOf({ word: 'dawn', phonemes: ['d', 'aw', 'n'] })),
+    ['d', 'aw', 'n']);
+  assert.deepEqual(Array.from(D.soundsOf({ word: 'a', phonemes: ['ə'] })), ['schwa']);
+  const manifest = JSON.parse(fs.readFileSync('assets/audio/manifest.json', 'utf8'));
+  for (const sound of ['long_oo', 'short_oo', 'aw', 'schwa']) {
+    assert.ok(manifest.files.includes('phonemes/' + sound + '.mp3'), sound);
+    assert.ok(recorded.has(sound), sound);
+  }
+  const { AudioManager } = loadScript('js/audioManager.js', { capture: ['AudioManager'], PHONICS_DATA: D });
+  const audio = Object.create(AudioManager.prototype);
+  const loaded = [], played = [];
+  audio._preload = (key, url) => loaded.push([key, url]);
+  audio._playBuffer = key => (played.push(key), true);
+  audio._speak = () => assert.fail('used the device voice for a recorded phoneme');
+  await audio.preloadStage(19);
+  assert.ok(loaded.some(([key, url]) => key === 'ph_long_oo'
+    && url === 'assets/audio/phonemes/long_oo.mp3'));
+  [...D.soundsOf(moon), 'short_oo', 'aw', 'ə'].forEach(sound => audio.playPhoneme(sound));
+  assert.deepEqual(played, ['ph_m', 'ph_long_oo', 'ph_n', 'ph_short_oo', 'ph_aw', 'ph_schwa']);
+});
+
+test('misleading emoji hints are absent from stage, Endless and daily word banks', () => {
+  const absent = new Set('top mud bit pot sit cup ride make bake food mat him much are was club slip crest spent picnic muffin crash bump'.split(' '));
+  const modern = new Set('🫨 🫰 🫧 🪽 🪺 🛝 🪁 🪵 🪑 🪙'.split(' '));
+  const allWords = [...D.stageList.flatMap(stage => stage.words),
+    ...D.endlessTiers.flatMap(tier => tier.words), ...D.dailySets.flatMap(set => set.wordObjs)];
+  for (const word of allWords) {
+    if (absent.has(word.word)) assert.ok(!word.hint, word.word);
+    if (word.word === 'lip') assert.equal(word.hint, '👄');
+    assert.ok(!modern.has(word.hint), word.word);
   }
 });
 

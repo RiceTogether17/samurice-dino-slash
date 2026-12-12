@@ -78,7 +78,8 @@ class EndlessBattleEngine {
     // Hint emoji
     const hint = document.createElement('div');
     hint.className = 'ebe-hint';
-    hint.textContent = this.word.hint || '📖';
+    hint.textContent = this.word.hint || '';
+    hint.hidden = !this.word.hint;
     ov.appendChild(hint);
 
     // Word being built (blanks)
@@ -112,7 +113,7 @@ class EndlessBattleEngine {
     const html = this.word.phonemes.map((ph, i) => {
       const filled = this._built[i];
       return filled
-        ? `<span class="ebe-blank ebe-blank-filled">${filled.toUpperCase()}</span>`
+        ? `<span class="ebe-blank ebe-blank-filled">${filled}</span>`
         : `<span class="ebe-blank"></span>`;
     }).join('');
     this._blanksEl.innerHTML = html;
@@ -135,11 +136,11 @@ class EndlessBattleEngine {
       const btn = document.createElement('button');
       const _isUsedEbe = this._usedIdx.has(i);
       btn.className = 'ebe-tile' + (_isUsedEbe ? ' ebe-tile-used' : '');
-      btn.textContent = ph.toUpperCase();
+      btn.textContent = ph;
       btn.setAttribute('role', 'button');
-      btn.setAttribute('aria-label', `Phoneme ${ph.toUpperCase()}${_isUsedEbe ? ', used' : ''}`);
+      btn.setAttribute('aria-label', `Sound ${ph}${_isUsedEbe ? ', used' : ''}`);
       btn.setAttribute('aria-disabled', _isUsedEbe ? 'true' : 'false');
-      btn.setAttribute('title', `${ph.toUpperCase()} — press '${ph[0].toUpperCase()}' key`);
+      btn.setAttribute('title', `${ph} — press '${ph[0]}' key`);
       if (!this._usedIdx.has(i)) {
         const tap = (e) => { e.preventDefault(); this._onTap(ph, i, btn); };
         btn.addEventListener('click', tap);

@@ -61,8 +61,15 @@ const LETTER_SOUNDS_TTS = {
 // Spoken fallback for sounds with no recording (or whose recording failed
 // to load). Without it the device reads "oo" or "long_a" as letters.
 const SOUND_TTS = {
-  long_a: 'ay', long_e: 'ee', long_i: 'eye', long_o: 'oh', long_u: 'you', oo: 'ooo',
+  long_a: 'ay', long_e: 'ee', long_i: 'eye', long_o: 'oh', long_u: 'you',
+  long_oo: 'ooo', short_oo: 'book', aw: 'aw', schwa: 'uh',
 };
+function phonemeAudioKey(phoneme) {
+  if (phoneme === 'ə') return 'schwa';
+  const key = phoneme.replace(/[^a-z_]/gi, '').toLowerCase();
+  // Legacy sight-word and lesson data can still use the unqualified key.
+  return key === 'oo' ? 'long_oo' : key;
+}
 // Priority order:
 //   1. Loaded audio file (assets/audio/phonemes/<ph>.mp3 etc.)
 //   2. Web Speech API (TTS) — always available in modern browsers
@@ -240,7 +247,7 @@ class AudioManager {
     const jobs = [];
     stage.words.forEach(w => (PHONICS_DATA.soundsOf ? PHONICS_DATA.soundsOf(w) : w.phonemes).forEach(ph => allPh.add(ph)));
     allPh.forEach(ph => {
-      const safe = ph.replace(/[^a-z_]/gi, '').toLowerCase();
+      const safe = phonemeAudioKey(ph);
       jobs.push(this._preload(`ph_${safe}`, `assets/audio/phonemes/${safe}.mp3`));
     });
     stage.words.forEach(w => {
@@ -341,7 +348,7 @@ class AudioManager {
   // ── PRIVATE: Play a single indivisible phoneme (no blend splitting) ─
   _playSinglePhoneme(phoneme) {
     // Underscore kept: long_a … long_u are sound keys, not letters.
-    const safe = phoneme.replace(/[^a-z_]/gi, '').toLowerCase();
+    const safe = phonemeAudioKey(phoneme);
     const key  = `ph_${safe}`;
     if (!this._playBuffer(key)) {
       // Use phonetic sound ("kuh") not letter name ("see") for single letters

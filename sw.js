@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 'use strict';
 
-const CACHE_VERSION = 'samurice-v42';
+const CACHE_VERSION = 'samurice-v43';
 const CACHE_NAME    = `${CACHE_VERSION}-static`;
 
 // Assets that should be pre-cached at install time (critical path).
@@ -40,6 +40,13 @@ const PRECACHE_URLS = [
   './js/parentDashboard.js',
   './js/engagementEngine.js',
   './manifest.json',
+  './assets/fonts/Andika-Regular.woff2',
+  './assets/fonts/Andika-Bold.woff2',
+  './assets/audio/manifest.json',
+  './assets/audio/phonemes/long_oo.mp3',
+  './assets/audio/phonemes/short_oo.mp3',
+  './assets/audio/phonemes/aw.mp3',
+  './assets/audio/phonemes/schwa.mp3',
   './assets/sprites/riku-strike.webp',
   './assets/sprites/phonics-coin.webp',
   './assets/icons/icon-192.png',

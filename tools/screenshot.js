@@ -9,9 +9,9 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(process.env.GAME_SCREENSHOT_ROOT || path.join(__dirname, '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.json': 'application/json', '.mp3': 'audio/mpeg' };
+  '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.mp3': 'audio/mpeg' };
 
 function serve(root) {
   const s = http.createServer((req, res) => {
@@ -70,15 +70,55 @@ function serve(root) {
        && _slashGameInstance._spritesReady && _slashGameInstance._sheetsReady,
     null, { timeout: 30000 });
   const state = get('--state', 'runner');
-  if (state === 'runner') {
+  if (state === 'daily-list') {
+    // Keep the before/after list identical regardless of the calendar date.
+    await page.evaluate(s => {
+      const g = _slashGameInstance;
+      g._startDaily();
+      g._dailySet = { emoji: '📖', theme: 'Practice words' };
+      g._dailyWords = PHONICS_DATA.getStage(s).words.filter(w =>
+        ['bag', 'map', 'net', 'bat', 'dog', 'leg'].includes(w.word)).slice(0, 6);
+      g._dailyGolden = false;
+    }, stage);
+    await page.waitForTimeout(500);
+  } else if (state === 'stage-brief') {
+    await page.evaluate(s => {
+      const g = _slashGameInstance;
+      g.progress.unlockStage(s);
+      g._launchStage(s);
+    }, stage);
+    await page.getByRole('dialog').waitFor();
+  } else if (state === 'runner') {
     await page.evaluate(s => {
       const g = _slashGameInstance;
       g.stageId = s; g._startRunner();
       g._runnerCountdownAge = -1;   // skip the 3-2-1 intro (lives on the game)
     }, stage);
-    await page.keyboard.down('ArrowRight');
-    await page.waitForTimeout(2500);
-    await page.keyboard.up('ArrowRight');
+    const coinWord = get('--coin-word', null);
+    if (coinWord) {
+      // Frame the real collectibles in place without playing past them.
+      await page.evaluate(word => {
+        const runner = _slashGameInstance.runner;
+        const coins = runner.coins.filter(c => c.word?.word === word || runner.stage.words[c.wordId]?.word === word);
+        if (!coins.length) throw new Error(`No runner coins for ${word}`);
+        const narrow = runner.W < runner.H;
+        const anchor = narrow ? (coins[1] || coins[0]) : coins[0];
+        runner.camOffset = Math.max(0, anchor.worldX - runner.W * (narrow ? 0.64 : 0.54));
+        runner.player.screenX = Math.round(runner.W * (narrow ? 0.04 : 0.28));
+        runner.player.worldX = runner.camOffset + runner.player.screenX;
+        for (const entities of Object.values(runner)) {
+          if (!Array.isArray(entities)) continue;
+          for (const entity of entities) entity?.updateScreen?.(runner.camOffset);
+        }
+        for (const entity of [runner.flag, runner.checkpoint]) entity?.updateScreen?.(runner.camOffset);
+        runner.update = () => {};
+      }, coinWord);
+      await page.waitForTimeout(500);
+    } else {
+      await page.keyboard.down('ArrowRight');
+      await page.waitForTimeout(2500);
+      await page.keyboard.up('ArrowRight');
+    }
   } else if (state === 'battle') {
     // Reach the battle the way a player does: finish the runner and let the
     // engine run its own handoff. Forcing the state directly skips the
@@ -99,12 +139,12 @@ function serve(root) {
     // so each mechanic can be reviewed on demand rather than by re-rolling.
     const forced = get('--pattern', null);
     if (forced) {
-      await page.evaluate(id => {
+      await page.evaluate(({ id, sample }) => {
         const be = _slashGameInstance.battle;
         const pattern = window.CombatPatterns.ALL.find(p => p.id === id);
         const stage = be.stage;
         const word = (stage.words || []).find(w =>
-          pattern.canBuild(w, { words: stage.words, stage, phase: 1,
+          (!sample || w.word === sample) && pattern.canBuild(w, { words: stage.words, stage, phase: 1,
                                 which: pattern.skills[0] }));
         if (!word) throw new Error(`no word in this stage supports ${id}`);
         be._pattern = pattern;
@@ -113,7 +153,7 @@ function serve(root) {
         be._attemptInRound = 0;
         be.state = 'duel';
         be._say(pattern.instruction(be._round), 'neutral', 8000);
-      }, forced);
+      }, { id: forced, sample: get('--word', null) });
     }
     if (get('--victory', null)) {
       await page.evaluate(() => {
@@ -133,6 +173,7 @@ function serve(root) {
     await page.evaluate(({ st, world }) => { _slashGameInstance._worldSel = world - 1; _slashGameInstance.state = st; }, { st: state, world: Number(get('--world', 1)) });
     await page.waitForTimeout(1200);
   }
+  await page.evaluate(() => document.fonts.ready);
   const out = path.join(outDir, `${label}.png`);
   await page.screenshot({ path: out });
   console.log(out);

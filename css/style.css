@@ -3,6 +3,24 @@
    Step 2 (Phonics & Battle System): colour-coded phoneme tiles + live correct/wrong flash states.
 ============================================================ */
 
+/* Andika (SIL Open Font License) is used for print children practise reading.
+   Keep the existing interface font for labels, titles and navigation. */
+@font-face {
+    font-family: 'Andika';
+    src: url('../assets/fonts/Andika-Regular.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Andika';
+    src: url('../assets/fonts/Andika-Bold.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+:root { --literacy-font: 'Andika', system-ui, sans-serif; }
+
 /* ============================================================
    GLOBAL RESET & BASE
 ============================================================ */
@@ -3323,3 +3341,13 @@ body { background: #101b25; }
 .campaign-card button[hidden], .campaign-card [hidden] { display: none; }
 .story-heart { font-size: .84rem; color: #6b4a10; margin-bottom: 10px; }
 .story-heart button { margin: 3px; border: 1px solid #a87044; border-radius: 8px; min-height: 44px; padding: 4px 9px; color: #542d1f; background: #fffdf7; font: inherit; font-weight: 800; }
+
+/* Decodable print, not surrounding controls. */
+.ebe-tile, .ebe-blank-filled,
+.campaign-words button, .campaign-model span,
+.campaign-card .story-word, .story-heart button,
+.battle-overlay .cb-listen-menu .cb-btn, .battle-overlay .cb-coach,
+.pd-shaky-word, .pd-phoneme-cell {
+    font-family: var(--literacy-font);
+    text-transform: none;
+}

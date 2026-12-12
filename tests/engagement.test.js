@@ -116,3 +116,21 @@ test('the record book cannot grow without bound', () => {
   assert.ok(t.getRecordBook().length <= 10);
   assert.strictEqual(t.getRecordBook()[0].score, 200, 'the best run survives the trim');
 });
+
+test('Endless grain lines are predictable and do not have a random multiplier', () => {
+  const runnerSrc = fs.readFileSync(path.join(ROOT, 'js/runnerEngine.js'), 'utf8');
+  assert.ok(!/_jackpot/i.test(runnerSrc));
+  const { EndlessRunnerEngine } = loadScript('js/runnerEngine.js', { capture: ['EndlessRunnerEngine'] });
+  const lines = [];
+  const run = Object.assign(Object.create(EndlessRunnerEngine.prototype), {
+    _nextChunkX: 100, _worldX: 0, _distM: 0, groundY: 600,
+    _chunkNumber: 0, _chunksSinceGate: 0, _chunksSinceHazard: 0,
+    _spawnSafeChunk() {},
+    _spawnGrainLine: (...args) => lines.push(args),
+  });
+  for (let i = 1; i <= 12; i++) {
+    run._generateNextChunk();
+    assert.equal(lines.length, Math.floor(i / 6));
+  }
+  assert.deepEqual(lines.map(([, y, count, spacing]) => [y, count, spacing]), [[565, 8, 50], [565, 8, 50]]);
+});
