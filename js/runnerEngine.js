@@ -426,6 +426,7 @@ class RunnerPlayer {
     if (this._starTimer > 0) return false;        // star power: total immunity
     if (this.shieldActive) { this.shieldActive = false; return false; }
     this.hp--;
+    this.damageTaken = (this.damageTaken || 0) + 1;
     this.invincible = 80;
     if (audio) audio.sfxHurt();
     return true;
@@ -2630,7 +2631,7 @@ class RunnerEngine {
     const sig = { signal: this._dpadAbort.signal };
 
     const hold = (btn, key) => {
-      const start = () => { this.keys[key] = true;  btn.classList.add('held'); };
+      const start = () => { if (this._paused) return; this.keys[key] = true;  btn.classList.add('held'); };
       const end   = () => { this.keys[key] = false; btn.classList.remove('held'); };
       btn.addEventListener('touchstart', (e) => { e.preventDefault(); start(); }, { passive: false, signal: this._dpadAbort.signal });
       btn.addEventListener('touchend',   (e) => { e.preventDefault(); end(); },   sig);
@@ -2650,7 +2651,7 @@ class RunnerEngine {
     jumpBtn.addEventListener('mousedown',  doJump,  sig);
     jumpBtn.addEventListener('mouseup',    endJump, sig);
     if (slashBtn) {
-      const doSlash = (e) => { e.preventDefault(); this.player.slash(this.audio); slashBtn.classList.add('held'); };
+      const doSlash = (e) => { e.preventDefault(); if (this._paused) return; this.player.slash(this.audio); slashBtn.classList.add('held'); };
       const endSlash = () => slashBtn.classList.remove('held');
       slashBtn.addEventListener('touchstart', doSlash, { passive: false, signal: this._dpadAbort.signal });
       slashBtn.addEventListener('touchend',   endSlash, sig);
@@ -2665,6 +2666,7 @@ class RunnerEngine {
     // Keys come from the shared map (js/core/input.js).
     const act = (e) => Input.actionOf(e.code);
     this._kd = (e) => {
+      if (e.defaultPrevented || e.target?.closest?.('button, input, select, textarea, a')) return;
       const a = act(e);
       if (!a) return;
       e.preventDefault();
@@ -2694,7 +2696,7 @@ class RunnerEngine {
       this._touchStartY = e.touches[0].clientY;
     }, { passive: true, signal: this._swipeAbort.signal });
     this.canvas.addEventListener('touchmove', (e) => {
-      if (this._touchStartY == null || !e.touches?.length) return;
+      if (this._paused || this._touchStartY == null || !e.touches?.length) return;
       const dy = e.touches[0].clientY - this._touchStartY;
       if (dy < -45) {
         this.player.jump(this.audio);
@@ -2811,8 +2813,9 @@ class RunnerEngine {
       // A spare life always means another try: from the checkpoint if he
       // reached it, else from the start. (The HUD shows "3 lives"; before,
       // dying ahead of the checkpoint ended the stage with lives left.)
-      if (this.lives > 1) {
-        this.lives--;
+      const practiceCheckpoint = this._relaxedMode && this.checkpoint?.activated && this._checkpointWorldX != null;
+      if (this.lives > 1 || practiceCheckpoint) {
+        if (this.lives > 1) this.lives--;
         this.player.hp          = 2;
         // Fully on the ground at the checkpoint, whatever he died doing:
         // mid-jump, riding a raft, sliding on ice, over a gap.
@@ -2825,8 +2828,7 @@ class RunnerEngine {
         this.player._starTimer   = 0;
         this.player.shieldActive = false;
         this.player.boostFrames  = 0;
-        this.particles.push(new RunnerParticle(
-          this.W / 2, this.H * 0.4, '💔 Respawn!', '#FF4081', -4));
+        this._tip = { text: this._checkpointWorldX != null ? 'Back at the checkpoint' : 'Try that stretch again', age: 0 };
         return;
       }
       this._end('death');
@@ -3158,7 +3160,7 @@ class RunnerEngine {
       this._checkpointWorldX = Math.round(old._checkpointWorldX * s);
     }
     const op = old.player, p = this.player;
-    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', 'facing']) {
+    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', 'facing', 'damageTaken']) {
       if (k in op) p[k] = op[k];
     }
     // Stand Riku on solid ground at the same point of the journey; if that
@@ -4088,6 +4090,13 @@ class RunnerEngine {
     const pct = Math.max(0, Math.min(1, p.worldX / this.flag.worldX));
     const where = `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`;
     const toGo = pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`;
+    const status = this._relaxedMode && this.checkpoint?.activated
+      ? 'Checkpoint saved' : `${this.lives} ${this.lives === 1 ? 'life' : 'lives'}`;
+    const marker = (x, y, w, h) => {
+      if (!this.checkpoint || this.checkpoint.worldX >= this.flag.worldX) return;
+      ctx.fillStyle = this.checkpoint.activated ? '#80f6b0' : '#ffedb5';
+      ctx.fillRect(x + this.checkpoint.worldX / this.flag.worldX * w - 1, y - 1, 3, h + 2);
+    };
     if (this._shortScreen()) {
       // Phones held sideways are often only ~350 px tall. Two stacked panels
       // (94 px) took over a quarter of that, so short screens get one panel
@@ -4100,20 +4109,22 @@ class RunnerEngine {
       UI.text(ctx, where, mid, 20, span * 0.38, 11, UI.THEME.rice, 'center');
       UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 37, span * 0.3, 10, UI.THEME.muted);
       UI.text(ctx, toGo, mid, 37, span * 0.36, 10, UI.THEME.rice, 'center');
-      UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
+      UI.text(ctx, `${this.score.toLocaleString()} pts · ${status}`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
       ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, 46, W - 28, 3);
       ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, 46, (W - 28) * pct, 3);
+      marker(14, 46, W - 28, 3);
     } else {
       UI.panel(ctx, { x: 8, y: 7, w: W - 16, h: 53 });
       const left = 64, right = W - 116, available = right - left;
       UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
       UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
       UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
-      UI.text(ctx, `${this.score.toLocaleString()} pts · ${this.lives} lives`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
+      UI.text(ctx, `${this.score.toLocaleString()} pts · ${status}`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
       // Distance to the flag is independent of optional sound collection.
       UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
       ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
       ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
+      marker(12, 65, W - 24, 4);
       UI.text(ctx, where, 14, 84, W * 0.48, 11, UI.THEME.rice);
       UI.text(ctx, toGo, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
     }
@@ -4212,6 +4223,9 @@ class RunnerEngine {
       // Clear held keys so player doesn't resume moving when unpaused
       this.keys.left  = false;
       this.keys.right = false;
+      this.player.releaseJump();
+      this._touchStartY = null;
+      this.canvas.parentElement?.querySelectorAll('.dpad-btn.held').forEach(b => b.classList.remove('held'));
     }
   }
 

@@ -138,7 +138,7 @@ const _WORLD_STAGES = {
   1: [
     { name:"First Sound Forest", pattern:"First Sounds",
       patternDesc:"Hear the sound a word STARTS with", skill:"Phonemic Awareness",
-      activities:["oral-blend","first","letter-sound"], challengeEvery:2, miniName:"Sound Sprout", miniFile:"sound-sprout",
+      activities:["first","oral-blend","letter-sound"], challengeEvery:2, miniName:"Sound Sprout", miniFile:"sound-sprout",
       words:[ _w("sun",["s","u","n"],"☀️"), _w("map",["m","a","p"],"🗺️"),
         _w("dog",["d","o","g"],"🐶"), _w("fan",["f","a","n"],"🌬️"),
         _w("leg",["l","e","g"],"🦵"), _w("bug",["b","u","g"],"🐛"),
@@ -146,7 +146,7 @@ const _WORLD_STAGES = {
         _w("net",["n","e","t"],"🥅"), _w("web",["w","e","b"],"🕸️") ] },
     { name:"Last Sound Lagoon", pattern:"Last Sounds",
       patternDesc:"Hear the sound a word ENDS with", skill:"Phonemic Awareness",
-      activities:["oral-blend","last","sound-count"], challengeEvery:2, miniName:"Echo Imp", miniFile:"echo-imp",
+      activities:["last","oral-blend","sound-count"], challengeEvery:2, miniName:"Echo Imp", miniFile:"echo-imp",
       words:[ _w("cat",["c","a","t"],"🐱"), _w("bus",["b","u","s"],"🚌"),
         _w("hop",["h","o","p"],"🐸"), _w("bed",["b","e","d"],"🛏️"),
         _w("can",["c","a","n"],"🥫"), _w("mud",["m","u","d"],"🌧️"),

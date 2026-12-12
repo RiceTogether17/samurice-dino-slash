@@ -232,3 +232,16 @@ test('every curriculum word on a letter-sound stage gets an unambiguous question
     }
   }
 });
+
+test('campaign can lead with the named skill and skips Flash Guard for regular words', () => {
+  const first = PHONICS_DATA.getStage(1);
+  const opened = P.build(skillsOf(first), first.words[0], { words: first.words, orderedSkills: true });
+  assert.equal(opened.activity, 'first');
+  assert.equal(opened.pattern.id, 'sound-strike');
+
+  const mixed = PHONICS_DATA.getStage(25);
+  const sight = mixed.words.find(w => w.sight);
+  const regular = mixed.words.find(w => w.word === 'ball');
+  assert.equal(P.build(skillsOf(mixed), sight, { words: mixed.words, orderedSkills: true }).pattern.id, 'flash-guard');
+  assert.equal(P.build(skillsOf(mixed), regular, { words: mixed.words, orderedSkills: true }).pattern.id, 'echo-duel');
+});

@@ -37,6 +37,14 @@ sequenced by the science-of-reading progression so children master every phonics
 | 5 · Mountain Terraces | ⛰️ | Sight Words & Word Families |
 | 6 · Volcanic Peak | 🌋 | Multisyllabic Words & Mastery |
 
+Each stage opens with an illustrated card: see the skill and guardian, tap
+three example words to hear them, then start the run. Collecting sounds
+charges Rice Storm in the guardian fight (one charge for a third, two for
+two-thirds). Collecting every sound also lands an opening hit. A loss to
+the guardian offers a rematch with the same runner bonus and full health,
+or an option to replay the trail. A rematch clears the stage normally but
+doesn't count for the uninterrupted speed or no-hit medals.
+
 Each stage = an auto-runner (collect phoneme coins = **segmenting**) + a **boss
 fight where the phonics *is* the fighting**. Sounds arrive on the field as runes
 and you act on them directly — each skill has its own mechanic, not a shared
@@ -99,11 +107,12 @@ answer it, so *not acting* is a real move.
   a cue and something to listen for, with the answer withheld. Only on a second
   miss does the game name the slip, give the rule and show the answer. Get it
   right and it tells you *why* it worked, not just "correct".
-- 😌 **Relaxed Mode** holds the sounds still, so thinking time is never punished.
+- 😌 **Relaxed Mode** removes most time pressure and, once you reach a runner checkpoint,
+  lets you retry from it even after the last life. Timed mode keeps the original life limit.
 - 👁️ **Sight words stay whole** — in the runner, irregular sight words (the, was, said…)
   are collected as one whole-word coin instead of being sounded out letter-by-letter.
 - 😊 **Relaxed Mode on by default** for new readers (no timer pressure); the timer can be
-  switched on anytime from the stage-select screen for an extra challenge.
+  switched on from a stage card or the stage-select screen for an extra challenge.
 
 **Daily Review** — the words come back. Every word a child answers is filed on
 a six-box [Leitner ladder](docs/ARCHITECTURE.md#the-review-ladder--jslearnreviewjs);

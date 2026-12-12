@@ -122,10 +122,22 @@ function check(name, ok, detail = '') {
   // Runner
   await page.evaluate(() => {
     const g = _slashGameInstance;
-    g.stageId = 3;
-    g._startRunner();
-    g._runnerCountdownAge = -1;
+    g.progress.unlockStage(3);
+    g._launchStage(3);
   });
+  const startRun = page.getByRole('button', { name: 'Start run', exact: true });
+  await startRun.waitFor();
+  check('campaign stage card previews the named skill and has word audio',
+    await page.getByRole('heading', { name: 'Rhyme Rice Fields' }).isVisible()
+    && await page.locator('#campaignWords button').count() === 3);
+  const relaxed = page.getByRole('button', { name: 'Relaxed mode', exact: true });
+  await relaxed.click();
+  check('Relaxed mode can be changed before play', await relaxed.getAttribute('aria-pressed') === 'false');
+  await relaxed.click();
+  await startRun.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => _slashGameInstance.state === 'runner');
+  await page.evaluate(() => { _slashGameInstance._runnerCountdownAge = -1; });
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(2000);
   const moved = await page.evaluate(() => _slashGameInstance.runner.player.worldX);
@@ -139,6 +151,8 @@ function check(name, ok, detail = '') {
   await page.evaluate(() => {
     const r = _slashGameInstance.runner;
     r.coins.forEach(c => { c.collected = true; });
+    r.collectedPhonemes = r.coins.map(c => c.phoneme);
+    r.score = 500;
     r.done = true;
     r.outcome = 'flag';
   });
@@ -261,19 +275,33 @@ function check(name, ok, detail = '') {
     onScreen.x + onScreen.knock - onScreen.w / 2 > -onScreen.w,
     `x=${Math.round(onScreen.x)} knock=${Math.round(onScreen.knock)} w=${Math.round(onScreen.w)}`);
 
-  // Battle -> win. Zeroing bossHp is not enough: the engine only checks it
-  // when damage is applied, so drive the defeat through the same entry point
-  // a winning blend uses.
+  // Lose once, then use the real button at phone-landscape dimensions.
+  await page.evaluate(() => _slashGameInstance.battle._checkLose());
+  const retry = page.getByRole('button', { name: 'Retry guardian' });
+  await retry.waitFor();
+  await page.setViewportSize({ width: 740, height: 360 });
+  await retry.click();
+  check('a guardian rematch keeps the runner score and sound bonus',
+    await page.evaluate(() => {
+      const g = _slashGameInstance, be = g.battle;
+      return g.state === 'battle' && !g.runner && g._lastRunnerScore === 500
+        && be._collected.length > 0 && be._charge === 2 && be.bossHp < be.bossMaxHp
+        && be.rikuHp === be.rikuMaxHp;
+    }));
+  const riceBefore = await page.evaluate(() => _slashGameInstance.progress.getRiceGrains());
   await page.evaluate(() => {
     const be = _slashGameInstance.battle;
     be.bossHp = 0;
     be._win();
   });
-  await page.waitForFunction(
-    () => ['stage-win', 'boss-defeated', 'battle-results']
-      .includes(_slashGameInstance.state), null, { timeout: 25000 });
-  check('boss defeat resolves to a result screen', true,
-    await page.evaluate(() => _slashGameInstance.state));
+  await page.getByRole('heading', { name: 'Stage cleared!' }).waitFor();
+  check('a rematch clear unlocks the next stage without uninterrupted-clear medals',
+    await page.evaluate(before => {
+      const g = _slashGameInstance, p = g.progress;
+      return p.isUnlocked(4) && !p.getStageMastery(3).noHit && !p.getStageMastery(3).speedClear
+        && g._battleResults.riceEarned === p.getRiceGrains() - before;
+    }, riceBefore));
+  await page.getByRole('button', { name: 'World map' }).click();
 
   // ── The shareable end card ─────────────────────────────────
   const card = await page.evaluate(async () => {
@@ -289,6 +317,27 @@ function check(name, ok, detail = '') {
   check('the win composes a shareable card',
     card.ok && card.w === 1200 && card.h === 630 && card.bytes > 20000 && card.bytes < 600000,
     card.ok ? `${card.w}x${card.h}, ${Math.round(card.bytes / 1024)}KB ${card.type}` : card.why);
+
+  // The capstone buttons used to run off short screens. Test the actual
+  // story controls on a phone-sized viewport and ensure replay isn't paid twice.
+  const storyBefore = await page.evaluate(() => {
+    const g = _slashGameInstance;
+    g.stageId = 5;
+    g.progress.completeStage(5, 0);
+    g.state = 'stage-win';
+    g._showCampaignCard('won');
+    return g.progress.getRiceGrains();
+  });
+  const read = page.getByRole('button', { name: 'Read with Riku' });
+  const nextSentence = page.getByRole('button', { name: 'I read it!' });
+  for (let replay = 0; replay < 2; replay++) {
+    await read.click();
+    const count = await page.evaluate(() => PHONICS_DATA.getStage(5).sentences.length);
+    for (let i = 0; i < count; i++) await nextSentence.click();
+  }
+  check('the story scroll can be read in phone landscape and rewards once',
+    await page.evaluate(before => _slashGameInstance.progress.getRiceGrains() - before === 50, storyBefore));
+  await page.getByRole('button', { name: 'World map' }).click();
 
   // ── The review loop ────────────────────────────────────────
   // The ladder is the game's reason to come back, so the whole round trip is
@@ -350,8 +399,17 @@ function check(name, ok, detail = '') {
 
   // A shared ?s=<stage> link must land on that stage without granting it.
   {
-    const p2 = await browser.newPage({ viewport: { width: 900, height: 520 } });
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+    p2.on('pageerror', e => pageErrors.push(String(e)));
     await p2.goto(`http://127.0.0.1:${port}/index.html?s=12`, { waitUntil: 'domcontentloaded' });
+    const startPreview = p2.getByRole('button', { name: 'Start run' });
+    await startPreview.waitFor();
+    check('the shared stage card fits portrait touch screens',
+      await p2.getByRole('dialog').evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= window.innerHeight && el.scrollHeight <= r.height + 1;
+      }));
+    await startPreview.tap();
     const landed = await p2.waitForFunction(
       () => typeof _slashGameInstance !== 'undefined' && _slashGameInstance
          && _slashGameInstance.state === 'runner',
@@ -365,6 +423,30 @@ function check(name, ok, detail = '') {
       info ? `stage ${info.stage}, preview ${info.preview}` : 'never reached the runner');
     check('a shared link grants no progress', !!info && info.ownNext === 1,
       info ? `their own next stage is still ${info.ownNext}` : '');
+    const baseline = await p2.evaluate(() => {
+      const g = _slashGameInstance;
+      const r = g.runner;
+      const before = JSON.stringify(g.progress.data);
+      r.coins[0].collected = true;
+      r.done = true;
+      r.outcome = 'flag';
+      g._runnerCountdownAge = -1;
+      return before;
+    });
+    await p2.waitForFunction(() => _slashGameInstance.state === 'battle');
+    await p2.evaluate(() => {
+      const be = _slashGameInstance.battle;
+      be._completeRound({ expected: '' }, be._words[0], 'first');
+      be.bossHp = 0;
+      be._win();
+    });
+    await p2.getByRole('heading', { name: 'Stage cleared!' }).waitFor();
+    check('playing and winning a preview writes no campaign or review progress',
+      await p2.evaluate(before => JSON.stringify(_slashGameInstance.progress.data) === before
+        && window.Review.shared().stats().total === 0, baseline));
+    await p2.getByRole('button', { name: 'Start my adventure' }).tap();
+    check('a preview links back to the player’s own adventure',
+      await p2.getByRole('heading', { name: 'First Sound Forest' }).isVisible());
     await p2.close();
   }
 

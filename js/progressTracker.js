@@ -567,6 +567,15 @@ class ProgressTracker {
   }
   hasSecret(stageId) { return !!this.data.secrets?.[stageId]; }
 
+  /** A chapter's story scroll is always replayable, but its bonus is earned once. */
+  completeStoryScroll(stageId) {
+    const stage = this.data.stages[stageId];
+    if (!stage?.completedAt || stage.storyReadAt) return false;
+    stage.storyReadAt = Date.now();
+    this.addRiceGrains(50);
+    return true;
+  }
+
   recordRunnerComplete(stageId, coinsCollected) {
     const s = this.getStage(stageId);
     s.coinsCollected = Math.max(s.coinsCollected, coinsCollected);

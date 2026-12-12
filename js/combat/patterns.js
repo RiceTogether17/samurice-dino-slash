@@ -673,7 +673,7 @@
     howTo: 'Watch the word flash, then strike the shield carrying it.',
     skills: ['sight-word'],
 
-    canBuild(word, ctx) { return (ctx.words || []).length >= 3; },
+    canBuild(word, ctx) { return !!word.sight && (ctx.words || []).length >= 3; },
 
     build(word, ctx) {
       const others = shuffle((ctx.words || []).filter(w => w.word !== word.word)).slice(0, 2);
@@ -779,14 +779,15 @@
    * word that cannot support its nominated activity still gets a fight.
    */
   function build(skills, word, ctx = {}) {
-    const order = shuffle(skills.slice());
+    const order = ctx.orderedSkills ? skills : shuffle(skills.slice());
     for (const skill of order) {
+      if (skill === 'sight-word' && !word.sight) continue;
       for (const pattern of (BY_SKILL[skill] || [])) {
         const pctx = { ...ctx, which: skill };
         if (!pattern.canBuild(word, pctx)) continue;
         const round = pattern.build(word, { phase: 1, ...pctx });
         round.skill = round.skill || skill;
-        return { pattern, round };
+        return { pattern, round, activity: skill };
       }
     }
     if (bladeRush.canBuild(word, ctx)) {

@@ -45,7 +45,7 @@
   const BOSS_PHASE_3 = 0.25;
 
   class CombatEngine {
-    constructor(canvas, overlay, stage, collectedPhonemes, sprites, audio, progress, W, H) {
+    constructor(canvas, overlay, stage, collectedPhonemes, sprites, audio, progress, W, H, opts = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.overlay = overlay;
@@ -53,6 +53,7 @@
       this.sprites = sprites || {};
       this.audio = audio;
       this.progress = progress;
+      this.preview = !!opts.preview;
       this.W = W; this.H = H;
 
       // ── Fighters ───────────────────────────────────────────
@@ -126,6 +127,8 @@
       } catch (_) { /* private mode: teach it again, which is harmless */ }
 
       this._words = (stage.words || []).filter(w => w && w.word);
+      this._wordVisits = new Map();
+      this._skillVisits = new Map();
       this._wordMisses = new Map();   // word -> misses, for adaptive weighting
       // A review session is a fixed list, not a pool: each word is asked
       // once and the fight ends when the list does. Campaign stages leave
@@ -235,7 +238,9 @@
         else this._swipe(start, end);
       };
       this._key = e => {
-        if (this.done) return;
+        // Do not steal Enter/Space from the Hear, Hint or Pause buttons.
+        if (this.done || this._paused || e.defaultPrevented ||
+            e.target?.closest?.('button, input, select, textarea, a')) return;
         const k = e.key;
         if (this.state === 'primer') {
           if (k === ' ' || k === 'Enter') { this._dismissPrimer(); e.preventDefault(); }
@@ -261,30 +266,29 @@
     }
 
     // ── Round flow ───────────────────────────────────────────
-    _ladder() { return root.Review ? root.Review.shared() : null; }
+    _ladder() { return !this.preview && root.Review ? root.Review.shared() : null; }
 
     _pickWord() {
       if (this._pool) return this._pool.shift() || null;
       if (!this._words.length) return null;
-      // Words the child has missed come round again sooner. Same principle as
-      // PhonicsQuest's weighted selection: practice should concentrate where
-      // it is needed rather than cycling uniformly.
-      //
-      // The review ladder gets a say too: a word this stage teaches that is
-      // due for review is worth more than a word the child cleared an hour
-      // ago, so the fight quietly doubles as the day's practice.
-      const ladder = this._ladder();
-      const due = new Set(ladder ? ladder.dueWords() : []);
+      // Offer each eligible word before repeatedly drilling a favourite.
+      // Within a lap, missed and due words still come up sooner.
+      const seen = w => this._wordVisits.get(w.word) || 0;
+      const least = Math.min(...this._words.map(seen));
+      const fresh = this._words.filter(w => seen(w) === least);
+      const alternatives = fresh.filter(w => w.word !== this._lastWord);
+      const candidates = alternatives.length ? alternatives : fresh;
+      const due = new Set(this._ladder()?.dueWords() || []);
       const weighted = [];
-      for (const w of this._words) {
+      for (const w of candidates) {
         const misses = this._wordMisses.get(w.word) || 0;
         let weight = 1 + Math.min(4, misses * 2);
         if (due.has(String(w.word).toLowerCase())) weight += 2;
         for (let i = 0; i < weight; i++) weighted.push(w);
       }
-      const pool = weighted.filter(w => w.word !== this._lastWord);
-      const from = pool.length ? pool : weighted;
-      return from[Math.floor(Math.random() * from.length)];
+      const chosen = weighted[Math.floor(Math.random() * weighted.length)];
+      this._wordVisits.set(chosen.word, least + 1);
+      return chosen;
     }
 
     _nextRound() {
@@ -297,14 +301,25 @@
       // A stage with no declared activities still gets the signature mechanic.
       if (!skills.length) skills.push('oral-blend');
 
+      // Start with the stage's lead skill, then give the less-used skills
+      // a turn when the word supports them. Daily Review routes each word
+      // through its existing one-shot session instead.
+      if (!this._pool) {
+        const count = skill => this._skillVisits.get(skill) || 0;
+        skills.sort((a, b) => count(a) - count(b));
+      }
       const registry = root.CombatPatterns;
       const built = registry ? registry.build(skills, word, {
         words: this._words,
         stage: this.stage,
         phase: this._bossPhase,
+        orderedSkills: !this._pool,
       }) : null;
 
       if (!built) { this._win(); return; }
+      if (built.activity) {
+        this._skillVisits.set(built.activity, (this._skillVisits.get(built.activity) || 0) + 1);
+      }
       this._pattern = built.pattern;
       this._round = built.round;
       this._attemptInRound = 0;
@@ -321,14 +336,14 @@
     }
 
     _speakTarget() {
-      if (!this._round || !this.audio) return;
+      if (!this._round || !this.audio || this._destroyed || this._paused || this.done) return;
       const w = this._round.word;
       if (this._pattern && this._pattern.speak) this._pattern.speak(this._round, this.audio);
       else if (w) this.audio.playWord(w.word);
     }
 
     _useHint() {
-      if (!this._round || !this._pattern) return;
+      if (!this._round || !this._pattern || this._paused || this.done) return;
       if (this._pattern.hint) this._pattern.hint(this._round);
       this._say('Watch the glow.', 'hint', 1800);
       this.score = Math.max(0, this.score - 5);
@@ -338,7 +353,7 @@
     _dismissPrimer() {
       if (this.state !== 'primer' || this._primerAge < 20) return;
       this._seenPatterns.add(this._pattern.id);
-      try {
+      if (!this.preview) try {
         localStorage.setItem('samurice_seen_patterns',
                              JSON.stringify([...this._seenPatterns]));
       } catch (_) { /* nothing to do */ }
@@ -1319,10 +1334,16 @@
     }
 
     // ── Public surface expected by slashGame ─────────────────
-    applyCoinBonus() {
-      // Sounds collected in the runner arrive as a head start on the special.
-      this._charge = Math.min(this._chargeMax, this._charge + 2);
-      this.bossHp = Math.max(0, this.bossHp - Math.round(this.bossMaxHp * 0.08));
+    applyCoinBonus(share) {
+      // Partial collections matter too: one charge for collecting at least
+      // a third, two at two-thirds, and the existing opening hit for all.
+      const fraction = Math.max(0, Math.min(1, Number(share) || 0));
+      const bonus = fraction >= 2 / 3 ? 2 : fraction >= 1 / 3 ? 1 : 0;
+      this._charge = Math.min(this._chargeMax, this._charge + bonus);
+      if (fraction === 1) {
+        this.bossHp = Math.max(0, this.bossHp - Math.round(this.bossMaxHp * 0.08));
+        this._bossHpShown = this.bossHp;
+      }
     }
 
     getAccuracyPercent() {

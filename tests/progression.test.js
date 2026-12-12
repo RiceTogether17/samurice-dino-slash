@@ -61,3 +61,13 @@ test('a shared link cannot hand out progress', () => {
   const t = tracker({ 1: { unlocked: true, stars: 0, completedAt: 123 }, 2: { unlocked: true, stars: 0 } });
   assert.strictEqual(t.nextStageId(30), 2);
 });
+
+test('a story scroll pays once, after a real stage clear', () => {
+  const t = tracker();
+  const before = t.getRiceGrains();
+  assert.equal(t.completeStoryScroll(5), false);
+  t.getStage(5).completedAt = 123;
+  assert.equal(t.completeStoryScroll(5), true);
+  assert.equal(t.completeStoryScroll(5), false);
+  assert.equal(t.getRiceGrains() - before, 50);
+});
