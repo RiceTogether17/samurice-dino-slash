@@ -210,15 +210,18 @@
           <button class="cb-btn cb-hear" type="button">Hear it</button>
           <button class="cb-btn cb-hint" type="button">Hint</button>
           <button class="cb-btn cb-ready" type="button" hidden>Start this part</button>
-          <button class="cb-btn cb-choices" type="button" hidden>Hear choices</button>
+          <details class="cb-listen" hidden>
+            <summary class="cb-btn">Listen to a word</summary>
+            <div class="cb-listen-menu" role="group" aria-label="Listen to a rhyme choice"></div>
+          </details>
         </div>
         <p class="cb-coach" role="status" aria-live="polite"></p>`;
       this._hearBtn = this.overlay.querySelector('.cb-hear');
       this._hintBtn = this.overlay.querySelector('.cb-hint');
       this._coachEl = this.overlay.querySelector('.cb-coach');
       this._readyBtn = this.overlay.querySelector('.cb-ready');
-      this._choicesBtn = this.overlay.querySelector('.cb-choices');
-      this._choicesBtn.addEventListener('click', () => this._speakChoices());
+      this._listen = this.overlay.querySelector('.cb-listen');
+      this._listenMenu = this.overlay.querySelector('.cb-listen-menu');
       this._readyBtn.addEventListener('click', () => {
         if (this._dismissPrimer(true)) this.canvas.focus?.({ preventScroll: true });
       });
@@ -346,7 +349,8 @@
       const registry = root.CombatPatterns;
       const built = registry ? registry.build(skills, word, {
         words: word.reviewPeers || words,
-        stage: word.reviewOral ? { ...this.stage, oralOnly: true } : this.stage,
+        stage: word.reviewGuidedSoundChoices == null ? this.stage
+          : { ...this.stage, guidedSoundChoices: word.reviewGuidedSoundChoices },
         phase: this._lessonBlocks || this.stage.focusedLesson ? 1 : this._bossPhase,
         orderedSkills: !this._pool,
         relaxed: this.relaxed,
@@ -367,7 +371,7 @@
         this._lessonIntro = !!newLesson;
         if (newLesson) this._lessonIndex = lesson.index;
         if (this._readyBtn) this._readyBtn.hidden = !newLesson;
-        if (this._choicesBtn) this._choicesBtn.hidden = true;
+        this._updateWordAudio();
         if (this._hintBtn) this._hintBtn.hidden = !!newLesson;
         if (this._hearBtn) this._hearBtn.hidden = !!newLesson;
         this._say(newLesson
@@ -378,37 +382,43 @@
       }
       this.state = 'duel';
       this._say(this._pattern.instruction(this._round), 'neutral', 2600);
-      if (this._choicesBtn) this._choicesBtn.hidden = !this._round.calmChoices;
+      this._updateWordAudio();
       this._cueTarget(320);
     }
 
     _cueTarget(delay) {
       const round = this._round;
       setTimeout(() => {
-        if (this._round === round && this.state === 'duel' && !round.printBlend && !round.listenId) this._speakTarget();
+        if (this._round === round && this.state === 'duel' && !round.printBlend && !round.choicePreviewed) this._speakTarget();
       }, delay);
     }
 
-    async _speakChoices() {
+    _updateWordAudio() {
+      if (!this._listen || !this._listenMenu) return;
+      this._listen.open = false;
       const round = this._round;
-      if (this._paused || this.state !== 'duel' || !round.calmChoices) return;
-      const run = this._choiceVoiceRun = (this._choiceVoiceRun || 0) + 1;
-      for (const tile of (round.stones || round.runes || [])) {
-        if (this._destroyed || this._paused || this.state !== 'duel' || this._round !== round
-            || this._choiceVoiceRun !== run) break;
-        if (tile.alive === false || tile.judged) continue;
-        round.listenId = tile.id;
-        if (tile.word) this.audio?.playWord?.(tile.word);
-        else this.audio?.playPhoneme?.(root.PHONICS_DATA?.soundOf(round.word, tile.idx) || tile.ph);
-        await new Promise(resolve => setTimeout(resolve, 760));
+      this._listen.hidden = !(this.state === 'duel' && round?.calmChoices && round.skill === 'rhyme');
+      this._listenMenu.replaceChildren();
+      if (this._listen.hidden) return;
+      for (const tile of round.stones) {
+        if (!tile.alive || tile.judged) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cb-btn';
+        button.textContent = tile.word;
+        button.setAttribute('aria-label', `Hear ${tile.word}`);
+        button.addEventListener('click', () => {
+          if (this._destroyed || this._paused || this.state !== 'duel' || this._round !== round
+              || !tile.alive || tile.judged) return;
+          round.choicePreviewed = true;
+          this.audio?.playWord?.(tile.word);
+        });
+        this._listenMenu.append(button);
       }
-      if (this._choiceVoiceRun === run) round.listenId = null;
     }
 
     _speakTarget() {
       if (!this._round || !this.audio || this._destroyed || this._paused || this.done) return;
-      this._choiceVoiceRun = (this._choiceVoiceRun || 0) + 1;
-      this._round.listenId = null;
       const w = this._round.word;
       if (this._round.printBlend) this._round.hintUsed = true; // this button gives the next sound
       if (this._pattern && this._pattern.speak) this._pattern.speak(this._round, this.audio);
@@ -437,7 +447,7 @@
       if (this._hintBtn) this._hintBtn.hidden = false;
       if (this._hearBtn) this._hearBtn.hidden = false;
       this._say(this._pattern.instruction(this._round), 'neutral', 2600);
-      if (this._choicesBtn) this._choicesBtn.hidden = !this._round.calmChoices;
+      this._updateWordAudio();
       this._cueTarget(200);
       return true;
     }
@@ -599,6 +609,7 @@
       if (!result) return;
       const word = this._round.word;
       const skill = this._pattern.skill(this._round);
+      if (this._round.calmChoices && !result.complete) this._updateWordAudio();
 
       if (result.correct) {
         this._streak++;
@@ -703,6 +714,7 @@
 
     _endRound(won) {
       this.state = 'resolving';
+      this._updateWordAudio();
       this._nextRoundAt = this._age + Math.round(ROUND_GAP_MS / 16.7);
       if (!won) this._checkLose();
     }
@@ -1318,9 +1330,10 @@
       const instructions = this._round.printBlend
         ? 'Read the sounds from left to right. Then say the whole word.'
         : this._round.calmChoices
-          ? this._round.skill === 'rhyme' ? 'Hear the word and choices. Tap the matching endings.'
-            : 'Hear the word, then hear the numbered choices.'
-          : this._pattern.id === 'sound-strike' && L.W < L.H ? 'Tap the sound you are asked for.'
+          ? 'Tap the words that rhyme. You can replay any word.'
+          : this._round.guidedChoices
+            ? 'Listen to the word. Tap the letter for the sound.'
+              : this._pattern.id === 'sound-strike' && L.W < L.H ? 'Tap the sound you are asked for.'
             : this._round.skill === 'vowel-pattern' ? 'Look at the word and tap its vowel spelling.'
               : this._round.skill === 'syllable-split' ? 'Say the word. Cut between its spoken beats.'
                 : this._round.skill === 'compound-split' ? 'Say the word. Cut between the two smaller words.'

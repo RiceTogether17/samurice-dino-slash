@@ -140,7 +140,7 @@ test('vowel questions name the actual spelling, including split digraphs', () =>
 });
 
 test('the PhonicsQuest code order is preserved before long vowels', () => {
-  assert.ok(D.stageList.slice(0, 5).every(s => s.oralOnly));
+  assert.deepEqual(Array.from(D.stageList.filter(s => s.guidedSoundChoices), s => s.id), [1, 2, 3, 4, 5]);
   assert.ok(D.letterBridge.length && D.letterBridge.every(q =>
     q.choices.filter(c => c === q.sound).length === 1));
   assert.ok([...('aeiou')].every(v => D.letterBridge.some(q => q.sound === v)));

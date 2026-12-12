@@ -590,7 +590,7 @@ PHONICS_DATA.stageList = [];
         skill: st.skill || w.skill,
         activities: st.activities || [],
         focusedLesson: !isBoss,
-        oralOnly: w.id === 1,
+        guidedSoundChoices: w.id === 1,
         lessonBlocks: st.lessonBlocks?.map(block => ({ rounds: 3, ...block })) || null,
         challengeEvery: st.challengeEvery ?? (isBoss ? 3 : 4),
         // theme / art (reuse the world's existing art set)

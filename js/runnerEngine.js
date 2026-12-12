@@ -813,26 +813,25 @@ class PhonemeCoin {
     return Math.sqrt(dx * dx + dy * dy) < this.r * 1.18;
   }
 
-  draw(ctx, audio) {
+  draw(ctx, art) {
     if (this.collected) return;
     const bob = Math.sin(this._age * 0.07 + this._bob) * 5;
     const cy  = this.worldY + bob;
     const cx  = this.sx;
     const r   = this.r;
-    // Coins are the most numerous entity on screen; pre-rendering each
-    // phoneme's coin once (gradients + glow + text) turns two radial
-    // gradients per coin per frame into a single drawImage.
-    const spr = PhonemeCoin._sprite(this.oralOnly ? '♪' : this.phoneme, r);
+    // Bake each letter overlay once; each coin costs one draw per frame.
+    const spr = PhonemeCoin._sprite(this.phoneme, r, art);
     ctx.drawImage(spr, cx - r * 1.5, cy - r * 1.5);
   }
 
-  static _sprite(phoneme, r) {
+  static _sprite(phoneme, r, art) {
     if (!PhonemeCoin._cache) {
       PhonemeCoin._cache = new Map();
       // Re-render once webfonts land so cached text isn't stuck in a fallback face
       if (document.fonts?.ready) document.fonts.ready.then(() => PhonemeCoin._cache.clear());
     }
-    const key = phoneme + '@' + r;
+    const painted = artReady(art);
+    const key = `${phoneme}@${r}@${painted}`;
     const hit = PhonemeCoin._cache.get(key);
     if (hit) return hit;
 
@@ -851,27 +850,26 @@ class PhonemeCoin {
     ctx.arc(cx, cy, r * 1.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Coin body
-    const gold = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 1, cx, cy, r);
-    gold.addColorStop(0,   '#FFF176');
-    gold.addColorStop(0.5, '#FFD700');
-    gold.addColorStop(1,   '#F57F17');
-    ctx.fillStyle = gold;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#F9A825';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    if (painted) {
+      ctx.drawImage(art, cx - r, cy - r, 2 * r, 2 * r);
+    } else {
+      // Offline or loading fallback: keep the letter readable.
+      ctx.fillStyle = '#FFF2AA';
+      ctx.strokeStyle = '#9A5617';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
-    // Phoneme text — scaled to coin radius
-    const text   = phoneme.toUpperCase();
-    const fsize  = text.length > 2 ? Math.round(r * 0.5) : text.length > 1 ? Math.round(r * 0.62) : Math.round(r * 0.72);
-    ctx.font        = `bold ${fsize}px "Nunito", "Comic Sans MS", system-ui, sans-serif`;
-    ctx.textAlign   = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle   = '#5D4037';
-    ctx.fillText(text, cx, cy + 1);
+    const label = phoneme.replaceAll('_', '…');
+    ctx.font = `900 ${Math.round(r * (label.length === 1 ? 1.22 : 1.02))}px "Nunito", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const metrics = ctx.measureText(label);
+    ctx.fillStyle = '#46250E';
+    ctx.fillText(label, cx, cy + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2, r * 1.32);
 
     PhonemeCoin._cache.set(key, c);
     return c;
@@ -2568,7 +2566,6 @@ class RunnerEngine {
     this._checkpointWorldX = null;  // set when checkpoint is activated
     this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
-    if (stageData.oralOnly) this.coins.forEach(coin => { coin.oralOnly = true; });
     this.minions          = level.minions;
     this.shellDinos       = level.shellDinos  || [];
     this.spinyDinos       = level.spinyDinos  || [];
@@ -3500,7 +3497,7 @@ class RunnerEngine {
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
     // Particle pop
-    this.particles.push(new RunnerParticle(coin.sx, coin.worldY, coin.oralOnly ? '♪' : coin.phoneme.toUpperCase(), '#FFF176', -4));
+    this.particles.push(new RunnerParticle(coin.sx, coin.worldY, coin.phoneme.replaceAll('_', '…'), '#FFF176', -4));
     this.fx.spawn('rice', coin.sx, coin.worldY, 6);
 
     // Check if this completes a word in order
@@ -3596,7 +3593,7 @@ class RunnerEngine {
     // Coins
     for (let i = 0; i < this.coins.length; i++) {
       const c = this.coins[i];
-      if (!c.collected && c.isVisible(this.W)) c.draw(ctx, this.audio);
+      if (!c.collected && c.isVisible(this.W)) c.draw(ctx, this.sprites['phonics-coin']);
     }
 
     // Power-up items

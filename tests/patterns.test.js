@@ -266,7 +266,8 @@ test('portrait sound choices do not overlap and offer a repeated sound only once
   assert.equal(round.runes.filter(r => r.ph === 'p').length, 1);
   const env = { ...ENV, W: 390, H: 844, field: { x: 62, y: 203, w: 226, h: 287 } };
   P.soundStrike.update(round, 1 / 60, env);
-  const [a, b] = round.runes;
+  const b = round.runes.find(t => t.ph === 'p');
+  const a = round.runes.find(t => t !== b);
   const radius = P.soundStrike._portraitRadius(env);
   assert.ok(Math.abs(a.x - b.x) > radius * 2);
   assert.equal(P.soundStrike.hitTest(round, b.x, b.y, env), b.id);
@@ -275,7 +276,7 @@ test('portrait sound choices do not overlap and offer a repeated sound only once
 
 test('a missed rhyme cannot be counted as a correct answer by waiting', () => {
   const stage = PHONICS_DATA.getStage(3);
-  const round = P.echoDuel.build(stage.words[0], { words: stage.words, stage: { ...stage, oralOnly: false }, relaxed: false, phase: 1 });
+  const round = P.echoDuel.build(stage.words[0], { words: stage.words, stage: { ...stage, guidedSoundChoices: false }, relaxed: false, phase: 1 });
   let misses = 0;
   for (let i = 0; i < 900; i++) {
     const ev = P.echoDuel.update(round, 1 / 60, { ...ENV, relaxed: false });
@@ -289,19 +290,36 @@ test('a missed rhyme cannot be counted as a correct answer by waiting', () => {
   assert.ok(calm.stones.every(s => s.alive));
 });
 
-test('World 1 sound tasks give auditory prompts rather than spelling the answer', () => {
+test('World 1 gives spoken prompts with shuffled letters and visible rhyme words', () => {
   const stage = PHONICS_DATA.getStage(1);
   const round = P.soundStrike.build(stage.words[0], { stage, which: 'first', phase: 1 });
-  assert.ok(round.oralOnly && round.calmChoices);
+  assert.ok(round.guidedChoices);
+  const rendered = [];
+  const gradient = { addColorStop() {} };
+  const ctx = new Proxy({
+    createLinearGradient: () => gradient,
+    measureText: s => ({ width: s.length * 8 }),
+    fillText: s => rendered.push(s),
+  }, { get: (o, prop) => o[prop] ?? (() => {}) });
+  P.soundStrike.update(round, 1 / 60, ENV);
+  P.soundStrike.draw(round, ctx, ENV);
+  assert.deepEqual(rendered.slice(0, -1).sort(), [...new Set(round.phonemes)].sort());
+  const spoken = [];
+  P.soundStrike.speak(round, { playWord: word => spoken.push(word) });
+  assert.deepEqual(spoken, [round.word.word]);
   assert.ok(!P.soundStrike.instruction(round).includes(round.word.word));
   const slots = new Set();
   for (let i = 0; i < 48; i++) {
     const trial = P.soundStrike.build(stage.words[0], { stage, which: 'first', phase: 1 });
     slots.add(trial.runes.findIndex(r => r.idx === trial.answerIdx));
   }
-  assert.ok(slots.size > 1, 'the correct numbered choice is not always the first one');
+  assert.ok(slots.size > 1, 'the correct letter is not always in the same slot');
   const rhyme = PHONICS_DATA.getStage(3);
   const echo = P.echoDuel.build(rhyme.words[0], { stage: rhyme, words: rhyme.words, phase: 1 });
-  assert.ok(echo.oralOnly && echo.calmChoices);
-  assert.ok(!P.echoDuel.instruction(echo).includes(echo.word.word));
+  assert.ok(echo.calmChoices);
+  assert.ok(P.echoDuel.instruction(echo).includes(echo.word.word));
+  rendered.length = 0;
+  P.echoDuel.update(echo, 1 / 60, ENV);
+  P.echoDuel.draw(echo, ctx, ENV);
+  assert.deepEqual(rendered.slice(0, -1), echo.stones.map(tile => tile.word));
 });

@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 'use strict';
 
-const CACHE_VERSION = 'samurice-v41';
+const CACHE_VERSION = 'samurice-v42';
 const CACHE_NAME    = `${CACHE_VERSION}-static`;
 
 // Assets that should be pre-cached at install time (critical path).
@@ -41,6 +41,7 @@ const PRECACHE_URLS = [
   './js/engagementEngine.js',
   './manifest.json',
   './assets/sprites/riku-strike.webp',
+  './assets/sprites/phonics-coin.webp',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/maskable-512.png',
