@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
+  '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
 
 function serve(root) {
   const s = http.createServer((req, res) => {
@@ -106,6 +106,17 @@ function check(name, ok, detail = '') {
     null, { timeout: 30000 });
   check('assets finish loading', true);
 
+  check('both local Andika weights load and are ready for offline use', await page.evaluate(async () => {
+    const available = await Promise.all([400, 700].map(w => document.fonts.load(`${w} 20px Andika`, 'ag')));
+    if (!available.every(faces => faces.some(face => face.family === 'Andika' && face.status === 'loaded'))) return false;
+    const sw = await Promise.race([
+      window.navigator.serviceWorker.ready,
+      new Promise(resolve => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (!sw) return false;
+    return !!(await window.caches.match(new window.URL('assets/fonts/Andika-Regular.woff2', window.location.href)))
+      && !!(await window.caches.match(new window.URL('assets/fonts/Andika-Bold.woff2', window.location.href)));
+  }));
   check('core modules present', await page.evaluate(
     () => !!(window.SpriteCache && window.Quality && window.ArrayOps && window.UI)));
 

@@ -366,6 +366,10 @@ class SlashGame {
     // immediately, so buffers streaming in the background is sufficient. This removes
     // a multi-second loading-screen stall on slower mobile connections.
     this._audioReady = true;
+    // Canvas text does not necessarily initiate loading a CSS font face.
+    // Start Andika before the first coin or guardian is drawn, without
+    // making the title screen wait for a font.
+    document.fonts?.load('700 16px Andika').catch(() => {});
     this._loadSprites();
     if (this.audio.preloadAllGameAudio) this.audio.preloadAllGameAudio(); // background only
     // RAF loop
@@ -1214,7 +1218,7 @@ class SlashGame {
             if (!current()) return;
             if (task === 'segment-it') this.audio.playBlendSequence(sounds, null, current);
             else if (task === 'vowel-pattern') {
-              if (demo.vowelPattern.sound !== 'oo') this.audio.playPhoneme(demo.vowelPattern.sound);
+              this.audio.playPhoneme(demo.vowelPattern.sound);
             } else if (chunks) {
               demo.phonemes.forEach((chunk, i) => {
                 setTimeout(() => { if (current()) this.audio.playWord(chunk); }, i * 530);
@@ -2625,7 +2629,7 @@ class SlashGame {
       // The words are the point of the card, so they get the largest type
       // and enough room to be legible in a thumbnail.
       const size = words.length > 4 ? 52 : 62;
-      g.font = `900 ${size}px ${T.font}`;
+      g.font = `700 ${size}px "Andika", system-ui`;
       const widths = words.map(w => g.measureText(w).width + 40);
       const total = widths.reduce((a, b) => a + b, 0) + 16 * (words.length - 1);
       let x = (W - total) / 2;
@@ -3381,9 +3385,9 @@ class SlashGame {
       ctx.lineWidth = current ? 2 : 1;
       ctx.beginPath(); ctx.roundRect(wx, wy, colW, wordH, 10); ctx.fill(); ctx.stroke();
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.font = `900 ${Math.min(15, W * 0.035)}px ${UI.THEME.font}`;
+      ctx.font = `700 ${Math.min(15, W * 0.035)}px "Andika", system-ui`;
       ctx.fillStyle = done ? '#A9F5BE' : current ? UI.THEME.gold : UI.THEME.locked;
-      ctx.fillText(`${done ? '✓' : current ? '▶' : '·'}  ${(w.word || '?').toUpperCase()}`,
+      ctx.fillText(`${done ? '✓' : current ? '▶' : '·'}  ${(w.word || '?')}`,
                    wx + 12, wy + wordH / 2);
       ctx.textAlign = 'right';
       ctx.font = `${Math.min(15, W * 0.035)}px serif`;

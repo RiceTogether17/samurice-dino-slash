@@ -79,7 +79,7 @@
     ctx.stroke();
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#fff';
-    ctx.font = `900 ${Math.round(r * 0.9)}px "Nunito", system-ui`;
+    ctx.font = `700 ${Math.round(r * 0.9)}px "Andika", system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 0, 2);
@@ -195,7 +195,7 @@
       const r = this._radius(round, env);
       // Order track: shows what has been blended and what is still to come.
       ctx.save();
-      ctx.font = `900 ${Math.round(r * 0.8)}px "Nunito", system-ui`;
+      ctx.font = `700 ${Math.round(r * 0.8)}px "Andika", system-ui`;
       ctx.textAlign = 'center';
       // Show the word filling in, with a slot for every sound still to come,
       // so the child can see how far through the blend they are.
@@ -360,7 +360,7 @@
         ctx.roundRect(x + 2, g.y - g.h / 2, g.cw - 4, g.h, 8);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fff';
-        ctx.font = `900 ${Math.round(g.cw * 0.62)}px "Nunito", system-ui`;
+        ctx.font = `700 ${Math.round(g.cw * 0.62)}px "Andika", system-ui`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(round.letters[i], x + g.cw / 2, g.y);
         ctx.restore();
@@ -584,7 +584,9 @@
 
       ctx.save();
       ctx.textAlign = 'center';
-      ctx.font = '900 17px "Nunito", system-ui';
+      ctx.font = round.which === 'vowel-pattern'
+        ? '700 17px "Andika", system-ui'
+        : '900 17px "Nunito", system-ui';
       ctx.fillStyle = '#EAF2FF';
       const cue = round.which === 'vowel-pattern' ? round.word.word
         : round.which === 'letter-sound' ? 'FIND THE LETTER' : round.which.toUpperCase() + ' SOUND';
@@ -707,7 +709,7 @@
 
     draw(round, ctx, env) {
       ctx.save();
-      ctx.font = `900 ${Math.max(15, Math.round(env.H * 0.042))}px "Nunito", system-ui`;
+      ctx.font = `700 ${Math.max(15, Math.round(env.H * 0.042))}px "Andika", system-ui`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const t of round.stones) {
@@ -739,7 +741,7 @@
       ctx.roundRect(env.W / 2 - tw / 2, env.field.y - 46, tw, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#FFD54F';
-      ctx.font = '900 19px "Nunito", system-ui';
+      ctx.font = '700 19px "Andika", system-ui';
       ctx.fillText(`rhymes with ${round.word.word}`, env.W / 2, env.field.y - 29);
       ctx.restore();
     },
@@ -822,14 +824,14 @@
         ctx.roundRect(-s.w / 2, -h / 2, s.w, h, 14);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fff';
-        ctx.font = `900 ${Math.round(h * 0.32)}px "Nunito", system-ui`;
+        ctx.font = `700 ${Math.round(h * 0.32)}px "Andika", system-ui`;
         // The words stay readable; what the flash hides is which one to pick.
         ctx.fillText(s.word, 0, 0);
         ctx.restore();
       });
       if (round.flash > 0) {
         ctx.fillStyle = '#FFD54F';
-        ctx.font = '900 22px "Nunito", system-ui';
+        ctx.font = '700 22px "Andika", system-ui';
         ctx.fillText(round.word.word, env.W / 2, env.field.y - 20);
       }
       ctx.restore();

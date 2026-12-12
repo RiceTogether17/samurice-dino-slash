@@ -18,7 +18,7 @@ const SOURCES = ['index.html', 'sw.js', 'manifest.json',
   ...fs.readdirSync(path.join(ROOT, 'js', 'core')).map(f => `js/core/${f}`),
   'css/style.css'];
 
-const ASSET_RE = /assets\/[A-Za-z0-9_./-]+\.(png|webp|jpg|jpeg|svg|mp3|wav|ogg|json)/g;
+const ASSET_RE = /assets\/[A-Za-z0-9_./-]+\.(png|webp|jpg|jpeg|svg|mp3|wav|ogg|woff2|json)/g;
 
 /**
  * Drop comment lines before scanning. Documentation legitimately spells out

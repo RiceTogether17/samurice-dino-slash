@@ -481,19 +481,16 @@ class RunnerPlayer {
       ctx.shadowBlur  = 22;
     }
 
-    // Flip sprite when facing left
-    if (this._facing === -1) {
-      ctx.translate(x + this.w, 0);
-      ctx.scale(-1, 1);
-    }
-    const dx = this._facing === -1 ? 0 : x;
+    // Back-step instead of mirroring the lettering on Riku's headband.
+    // The direction of movement and of the separate slash effect is unchanged.
+    const dx = x;
 
     // Always draw at full opacity
     ctx.globalAlpha = 1;
 
     const strike = sprites?.['riku-strike'];
     const swingAge = R_SLASH_FRAMES - this._slashFrames;
-    if (swingAge >= 3 && swingAge <= 11 && strike?.complete && strike.naturalWidth > 0) {
+    if (this._facing === 1 && swingAge >= 3 && swingAge <= 11 && strike?.complete && strike.naturalWidth > 0) {
       // A trimmed sprite: align the feet and body to the normal player
       // position. The blade can extend beyond the body without moving it.
       const dh = this.h * 0.71;
@@ -529,7 +526,7 @@ class RunnerPlayer {
       const dw = normW * sqX * (1 + landAmt);
       const dh = normH * sqY * (1 - landAmt * 0.85);
       // Centre horizontally; anchor at feet (sprite bottom = y + this.h)
-      const stateName = this._slashFrames > 0 ? 'slash'
+      const stateName = this._slashFrames > 0 && this._facing === 1 ? 'slash'
         : !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
       const usedSheet = this.sheetAnimator.draw(ctx, stateName, dx + (this.w - dw) / 2, y + (this.h - dh), dw, dh, this._frame, 10);
       // The art has transparent space under Riku's feet (measured: idle 29%,
@@ -780,6 +777,15 @@ class RunnerPlatform {
 // ─────────────────────────────────────────────────────────────
 // PHONEME COIN
 // ─────────────────────────────────────────────────────────────
+// Stand-alone runner tests also construct minimal words without the game data.
+function runnerCoinTiles(word) {
+  if (typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.getRunnerCoinTiles) {
+    return PHONICS_DATA.getRunnerCoinTiles(word);
+  }
+  const phonemes = word.sight ? [word.word] : word.phonemes;
+  return phonemes.map((phoneme, phIdx) => ({ phoneme, phIdx, sight: word.sight }));
+}
+
 class PhonemeCoin {
   constructor(worldX, worldY, phoneme, wordId, phIdx, hint, word) {
     this.worldX   = worldX;
@@ -820,7 +826,7 @@ class PhonemeCoin {
     const cx  = this.sx;
     const r   = this.r;
     // Bake each letter overlay once; each coin costs one draw per frame.
-    const spr = PhonemeCoin._sprite(this.phoneme, r, art);
+    const spr = PhonemeCoin._sprite(this.label || this.phoneme, r, art);
     ctx.drawImage(spr, cx - r * 1.5, cy - r * 1.5);
   }
 
@@ -828,7 +834,7 @@ class PhonemeCoin {
     if (!PhonemeCoin._cache) {
       PhonemeCoin._cache = new Map();
       // Re-render once webfonts land so cached text isn't stuck in a fallback face
-      if (document.fonts?.ready) document.fonts.ready.then(() => PhonemeCoin._cache.clear());
+      document.fonts?.load('700 16px Andika').then(() => PhonemeCoin._cache.clear()).catch(() => {});
     }
     const painted = artReady(art);
     const key = `${phoneme}@${r}@${painted}`;
@@ -863,8 +869,8 @@ class PhonemeCoin {
       ctx.stroke();
     }
 
-    const label = phoneme.replaceAll('_', '…');
-    ctx.font = `900 ${Math.round(r * (label.length === 1 ? 1.22 : 1.02))}px "Nunito", system-ui, sans-serif`;
+    const label = phoneme.replaceAll('_', '-');
+    ctx.font = `700 ${Math.round(r * (label.length === 1 ? 1.22 : 1.02))}px "Andika", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     const metrics = ctx.measureText(label);
@@ -2130,7 +2136,8 @@ class RunnerParticle {
     ctx.globalAlpha = Math.max(0, alpha);
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale, this.scale);
-    ctx.font        = `900 ${this.size}px "Nunito", "Comic Sans MS", system-ui`;
+    const face = /^[a-z-]+$/.test(this.text) ? 'Andika' : 'Nunito';
+    ctx.font        = `700 ${this.size}px "${face}", system-ui`;
     ctx.textAlign   = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin    = 'round';
@@ -2298,21 +2305,13 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
     // Phoneme coins. Sight words (the, was, said…) are irregular, so
     // they become ONE whole-word coin — recognised on sight rather than
     // sounded out letter-by-letter (matches how the boss battle treats them).
-    if (word.sight) {
-      items.coins.push(new PhonemeCoin(
-        wx, coinY, word.word, wIdx, 0, word.hint, word.word,
-      ));
-    } else {
-      word.phonemes.forEach((ph, pIdx) => {
-        const coin = new PhonemeCoin(
-          wx + pIdx * 82, coinY, ph, wIdx, pIdx, word.hint, word.word,
-        );
-        // What the coin says when caught: the tile's sound, not its letters.
-        coin.sound = typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf
-          ? PHONICS_DATA.soundOf(word, pIdx) : ph;
-        items.coins.push(coin);
-      });
-    }
+    runnerCoinTiles(word).forEach(tile => {
+      const coin = new PhonemeCoin(
+        wx + tile.phIdx * 82, coinY, tile.phoneme, wIdx, tile.phIdx, word.hint, word.word,
+      );
+      Object.assign(coin, tile);
+      items.coins.push(coin);
+    });
 
     // Enemies — type mix scales with stage difficulty
     if (wIdx > 0) {
@@ -2460,15 +2459,13 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   const words = stageData.words.slice(0, layout.words.length);
   words.forEach((word, wIdx) => {
     const pts = layout.words[wIdx];
-    const sounds = word.sight ? [word.word] : word.phonemes;
-    sounds.forEach((ph, pIdx) => {
-      const pos = along(pts, sounds.length === 1 ? 0.5 : pIdx / (sounds.length - 1));
+    const tiles = runnerCoinTiles(word);
+    tiles.forEach(tile => {
+      const pos = along(pts, tiles.length === 1 ? 0.5 : tile.phIdx / (tiles.length - 1));
       const coin = new PhonemeCoin(
-        Math.round(pos.x), Math.round(groundY - standMid - pos.up), ph, wIdx, pIdx, word.hint, word.word);
+        Math.round(pos.x), Math.round(groundY - standMid - pos.up), tile.phoneme, wIdx, tile.phIdx, word.hint, word.word);
+      Object.assign(coin, tile);
       coin.r = Math.round(R_COIN_R * k); // the same size against Riku on any screen
-      if (!word.sight && typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf) {
-        coin.sound = PHONICS_DATA.soundOf(word, pIdx);  // cake's "a" says /ā/
-      }
       items.coins.push(coin);
     });
   });
@@ -3492,12 +3489,13 @@ class RunnerEngine {
   // ── Coin collection logic ────────────────────────────────────
   _onCoinCollect(coin) {
     if (this.audio) this.audio.sfxCoin();
-    if (this.audio) this.audio.playPhoneme(coin.sound || coin.phoneme);
+    if (coin.sight) this.audio?.playWord(coin.word);
+    else this.audio?.playPhoneme(coin.sound || coin.phoneme);
     this.collectedPhonemes.push({ phoneme: coin.phoneme, wordId: coin.wordId, phIdx: coin.phIdx });
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
     // Particle pop
-    this.particles.push(new RunnerParticle(coin.sx, coin.worldY, coin.phoneme.replaceAll('_', '…'), '#FFF176', -4));
+    this.particles.push(new RunnerParticle(coin.sx, coin.worldY, (coin.label || coin.phoneme).replaceAll('_', '-'), '#FFF176', -4));
     this.fx.spawn('rice', coin.sx, coin.worldY, 6);
 
     // Check if this completes a word in order
@@ -4667,7 +4665,6 @@ class EndlessRunnerEngine {
     this._lastMilestoneM = 0;  // last milestone distance awarded
     this._milestoneBanner = null; // { text, life, color, tier }
     this._flashOverlay = null;    // { color, alpha } — full-screen color flash for big moments
-    this._jackpotClusterHits = {}; // clusterId → collected count
     this._speed    = E_BASE_SPEED;
     this._age      = 0;
 
@@ -4702,6 +4699,7 @@ class EndlessRunnerEngine {
 
     // Chunk generation
     this._nextChunkX = this.W;   // screen X where next chunk starts
+    this._chunkNumber = 0;
     this._chunksSinceGate = 0;
     this._chunksSinceHazard = 0;
     this._lastGateAt  = -999;
@@ -4869,6 +4867,12 @@ class EndlessRunnerEngine {
     this._chunksSinceGate++;
     this._chunksSinceHazard++;
 
+    // A predictable line in a safe chunk, not a chance of a higher payout.
+    if (++this._chunkNumber % 6 === 0) {
+      this._spawnGrainLine(x + 145, this.groundY - 35, 8, 50);
+      return;
+    }
+
     // Always safe at start
     if (dist < 80) { this._spawnSafeChunk(x); return; }
 
@@ -4906,40 +4910,17 @@ class EndlessRunnerEngine {
     // Maybe drop a power-up
     if (Math.random() < 0.14) this._spawnPowerItem(x + E_CHUNK_W * 0.5, this.groundY - 80);
 
-    // Always scatter some grains
-    const numGrains = 3 + Math.floor(Math.random() * 5);
-    for (let i = 0; i < numGrains; i++) {
+    // Keep the amount fixed; only the path through the grains varies.
+    for (let i = 0; i < 5; i++) {
       const gx = x + 50 + Math.random() * (E_CHUNK_W - 100);
       const gy = this.groundY - 30 - Math.random() * 60;
       this._grains.push(this._acquireGrain(gx, gy, 8, Math.random() * Math.PI * 2));
-    }
-
-    // Rare jackpot grain cluster (7% chance) — a tight star of 8 grains worth 3x each
-    // Variable-ratio reward: keeps players running for "the next big one"
-    if (Math.random() < 0.07) {
-      const jx = x + E_CHUNK_W * 0.5;
-      const jy = this.groundY - 55;
-      // Unique cluster ID so we can detect when player clears the whole ring
-      const clusterId = `jk_${this._age}_${Math.random().toString(36).slice(2, 6)}`;
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const radius = 22;
-        const g = this._acquireGrain(
-          jx + Math.cos(angle) * radius,
-          jy + Math.sin(angle) * radius * 0.55,
-          12, // bigger radius = visually distinct
-          angle,
-        );
-        g._jackpot = true;       // flagged for 3x value on collect
-        g._clusterId = clusterId; // cluster membership for fanfare
-        this._grains.push(g);
-      }
     }
   }
 
   _spawnSafeChunk(x) {
     // Flat ground, maybe a small jump opportunity, coins
-    this._spawnGrainLine(x + 80, this.groundY - 35, 4 + Math.floor(Math.random()*3), 35);
+    this._spawnGrainLine(x + 80, this.groundY - 35, 5, 35);
   }
 
   _spawnPlatformChunk(x) {
@@ -5022,8 +5003,6 @@ class EndlessRunnerEngine {
     g.r = r;
     g.collected = false;
     g.wobble   = wobble;
-    g._jackpot = false;     // reset on pool reuse
-    g._clusterId = null;    // reset cluster membership
     return g;
   }
 
@@ -5086,13 +5065,7 @@ class EndlessRunnerEngine {
     const nextGrains = [];
     for (const g of this._grains) {
       if (!g.collected && g.screenX > margin) nextGrains.push(g);
-      else {
-        // Clean up cluster hit counts for culled jackpot grains
-        if (g._jackpot && g._clusterId && this._jackpotClusterHits[g._clusterId] !== undefined) {
-          delete this._jackpotClusterHits[g._clusterId];
-        }
-        this._releaseGrain(g);
-      }
+      else this._releaseGrain(g);
     }
     this._grains = nextGrains;
 
@@ -5245,13 +5218,12 @@ class EndlessRunnerEngine {
     this._distM   = Math.round(this._worldX / 60);
     this.score   += Math.round(dx * (0.5 + Math.max(0, this._riceScoreMult - 1) * 0.2));
 
-    // ── Distance milestones — escalating jackpots, not flat trickle ────────
-    // Bigger milestones = dramatically bigger rewards to create "one more run" hooks
+    // ── Distance milestones — fixed rewards at known distances ────────
     const _milestoneData = [
       { m:  250, grains:  8,  label:'250m!',           tier: 0, color: '#CD9B46' },
       { m:  500, grains: 20,  label:'500m BONUS!',      tier: 1, color: '#C8D0E0' },
       { m:  750, grains: 35,  label:'750m!!',            tier: 1, color: '#FFD700' },
-      { m: 1000, grains: 60,  label:'1000m JACKPOT!',   tier: 2, color: '#FF9800' },
+      { m: 1000, grains: 60,  label:'1000m MILESTONE!',   tier: 2, color: '#FF9800' },
       { m: 1500, grains: 100, label:'1500m LEGEND!!',   tier: 3, color: '#FF4444' },
       { m: 2000, grains: 160, label:'2000m MASTER!!!',  tier: 4, color: '#FF44FF' },
       { m: 3000, grains: 250, label:'3000m GOD RUN!!!!',tier: 5, color: '#44FFFF' },
@@ -5383,54 +5355,14 @@ class EndlessRunnerEngine {
       const dx = pcx - g.screenX, dy = pcy - g.y;
       if (Math.sqrt(dx*dx+dy*dy) < pw*0.55 + g.r) {
         g.collected = true;
-        const isJackpot = !!g._jackpot;
-        const grainValue = isJackpot ? 3 : 1;  // jackpot grains worth 3x
-        this.grains += grainValue;
+        this.grains++;
         this._riceScoreMult = Math.min(3.5, 1 + this.grains * 0.025);
-        this.score += Math.round(50 * grainValue * this._riceScoreMult);
-        this.progress?.addRiceGrains?.(grainValue);
+        this.score += Math.round(50 * this._riceScoreMult);
+        this.progress?.addRiceGrains?.(1);
         if (this.audio) this.audio.sfxCoin();
-        const ptColor = isJackpot ? '#FF9800' : '#FFD700';
-        const ptSize  = isJackpot ? 9 : 5;
-        this._particles.push(new EndlessParticle(g.screenX, g.y, { color: ptColor, type:'star', r: ptSize, vy:-3, decay:0.045 }));
-        if (isJackpot) {
-          // Extra fanfare: floating text and extra particles per grain
-          this._particles.push(new EndlessParticle(g.screenX, g.y - 20, {
-            type: 'text', text: '🌾×3', color: '#FF9800',
-            r: 8, vx: (Math.random()-0.5)*1.5, vy: -2.2, decay: 0.018, gravity: 0,
-          }));
-          for (let i = 0; i < 5; i++) {
-            this._particles.push(new EndlessParticle(g.screenX, g.y, {
-              color: '#FF9800', type: 'star', r: 4 + Math.random()*4,
-              vx: (Math.random()-0.5)*4, vy: -2 - Math.random()*3,
-              decay: 0.03, gravity: 0.06,
-            }));
-          }
-          // Cluster sweep tracking — fire "JACKPOT!" when player clears ≥5 grains
-          if (g._clusterId) {
-            if (!this._jackpotClusterHits[g._clusterId]) this._jackpotClusterHits[g._clusterId] = 0;
-            this._jackpotClusterHits[g._clusterId]++;
-            if (this._jackpotClusterHits[g._clusterId] === 5) {
-              // Full cluster cleared! Big moment
-              delete this._jackpotClusterHits[g._clusterId];
-              this._milestoneBanner = { text: '💰 JACKPOT SWEEP!', life: 2.0, color: '#FF9800', tier: 2 };
-              this._flashOverlay = { color: '#FF9800', alpha: 0.45 };
-              this._shake = 20; this._shakeAmt = 9;
-              if (this.audio) this.audio.sfxVictory?.();
-              const cx = this.W / 2, cy = this.groundY - 80;
-              for (let i = 0; i < 28; i++) {
-                const a = (i / 28) * Math.PI * 2;
-                this._particles.push(new EndlessParticle(cx, cy, {
-                  color: i % 2 === 0 ? '#FF9800' : '#FFD700',
-                  type: 'star', r: 5 + Math.random()*5,
-                  vx: Math.cos(a) * (3 + Math.random()*4),
-                  vy: Math.sin(a) * (3 + Math.random()*4) - 2,
-                  decay: 0.02, gravity: 0,
-                }));
-              }
-            }
-          }
-        }
+        this._particles.push(new EndlessParticle(g.screenX, g.y, {
+          color: '#FFD700', type: 'star', r: 5, vy: -3, decay: 0.045,
+        }));
       }
     }
 
