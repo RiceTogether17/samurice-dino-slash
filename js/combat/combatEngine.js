@@ -162,6 +162,7 @@
       const floorY = Math.round(H * 0.78);
       // The duel field stops short of the boss so runes never fly through
       // it — the fighters frame the play area rather than sitting inside it.
+      const narrow = W < H;
       const fieldX = Math.round(W * 0.16);
       const fieldRight = Math.round(W * 0.74);
       return {
@@ -171,8 +172,16 @@
         // Far enough in that a knockback has somewhere to go: Riku is drawn
         // to his content bounds now, so his hurt pose is a good deal wider
         // than his idle one.
-        riku: { x: Math.round(W * 0.13), y: floorY, size: Math.round(H * 0.30) },
-        boss: { x: Math.round(W * 0.865), y: floorY, size: Math.round(H * 0.42) },
+        riku: {
+          x: Math.round(W * 0.13), y: floorY,
+          size: Math.round(Math.min(H * 0.30, narrow ? W * 0.28 : Infinity)),
+          maxWidth: narrow ? W * 0.52 : Infinity,
+        },
+        boss: {
+          x: Math.round(W * 0.865), y: floorY,
+          size: Math.round(Math.min(H * 0.42, narrow ? W * 0.34 : Infinity)),
+          maxWidth: narrow ? W * 0.43 : Infinity,
+        },
         field: {
           x: fieldX,
           // Clear of the HUD: the health bars end around 0.12H and patterns
@@ -782,16 +791,22 @@
       // the hurt pose swapped in. Measuring the opaque box once per sprite
       // makes every pose and every boss render at the size the layout asks
       // for, and turns a pose swap into a pose swap rather than a size jump.
+      const MARGIN = 6;
       let w = 0, h = 0, dx = 0, dy = 0;
       if (drawable) {
         const box = this._contentBox(sprite);
-        const fullH = spot.size / box.h;
-        const fullW = fullH * (sprite.naturalWidth / sprite.naturalHeight);
+        const ar = sprite.naturalWidth / sprite.naturalHeight;
         // A squash on impact reads as force before the eye finds the number.
         const squash = 1 + flash * 0.12;
+        // Even the wide follow-through must leave room for the guardian.
+        const frameWidth = Math.min(spot.maxWidth ?? Infinity,
+          sprite.gameAnchorX == null ? Infinity : this.W - 2 * MARGIN);
+        const maxH = frameWidth / (ar * squash);
+        const fullH = Math.min(spot.size / box.h, maxH);
+        const fullW = fullH * ar;
         w = fullW * squash;
         h = fullH / squash;
-        dx = -w / 2 - (box.cx - 0.5) * w;         // put the character's centre on spot.x
+        dx = -(sprite.gameAnchorX ?? box.cx) * w;  // keep Riku planted as the blade extends
         dy = -h + bob + (1 - box.bottom) * h;     // and its feet on spot.y
       }
 
@@ -799,7 +814,6 @@
       // and a hard hit used to shove a third of him past it — clamping needs
       // the drawn width, which is why it happens after the geometry above and
       // not before it.
-      const MARGIN = 6;
       let originX = spot.x + sx + knock;
       if (drawable) {
         originX = Math.max(MARGIN - dx, Math.min(this.W - MARGIN - dx - w, originX));
@@ -893,8 +907,11 @@
      */
     _resolveRikuSpriteKey() {
       if (this._rikuHurtHold > 0 && this.sprites['riku-hurt']) return 'riku-hurt';
-      // A short attack pose when he lands one, so hitting has a picture too.
-      if (this._rikuSwingHold > 0 && this.sprites['riku-run']) return 'riku-run';
+      if (this._rikuSwingHold > 0) {
+        const strike = this.sprites['riku-strike'];
+        if (strike?.complete && strike.naturalWidth > 0) return 'riku-strike';
+        if (this.sprites['riku-run']) return 'riku-run';
+      }
       return 'riku-idle';
     }
 

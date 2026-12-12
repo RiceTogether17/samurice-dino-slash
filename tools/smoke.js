@@ -147,6 +147,25 @@ function check(name, ok, detail = '') {
     () => window.SpriteCache.stats.hits > 100),
     await page.evaluate(() => JSON.stringify(window.SpriteCache.stats)));
 
+  await page.waitForFunction(() => _slashGameInstance.sprites['riku-strike']?.naturalWidth > 0);
+  const trailStrike = await page.evaluate(() => {
+    const g = _slashGameInstance, r = g.runner, ctx = r.ctx;
+    // Dispatch the campaign keyboard action and step through the active part
+    // of the slash. Track the actual sprite blit, not just the loaded image.
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'KeyX', key: 'x' }));
+    for (let i = 0; i < 4; i++) r.update(1 / 60);
+    const original = ctx.drawImage;
+    let drew = false;
+    ctx.drawImage = function (sprite, ...args) {
+      if (sprite === g.sprites['riku-strike']) drew = true;
+      return original.call(this, sprite, ...args);
+    };
+    try { r.player.draw(ctx, g.sprites); } finally { ctx.drawImage = original; }
+    return { drew, active: !!r.player.slashRect() };
+  });
+  check('campaign runner draws the strike on the active slash frames',
+    trailStrike.active && trailStrike.drew);
+
   // Runner -> battle handoff
   await page.evaluate(() => {
     const r = _slashGameInstance.runner;
@@ -238,6 +257,10 @@ function check(name, ok, detail = '') {
     be._rikuHurtHold = 0;
     be._hit('boss', 5);
     const before = be._resolveRikuSpriteKey();
+    const sprite = be.sprites['riku-strike'];
+    delete be.sprites['riku-strike'];
+    const fallback = be._resolveRikuSpriteKey();
+    be.sprites['riku-strike'] = sprite;
     const hpBefore = be.rikuHp;
     be._hit('riku', 12);
     const during = be._resolveRikuSpriteKey();
@@ -245,14 +268,15 @@ function check(name, ok, detail = '') {
     const poseFrames = be._rikuHurtHold;
     let tintFrames = 0;
     for (let f = be._rikuFlash; f > 0.02; f -= 0.07) tintFrames++;
-    return { before, during, poseFrames, tintFrames, hpBefore, hpAfter: be.rikuHp,
+    return { before, during, fallback, poseFrames, tintFrames, hpBefore, hpAfter: be.rikuHp,
              hasArt: !!be.sprites['riku-hurt'] };
   });
   check('Riku changes pose when he is hit',
     hurt.hasArt && hurt.during === 'riku-hurt' && hurt.before !== 'riku-hurt',
     `${hurt.before} -> ${hurt.during}`);
-  check('landing a hit gives Riku a pose too',
-    hurt.before === 'riku-run', `swinging showed ${hurt.before}`);
+  check('landing a hit switches to the new strike sprite and has a fallback',
+    hurt.before === 'riku-strike' && hurt.fallback === 'riku-run',
+    `impact ${hurt.before}, fallback ${hurt.fallback}`);
   check('the hurt pose outlasts the flash',
     hurt.poseFrames > hurt.tintFrames,
     `pose ${hurt.poseFrames} frames vs tint ${hurt.tintFrames}`);
@@ -434,6 +458,13 @@ function check(name, ok, detail = '') {
       return before;
     });
     await p2.waitForFunction(() => _slashGameInstance.state === 'battle');
+    const portraitArena = await p2.evaluate(() => {
+      const be = _slashGameInstance.battle;
+      const { riku, boss } = be._layout();
+      return riku.maxWidth + boss.maxWidth <= be.W
+        && riku.size <= be.W * 0.28 + 1 && boss.size <= be.W * 0.34 + 1;
+    });
+    check('portrait arena leaves room for both fighters', portraitArena);
     await p2.evaluate(() => {
       const be = _slashGameInstance.battle;
       be._completeRound({ expected: '' }, be._words[0], 'first');

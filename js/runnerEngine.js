@@ -459,7 +459,7 @@ class RunnerPlayer {
     const x = this.screenX || 0;
     const y = this.y;
 
-    // State-based sprite selection (no attack/run sprite in runner mode)
+    // State-based sprite selection
     let sp;
     if (!this.onGround) {
       sp = sprites && sprites['riku-jump-1'];
@@ -491,7 +491,15 @@ class RunnerPlayer {
     // Always draw at full opacity
     ctx.globalAlpha = 1;
 
-    if (sp && sp.complete && sp.naturalWidth > 0) {
+    const strike = sprites?.['riku-strike'];
+    const swingAge = R_SLASH_FRAMES - this._slashFrames;
+    if (swingAge >= 3 && swingAge <= 11 && strike?.complete && strike.naturalWidth > 0) {
+      // A trimmed sprite: align the feet and body to the normal player
+      // position. The blade can extend beyond the body without moving it.
+      const dh = this.h * 0.71;
+      const dw = dh * strike.naturalWidth / strike.naturalHeight;
+      ctx.drawImage(strike, dx + this.w / 2 - dw * (strike.gameAnchorX ?? 0.31), y + this.h - dh, dw, dh);
+    } else if (sp && sp.complete && sp.naturalWidth > 0) {
       const walking = this.onGround && Math.abs(this.vx) >= 0.5;
       // Squash-and-stretch only while walking
       const sqX = walking ? 1 + Math.sin(this._runCycle * Math.PI / 2) * 0.04 : 1.0;

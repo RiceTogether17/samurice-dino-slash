@@ -32,7 +32,8 @@ const SLASH_SPRITES = {
   'riku-walk-2': 'assets/sprites/riku-walk-2.webp',
   'riku-walk-3': 'assets/sprites/riku-walk-3.webp',
   'riku-walk-4': 'assets/sprites/riku-walk-4.webp',
-  'riku-run': 'assets/sprites/riku-run.webp', // attack/run pose
+  'riku-run': 'assets/sprites/riku-run.webp', // fallback attack/run pose
+  'riku-strike': 'assets/sprites/riku-strike.webp',
   'riku-jump': 'assets/sprites/riku-jump-1.webp', // alias
   'riku-jump-1': 'assets/sprites/riku-jump-1.webp',
   'riku-hurt': 'assets/sprites/riku-hurt.webp',
@@ -422,6 +423,9 @@ class SlashGame {
     const tintJobs = bossTintJobs();
     entries.forEach(([key, url]) => {
       const img = new Image();
+      // Riku is left of centre in this frame because the blade extends right.
+      // Both renderers align the body, not the centre of the entire cutout.
+      if (key === 'riku-strike') img.gameAnchorX = 0.31;
       const done = () => {
         _tick();
         if (CRITICAL_SPRITE_KEYS.has(key)) {
