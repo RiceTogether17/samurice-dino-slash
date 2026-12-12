@@ -211,7 +211,10 @@
 
       e.n++;
       if (correct) {
-        e.b = Math.min(BOXES, e.b + 1);
+        // Supported recognition is worth spaced practice, but it cannot
+        // promote a word beyond learning. Do not erase previous evidence.
+        const cap = Math.min(BOXES, Math.max(e.b, opts.maxBox ?? BOXES));
+        e.b = Math.min(cap, e.b + 1);
       } else {
         e.m++;
         e.b = Math.max(1, e.b - MISS_DROP);

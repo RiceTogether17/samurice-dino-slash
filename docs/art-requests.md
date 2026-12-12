@@ -108,3 +108,15 @@ is a flat blue block.
 The six world backgrounds, the six battle arenas, all 30 guardians, Riku's
 poses, the enemies, power-ups, shop items, checkpoint flag and spring are
 all finished art and look right in play.
+
+## Riku strike pose
+
+`assets/sprites/riku-strike.webp` is a transparent 560px-wide game cutout.
+It is used on the runner's active cut frames and when a guardian takes a
+hit from Riku. On a hit to Riku, the existing hurt art takes priority.
+The draw anchor is 31% from the sprite's left edge (Riku, not the blade).
+Built-in ImageGen used the shipped idle and run drawings as references.
+
+**Generation prompt**
+
+> Use case: illustration-story, a single transparent 2D campaign guardian-combat sprite for a children's phonics arcade game. Image 1 is the exact in-game Riku idle character identity and facial reference. Image 2 is the exact in-game animated art palette, dark-brown line weight, warm cream grain rendering and golden hilt reference, but NOT the pose. Draw Riku the Samurice in a NEW decisive side-facing follow-through impact pose, aimed to the right: waddling low with feet planted, his entire compact rice-ball body leaning forward slightly, a single katana swept to the RIGHT with the blade at a shallow diagonal, one tiny hand visibly gripping the gold-and-black hilt and his other tiny arm trailing. NOT an overhead ready stance. Match the white scalloped rice grains, warm brown toasted patches below, short wide rounded body, two small white feet, exactly two short arms, no clothes, same green eyes with star highlights and calm determined closed mouth. Do not add a neck, shoulders, legs, hands with fingers, or heavy eyebrows; preserve the expression language of reference 1. Same dark charcoal tied headband with ONLY the exact cream characters 合 [red sun circle] 格, in that order, hand-painted, no other text. Only ONE blade, no second sword or duplicate handle; back sheath may be mostly occluded. Cute friendly retro game sprite, crisp readable silhouette, muted warm cel shading, no 3D, no glowing auras, no slash trails, no dust, no shadows beneath his feet, no background, no frame, no watermark, no opponent. True transparent alpha outside the cutout. Full figure visible: use a square image, keep blade short enough to leave plenty of clear margin, foot baseline around 80% of the frame. Character body should occupy the central-left portion and the blade extend out on the right, not overlap the headband or body. Faithful consistency with the two actual shipped sprites is more important than adding detail.

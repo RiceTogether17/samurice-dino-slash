@@ -59,3 +59,34 @@ test('real combat damage keeps each stage within a finite 5–17 answer session'
     }
   }
 });
+
+test('campaign guardian offers each word before repeating, even after misses', () => {
+  const engine = Object.create(CombatEngine.prototype);
+  Object.assign(engine, {
+    _words: ['map', 'cat', 'bat', 'mat'].map(word => ({ word })),
+    _wordMisses: new Map([['map', 9]]),
+    _wordVisits: new Map(),
+    _ladder: () => ({ dueWords: () => ['map'] }),
+  });
+  const lap = () => Array.from({ length: 4 }, () => {
+    const word = engine._pickWord().word;
+    assert.notEqual(word, engine._lastWord);
+    engine._lastWord = word;
+    return word;
+  });
+  assert.equal(new Set(lap()).size, 4);
+  assert.equal(new Set(lap()).size, 4);
+});
+
+test('runner sounds give a graded charge and a full collection adds an opening hit', () => {
+  for (const [fraction, expectedCharge, expectedHp] of [
+    [0, 0, 200], [1 / 3, 1, 200], [2 / 3, 2, 200], [1, 2, 184],
+  ]) {
+    const engine = Object.assign(Object.create(CombatEngine.prototype), {
+      _charge: 0, _chargeMax: 6, bossHp: 200, bossMaxHp: 200,
+    });
+    engine.applyCoinBonus(fraction);
+    assert.equal(engine._charge, expectedCharge);
+    assert.equal(engine.bossHp, expectedHp);
+  }
+});

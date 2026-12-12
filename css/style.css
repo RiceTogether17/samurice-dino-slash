@@ -474,30 +474,6 @@ body {
     cursor: pointer;
 }
 
-/* ── Portrait rotation prompt ───────────────────────────── */
-.rotate-prompt {
-    display: none;
-    position: absolute;
-    inset: 0;
-    z-index: 100;
-    background: rgba(0,0,0,0.92);
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    pointer-events: none;
-}
-.rotate-icon { font-size: 3rem; animation: rotatePulse 1.5s ease-in-out infinite; }
-.rotate-text { color: #fff; font-size: 1.1rem; font-family: 'Nunito', 'Comic Sans MS', system-ui, sans-serif; text-align: center; padding: 0 24px; }
-@keyframes rotatePulse {
-    0%,100% { transform: rotate(0deg)  scale(1); }
-    50%      { transform: rotate(15deg) scale(1.1); }
-}
-/* Show only in portrait AND only when slash game is visible */
-@media (orientation: portrait) {
-    #slashScreen.active .rotate-prompt { display: flex; }
-}
-
 /* ── Shared styles for exit + fullscreen overlay buttons ─── */
 .slash-exit-btn,
 .slash-fs-btn {
@@ -3199,10 +3175,6 @@ body { background: #101b25; }
     .screen.active { animation: none; }
     button { transition: none !important; }
 }
-/* Menus work in either orientation; only the action suggests landscape. */
-@media (orientation: portrait) {
-    #slashScreen.active:not([data-gameplay="true"]) .rotate-prompt { display: none; }
-}
 .dpad-btn { background: rgba(16,35,44,.86); border: 2px solid rgba(242,193,78,.55); box-shadow: 0 4px 0 rgba(5,14,19,.8); }
 .dpad-jump { background: linear-gradient(145deg, #bb4838, #762c28); border-color: #e6bc72; }
 .dpad-slash { background: linear-gradient(145deg, #5f7f8c, #2c4450); border-color: #cfe3ea; }
@@ -3230,3 +3202,91 @@ body { background: #101b25; }
     .runner-controls .dpad-btn span { font-size: 0.55rem; }
     .runner-controls .dpad-move { gap: 6px; }
 }
+
+/* Campaign stage cards: illustrated guidebook on phones and larger screens. */
+.campaign-card {
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    width: min(680px, calc(100% - 28px));
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    color: #392617;
+    background: #fff4dc;
+    border: 2px solid #ce9b51;
+    border-radius: 22px;
+    box-shadow: 0 16px 52px #140c08b0;
+}
+.campaign-card::backdrop { background: #160e10a8; }
+.campaign-card-grid { display: grid; grid-template-columns: minmax(145px, 34%) minmax(0, 1fr); }
+.campaign-art {
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: #78442d center / cover;
+    box-shadow: inset 0 -34px 45px #22150b4d;
+}
+.campaign-art img {
+    width: 100%;
+    height: min(205px, 55dvh);
+    object-fit: contain;
+    filter: drop-shadow(0 7px 6px #24120db3);
+}
+.campaign-body { padding: clamp(14px, 3vw, 25px); text-align: left; }
+.campaign-body h2 { font-size: clamp(1.4rem, 5vw, 2rem); line-height: 1.08; color: #47251d; margin: 0 0 8px; }
+.campaign-body p { margin: 0 0 10px; line-height: 1.35; }
+.campaign-body .campaign-kicker { font-size: 0.76rem; font-weight: 900; letter-spacing: 0.06em; color: #80362c; text-transform: uppercase; margin-bottom: 5px; }
+.campaign-words, .campaign-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.campaign-words { margin-bottom: 10px; }
+.campaign-words[hidden] { display: none; }
+.campaign-words span, .campaign-meta { font-size: 0.85rem; font-weight: 800; }
+.campaign-words span { color: #6b4736; }
+.campaign-card button:focus-visible { outline: 3px solid #2f6179; outline-offset: 2px; }
+.campaign-actions button, .campaign-words button {
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid #a87044;
+    border-radius: 11px;
+    background: #fffdf7;
+    color: #542d1f;
+    line-height: 1.15;
+    font-family: inherit;
+    font-size: 0.94rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.campaign-actions .campaign-primary { color: #fff9ec; background: #9a302b; border-color: #7b2723; }
+.campaign-actions button:hover, .campaign-words button:hover { box-shadow: inset 0 0 0 2px #c99254; }
+.campaign-body .campaign-status { color: #6b3627; font-size: 0.85rem; font-weight: 800; margin: 9px 0 0; }
+.campaign-status:empty { display: none; }
+.campaign-card:has(.story-scroll) .campaign-card-grid { display: none; }
+.campaign-card .story-scroll { position: relative; background: none; padding: 0; animation: none; }
+.campaign-card .story-card { width: 100%; border: 0; border-radius: 0; padding: 18px; }
+.campaign-card .story-word { font-size: clamp(1rem, 3.5vw, 1.4rem); min-height: 44px; padding: 4px 9px; }
+.campaign-card .story-close { min-width: 44px; min-height: 44px; top: 5px; right: 5px; }
+.campaign-card .story-btns { flex-wrap: wrap; }
+@media (max-width: 539px) {
+    .campaign-card-grid { grid-template-columns: 1fr; }
+    .campaign-art { height: clamp(72px, 19dvh, 142px); padding: 8px; }
+    .campaign-art img { width: auto; max-width: 100%; height: 100%; min-height: 0; }
+}
+@media (max-height: 380px) {
+    .campaign-art { padding: 8px; }
+    .campaign-body { padding: 12px; }
+    .campaign-card .story-sub { margin-bottom: 8px; }
+    .campaign-card .story-card { padding: 12px 16px; }
+}
+.campaign-actions button[aria-pressed="true"] { background: #e0eed7; border-color: #5b7751; color: #254c30; }
+.campaign-actions button[aria-pressed="true"]::after { content: ' ✓'; }
+
+.campaign-model { padding: 7px 8px; border-radius: 10px; background: #f5e2b9; }
+.campaign-model span { flex: 1 1 138px; }
+.cb-strip .cb-btn[hidden] { display: none; }
+
+.campaign-card button[hidden], .campaign-card [hidden] { display: none; }
+.story-heart { font-size: .84rem; color: #6b4a10; margin-bottom: 10px; }
+.story-heart button { margin: 3px; border: 1px solid #a87044; border-radius: 8px; min-height: 44px; padding: 4px 9px; color: #542d1f; background: #fffdf7; font: inherit; font-weight: 800; }

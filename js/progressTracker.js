@@ -423,7 +423,7 @@ class ProgressTracker {
   }
 
   // ── Blend stats ───────────────────────────────────────────────
-  recordBlend(stageId, word, success, isPerfect = false, phonemes = []) {
+  recordBlend(stageId, word, success, isPerfect = false, phonemes = [], evidence = {}) {
     if (stageId && this.data.stages[stageId]) {
       const s = this.data.stages[stageId];
       s.totalBlends++;
@@ -431,7 +431,10 @@ class ProgressTracker {
       if (success) {
         s.correctBlends++;
         s.wordsAttempted[word].correct++;
-        if (s.wordsAttempted[word].correct >= 2 && !s.wordsMastered.includes(word)) {
+        if (evidence.independent ?? isPerfect) {
+          s.wordsAttempted[word].independent = (s.wordsAttempted[word].independent || 0) + 1;
+        }
+        if (s.wordsAttempted[word].independent >= 2 && !s.wordsMastered.includes(word)) {
           s.wordsMastered.push(word);
         }
       } else {
@@ -449,7 +452,7 @@ class ProgressTracker {
     // "mastered" and colouring letters green that the child had never once
     // been asked about. Counting attempts is what tells those two apart.
     if (!this.data.phonemeStats) this.data.phonemeStats = {};
-    (phonemes || []).forEach((ph) => {
+    (success && evidence.independent === false ? [] : phonemes || []).forEach((ph) => {
       const k = String(ph || '').toLowerCase();
       if (!k) return;
       const e = this.data.phonemeStats[k] || (this.data.phonemeStats[k] = { n: 0, wrong: 0 });
@@ -566,6 +569,15 @@ class ProgressTracker {
     return true;
   }
   hasSecret(stageId) { return !!this.data.secrets?.[stageId]; }
+
+  /** A chapter's story scroll is always replayable, but its bonus is earned once. */
+  completeStoryScroll(stageId) {
+    const stage = this.data.stages[stageId];
+    if (!stage?.completedAt || stage.storyReadAt) return false;
+    stage.storyReadAt = Date.now();
+    this.addRiceGrains(50);
+    return true;
+  }
 
   recordRunnerComplete(stageId, coinsCollected) {
     const s = this.getStage(stageId);

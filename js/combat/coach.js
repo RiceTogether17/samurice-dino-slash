@@ -158,6 +158,14 @@
    * @returns {{stage:string, text:string, reveal:boolean, misconception:object}}
    */
   function respond({ attempt = 1, skill, given, correct, phonemes = [], word = '' } = {}) {
+    const unit = skill === 'syllable-split' ? 'beats' : skill === 'compound-split' ? 'smaller words' : '';
+    if (unit || skill === 'vowel-pattern') {
+      const spelling = String(correct).replace('_', '…');
+      const cue = unit ? `Say the word again. Listen for its ${unit}.` : 'Say the word. Look for the letters that spell its vowel sound.';
+      const answer = unit ? `${word} splits into ${phonemes.join(' · ')}.`
+        : `In ${word}, the vowel spelling is ${spelling}.`;
+      return attempt <= 1 ? { stage:'coach', reveal:false, text:cue } : { stage:'reteach', reveal:true, text:answer };
+    }
     const m = diagnose({ skill, given, correct, phonemes, word });
 
     if (attempt <= 1) {
@@ -181,6 +189,12 @@
   /** One line of why a correct answer works, rather than only a tick. */
   function praise({ skill, word = '', phonemes = [], correct = '' } = {}) {
     switch (skill) {
+      case 'syllable-split':
+        return `${word} has ${phonemes.length} syllables: ${phonemes.join(' · ')}.`;
+      case 'compound-split':
+        return `${phonemes.join(' + ')} makes ${word}.`;
+      case 'vowel-pattern':
+        return `${String(correct).replace('_', '…')} spells the vowel sound in ${word}.`;
       case 'segment-it':
         return `${word} = ${phonemes.map(say).join(' + ')}`;
       case 'sound-count':

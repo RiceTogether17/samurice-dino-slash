@@ -400,3 +400,21 @@ test('every stage object scales with the screen: sizes, heights above ground and
   }
   assert.ok(compared > 500, `compared ${compared} objects`);
 });
+
+test('the last life uses a lit checkpoint only in Relaxed mode', () => {
+  for (const relaxed of [true, false]) {
+    const r = makeEngine(8);
+    r._relaxedMode = relaxed;
+    r.checkpoint.activated = true;
+    r._checkpointWorldX = r.checkpoint.worldX;
+    r.lives = 1;
+    r.player.hp = 0;
+    r.update();
+    assert.equal(r.done, !relaxed);
+    if (relaxed) {
+      assert.equal(r.player.hp, 2);
+      assert.equal(r.player.worldX, r._checkpointWorldX);
+      assert.equal(r.lives, 1);
+    }
+  }
+});

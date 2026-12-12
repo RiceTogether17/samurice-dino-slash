@@ -37,6 +37,36 @@ sequenced by the science-of-reading progression so children master every phonics
 | 5 · Mountain Terraces | ⛰️ | Sight Words & Word Families |
 | 6 · Volcanic Peak | 🌋 | Multisyllabic Words & Mastery |
 
+Each stage opens with an illustrated card: see the skill and guardian, tap
+three example words to hear them, then start the run. Collecting sounds
+charges Rice Storm in the guardian fight (one charge for a third, two for
+two-thirds). Collecting every sound also lands an opening hit. A loss to
+the guardian offers a rematch with the same runner bonus and full health,
+or an option to replay the trail. A rematch clears the stage normally but
+doesn't count for the uninterrupted speed or no-hit medals.
+
+**All six worlds: one task at a time.** Each practice stage stays on one
+named skill and gives a worked audio example before the run. World 1
+separates first, last and middle sounds from rhyming. World 2 pairs
+blending and segmenting with the same short-vowel words. World 3 goes from starting blends to ending blends, then digraphs and
+blends at both ends, before long vowels. World 4 practises vowel spellings, including split spellings
+like a_e. World 5 separates whole-word recognition, rhyming and final
+consonant blends. World 6 distinguishes syllables, compound words and
+phoneme blending in longer words.
+
+Every world guardian reviews familiar words and skills in four announced
+parts. A part usually needs three correct rounds; the four-team vowel
+review needs four so all four spellings appear. A Rice Storm can help
+but cannot skip a part. Relaxed rhyme rounds hold the choices still and
+can read them aloud. Daily Review stays a short, mixed session using the
+skill associated with each due word.
+
+The campaign follows the foundational code order in
+[PhonicsQuest](docs/PHONICSQUEST-CROSSWALK.md) without claiming equivalent
+coverage or mastery. World 1 uses listening choices; an optional
+letter-sound warm-up bridges into World 2. The World 1 scroll is a
+read-aloud, and later scrolls are matched to the code taught so far.
+
 Each stage = an auto-runner (collect phoneme coins = **segmenting**) + a **boss
 fight where the phonics *is* the fighting**. Sounds arrive on the field as runes
 and you act on them directly — each skill has its own mechanic, not a shared
@@ -99,11 +129,12 @@ answer it, so *not acting* is a real move.
   a cue and something to listen for, with the answer withheld. Only on a second
   miss does the game name the slip, give the rule and show the answer. Get it
   right and it tells you *why* it worked, not just "correct".
-- 😌 **Relaxed Mode** holds the sounds still, so thinking time is never punished.
+- 😌 **Relaxed Mode** removes most time pressure and, once you reach a runner checkpoint,
+  lets you retry from it even after the last life. Timed mode keeps the original life limit.
 - 👁️ **Sight words stay whole** — in the runner, irregular sight words (the, was, said…)
   are collected as one whole-word coin instead of being sounded out letter-by-letter.
 - 😊 **Relaxed Mode on by default** for new readers (no timer pressure); the timer can be
-  switched on anytime from the stage-select screen for an extra challenge.
+  switched on from a stage card or the stage-select screen for an extra challenge.
 
 **Daily Review** — the words come back. Every word a child answers is filed on
 a six-box [Leitner ladder](docs/ARCHITECTURE.md#the-review-ladder--jslearnreviewjs);

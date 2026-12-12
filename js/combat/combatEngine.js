@@ -45,7 +45,7 @@
   const BOSS_PHASE_3 = 0.25;
 
   class CombatEngine {
-    constructor(canvas, overlay, stage, collectedPhonemes, sprites, audio, progress, W, H) {
+    constructor(canvas, overlay, stage, collectedPhonemes, sprites, audio, progress, W, H, opts = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.overlay = overlay;
@@ -53,6 +53,7 @@
       this.sprites = sprites || {};
       this.audio = audio;
       this.progress = progress;
+      this.preview = !!opts.preview;
       this.W = W; this.H = H;
 
       // ── Fighters ───────────────────────────────────────────
@@ -125,7 +126,13 @@
         if (raw) this._seenPatterns = new Set(JSON.parse(raw));
       } catch (_) { /* private mode: teach it again, which is harmless */ }
 
-      this._words = (stage.words || []).filter(w => w && w.word);
+      this._words = (stage.words || []).filter(w => w?.word && (stage.oneShotWords || !w.reviewOnly));
+      this._lessonBlocks = !stage.oneShotWords && stage.lessonBlocks?.length ? stage.lessonBlocks : null;
+      this._lessonTotal = this._lessonBlocks?.reduce((sum, b) => sum + b.rounds, 0) || 0;
+      this._lessonSolved = 0;
+      this._lessonIndex = -1;
+      this._wordVisits = new Map();
+      this._skillVisits = new Map();
       this._wordMisses = new Map();   // word -> misses, for adaptive weighting
       // A review session is a fixed list, not a pool: each word is asked
       // once and the fight ends when the list does. Campaign stages leave
@@ -159,6 +166,7 @@
       const floorY = Math.round(H * 0.78);
       // The duel field stops short of the boss so runes never fly through
       // it — the fighters frame the play area rather than sitting inside it.
+      const narrow = W < H;
       const fieldX = Math.round(W * 0.16);
       const fieldRight = Math.round(W * 0.74);
       return {
@@ -168,8 +176,16 @@
         // Far enough in that a knockback has somewhere to go: Riku is drawn
         // to his content bounds now, so his hurt pose is a good deal wider
         // than his idle one.
-        riku: { x: Math.round(W * 0.13), y: floorY, size: Math.round(H * 0.30) },
-        boss: { x: Math.round(W * 0.865), y: floorY, size: Math.round(H * 0.42) },
+        riku: {
+          x: Math.round(W * 0.13), y: floorY,
+          size: Math.round(Math.min(H * 0.30, narrow ? W * 0.28 : Infinity)),
+          maxWidth: narrow ? W * 0.52 : Infinity,
+        },
+        boss: {
+          x: Math.round(W * 0.865), y: floorY,
+          size: Math.round(Math.min(H * 0.42, narrow ? W * 0.34 : Infinity)),
+          maxWidth: narrow ? W * 0.43 : Infinity,
+        },
         field: {
           x: fieldX,
           // Clear of the HUD: the health bars end around 0.12H and patterns
@@ -193,11 +209,19 @@
         <div class="cb-strip">
           <button class="cb-btn cb-hear" type="button">Hear it</button>
           <button class="cb-btn cb-hint" type="button">Hint</button>
+          <button class="cb-btn cb-ready" type="button" hidden>Start this part</button>
+          <button class="cb-btn cb-choices" type="button" hidden>Hear choices</button>
         </div>
         <p class="cb-coach" role="status" aria-live="polite"></p>`;
       this._hearBtn = this.overlay.querySelector('.cb-hear');
       this._hintBtn = this.overlay.querySelector('.cb-hint');
       this._coachEl = this.overlay.querySelector('.cb-coach');
+      this._readyBtn = this.overlay.querySelector('.cb-ready');
+      this._choicesBtn = this.overlay.querySelector('.cb-choices');
+      this._choicesBtn.addEventListener('click', () => this._speakChoices());
+      this._readyBtn.addEventListener('click', () => {
+        if (this._dismissPrimer(true)) this.canvas.focus?.({ preventScroll: true });
+      });
       this._hearBtn.addEventListener('click', () => this._speakTarget());
       this._hintBtn.addEventListener('click', () => this._useHint());
     }
@@ -235,7 +259,9 @@
         else this._swipe(start, end);
       };
       this._key = e => {
-        if (this.done) return;
+        // Do not steal Enter/Space from the Hear, Hint or Pause buttons.
+        if (this.done || this._paused || e.defaultPrevented ||
+            e.target?.closest?.('button, input, select, textarea, a')) return;
         const k = e.key;
         if (this.state === 'primer') {
           if (k === ' ' || k === 'Enter') { this._dismissPrimer(); e.preventDefault(); }
@@ -261,90 +287,159 @@
     }
 
     // ── Round flow ───────────────────────────────────────────
-    _ladder() { return root.Review ? root.Review.shared() : null; }
+    _ladder() { return !this.preview && root.Review ? root.Review.shared() : null; }
 
-    _pickWord() {
+    _pickWord(words = this._words) {
       if (this._pool) return this._pool.shift() || null;
-      if (!this._words.length) return null;
-      // Words the child has missed come round again sooner. Same principle as
-      // PhonicsQuest's weighted selection: practice should concentrate where
-      // it is needed rather than cycling uniformly.
-      //
-      // The review ladder gets a say too: a word this stage teaches that is
-      // due for review is worth more than a word the child cleared an hour
-      // ago, so the fight quietly doubles as the day's practice.
-      const ladder = this._ladder();
-      const due = new Set(ladder ? ladder.dueWords() : []);
+      if (!words.length) return null;
+      // Offer each eligible word before repeatedly drilling a favourite.
+      // Within a lap, missed and due words still come up sooner.
+      const seen = w => this._wordVisits.get(w.word) || 0;
+      const least = Math.min(...words.map(seen));
+      const fresh = words.filter(w => seen(w) === least);
+      const alternatives = fresh.filter(w => w.word !== this._lastWord);
+      const candidates = alternatives.length ? alternatives : fresh;
+      const due = new Set(this._ladder()?.dueWords() || []);
       const weighted = [];
-      for (const w of this._words) {
+      for (const w of candidates) {
         const misses = this._wordMisses.get(w.word) || 0;
         let weight = 1 + Math.min(4, misses * 2);
         if (due.has(String(w.word).toLowerCase())) weight += 2;
         for (let i = 0; i < weight; i++) weighted.push(w);
       }
-      const pool = weighted.filter(w => w.word !== this._lastWord);
-      const from = pool.length ? pool : weighted;
-      return from[Math.floor(Math.random() * from.length)];
+      const chosen = weighted[Math.floor(Math.random() * weighted.length)];
+      this._wordVisits.set(chosen.word, least + 1);
+      return chosen;
+    }
+
+    _lessonForRound() {
+      if (!this._lessonBlocks) return null;
+      let remaining = this._lessonSolved;
+      for (const [index, block] of this._lessonBlocks.entries()) {
+        if (remaining < block.rounds) return { ...block, index, solved: remaining };
+        remaining -= block.rounds;
+      }
+      return null;
     }
 
     _nextRound() {
-      const word = this._pickWord();
+      const lesson = this._lessonForRound();
+      this._activeLesson = lesson;
+      if (this._lessonBlocks && !lesson) { this._win(); return; }
+      const words = lesson ? this._words.filter(w => lesson.words.includes(w.word)) : this._words;
+      const word = this._pickWord(words);
       if (!word) { this._win(); return; }
       this._lastWord = word.word;
       this._roundNum++;
 
-      const skills = (this.stage.activities || []).slice();
+      const skills = lesson ? [lesson.skill] : (word.reviewSkills || this.stage.activities || []).slice();
       // A stage with no declared activities still gets the signature mechanic.
       if (!skills.length) skills.push('oral-blend');
 
+      // Start with the stage's lead skill, then give the less-used skills
+      // a turn when the word supports them. Daily Review routes each word
+      // through its existing one-shot session instead.
+      if (!this._pool) {
+        const count = skill => this._skillVisits.get(skill) || 0;
+        skills.sort((a, b) => count(a) - count(b));
+      }
       const registry = root.CombatPatterns;
       const built = registry ? registry.build(skills, word, {
-        words: this._words,
-        stage: this.stage,
-        phase: this._bossPhase,
+        words: word.reviewPeers || words,
+        stage: word.reviewOral ? { ...this.stage, oralOnly: true } : this.stage,
+        phase: this._lessonBlocks || this.stage.focusedLesson ? 1 : this._bossPhase,
+        orderedSkills: !this._pool,
+        relaxed: this.relaxed,
       }) : null;
 
       if (!built) { this._win(); return; }
+      if (built.activity) {
+        this._skillVisits.set(built.activity, (this._skillVisits.get(built.activity) || 0) + 1);
+      }
       this._pattern = built.pattern;
       this._round = built.round;
       this._attemptInRound = 0;
 
-      if (!this._seenPatterns.has(this._pattern.id)) {
+      const newLesson = lesson && lesson.index !== this._lessonIndex;
+      if (newLesson || !this._seenPatterns.has(this._pattern.id)) {
         this.state = 'primer';
         this._primerAge = 0;
-        this._say(this._pattern.howTo, 'neutral', 9000);
+        this._lessonIntro = !!newLesson;
+        if (newLesson) this._lessonIndex = lesson.index;
+        if (this._readyBtn) this._readyBtn.hidden = !newLesson;
+        if (this._choicesBtn) this._choicesBtn.hidden = true;
+        if (this._hintBtn) this._hintBtn.hidden = !!newLesson;
+        if (this._hearBtn) this._hearBtn.hidden = !!newLesson;
+        this._say(newLesson
+          ? `Part ${lesson.index + 1} of ${this._lessonBlocks.length}. ${lesson.title}. Get ${lesson.rounds} right.`
+          : (this._round.printBlend ? 'Read each sound from left to right. Then say the whole word.' : this._pattern.howTo),
+          'neutral', 9000);
         return;
       }
       this.state = 'duel';
       this._say(this._pattern.instruction(this._round), 'neutral', 2600);
-      setTimeout(() => { if (!this.done) this._speakTarget(); }, 320);
+      if (this._choicesBtn) this._choicesBtn.hidden = !this._round.calmChoices;
+      this._cueTarget(320);
+    }
+
+    _cueTarget(delay) {
+      const round = this._round;
+      setTimeout(() => {
+        if (this._round === round && this.state === 'duel' && !round.printBlend && !round.listenId) this._speakTarget();
+      }, delay);
+    }
+
+    async _speakChoices() {
+      const round = this._round;
+      if (this._paused || this.state !== 'duel' || !round.calmChoices) return;
+      const run = this._choiceVoiceRun = (this._choiceVoiceRun || 0) + 1;
+      for (const tile of (round.stones || round.runes || [])) {
+        if (this._destroyed || this._paused || this.state !== 'duel' || this._round !== round
+            || this._choiceVoiceRun !== run) break;
+        if (tile.alive === false || tile.judged) continue;
+        round.listenId = tile.id;
+        if (tile.word) this.audio?.playWord?.(tile.word);
+        else this.audio?.playPhoneme?.(root.PHONICS_DATA?.soundOf(round.word, tile.idx) || tile.ph);
+        await new Promise(resolve => setTimeout(resolve, 760));
+      }
+      if (this._choiceVoiceRun === run) round.listenId = null;
     }
 
     _speakTarget() {
-      if (!this._round || !this.audio) return;
+      if (!this._round || !this.audio || this._destroyed || this._paused || this.done) return;
+      this._choiceVoiceRun = (this._choiceVoiceRun || 0) + 1;
+      this._round.listenId = null;
       const w = this._round.word;
+      if (this._round.printBlend) this._round.hintUsed = true; // this button gives the next sound
       if (this._pattern && this._pattern.speak) this._pattern.speak(this._round, this.audio);
       else if (w) this.audio.playWord(w.word);
     }
 
     _useHint() {
-      if (!this._round || !this._pattern) return;
+      if (!this._round || !this._pattern || this._paused || this.done || this.state !== 'duel') return;
+      this._round.hintUsed = true;
       if (this._pattern.hint) this._pattern.hint(this._round);
       this._say('Watch the glow.', 'hint', 1800);
       this.score = Math.max(0, this.score - 5);
     }
 
     // ── Input resolution ─────────────────────────────────────
-    _dismissPrimer() {
-      if (this.state !== 'primer' || this._primerAge < 20) return;
+    _dismissPrimer(explicit = false) {
+      if (this.state !== 'primer' || this._paused || (!explicit && this._primerAge < 20)) return false;
       this._seenPatterns.add(this._pattern.id);
-      try {
+      if (!this.preview) try {
         localStorage.setItem('samurice_seen_patterns',
                              JSON.stringify([...this._seenPatterns]));
       } catch (_) { /* nothing to do */ }
       this.state = 'duel';
+      this._lessonIntro = false;
+      if (this._readyBtn) this._readyBtn.hidden = true;
+      if (this._hintBtn) this._hintBtn.hidden = false;
+      if (this._hearBtn) this._hearBtn.hidden = false;
       this._say(this._pattern.instruction(this._round), 'neutral', 2600);
-      setTimeout(() => { if (!this.done) this._speakTarget(); }, 200);
+      if (this._choicesBtn) this._choicesBtn.hidden = !this._round.calmChoices;
+      this._cueTarget(200);
+      return true;
     }
 
     _strike(x, y) {
@@ -385,8 +480,12 @@
       const dmg = Math.round(this.bossMaxHp * 0.16) + this._streak * 6;
       this.score += dmg * 4;
       this._specialFx = 40;
-      this._hit('boss', dmg, { crit: true });
-      this._showBanner('RICE STORM!', '#FF7043');
+      const usableDamage = this._lessonBlocks ? Math.min(dmg, Math.max(0, this.bossHp - 1)) : dmg;
+      if (usableDamage > 0) this._hit('boss', usableDamage, { crit: true });
+      // In a review block a charged special also restores a little health:
+      // collecting sounds is still useful without skipping a required skill.
+      if (this._lessonBlocks) this.rikuHp = Math.min(this.rikuMaxHp, this.rikuHp + 12);
+      this._showBanner(this._lessonBlocks ? 'RICE STORM! KEEP GOING!' : 'RICE STORM!', '#FF7043');
       this.audio?.sfxStarPower?.();
       this.audio?.sfxBossHit?.();
       if (this.bossHp <= 0) this._endRound(true);
@@ -505,7 +604,10 @@
         this._streak++;
         this._bestStreak = Math.max(this._bestStreak, this._streak);
         this._hits++; this._attempts++;
-        this.audio?.sfxCoin?.();
+        if (this._round.printBlend) {
+          const idx = this._round.nextIdx - 1;
+          this.audio?.playPhoneme?.(root.PHONICS_DATA?.soundOf(word, idx) || result.expected);
+        } else this.audio?.sfxCoin?.();
         this._burst(result.at);
         // Rewards escalate rather than firing at one volume for everything:
         // a sound landing is a spark, a run of them earns a banner, a clean
@@ -548,7 +650,11 @@
 
     _completeRound(result, word, skill) {
       const combo = Math.min(COMBO_MAX, 1 + this._streak * COMBO_STEP);
-      const clean = this._attemptInRound === 0;
+      const clean = this._attemptInRound === 0 && !this._round?.hintUsed;
+      // A correct button choice is useful practice, not proof that the
+      // child read the word aloud or generated its spelling independently.
+      const guidedMode = ['blend', 'oral-blend', 'sight-word', 'vowel-pattern'].includes(skill);
+      const independent = clean && !guidedMode;
       // Combo is compressed into the multiplier rather than applied raw: at
       // full stretch it should reward mastery with a shorter fight, not turn
       // three lucky answers into an instant win.
@@ -558,11 +664,20 @@
       // health is left over the words that are left, so the bar reaches
       // empty on the last word rather than three words early.
       if (this._pool) dmg = Math.max(1, Math.ceil(this.bossHp / (this._pool.length + 1)));
-
+      if (this._lessonBlocks) {
+        const left = this._lessonTotal - this._lessonSolved++;
+        dmg = left <= 1 ? this.bossHp : Math.min(this.bossHp - 1, Math.ceil(this.bossHp / left));
+      }
+      if (this._round?.printBlend) {
+        const finished = this._round;
+        setTimeout(() => {
+          if (!this._destroyed && !this._paused && this._round === finished) this.audio?.playWord?.(word.word);
+        }, 430);
+      }
       this.score += dmg * 3 + (clean ? 40 : 10);
       this._correctBlends++;
       this.audio?.sfxBossHit?.();
-      this._hit('boss', dmg, { crit: clean && this._streak >= 3 });
+      if (dmg > 0) this._hit('boss', dmg, { crit: clean && this._streak >= 3 });
 
       if (clean) {
         const was = this._charge;
@@ -577,10 +692,10 @@
           this.learnedWords = [...this._learned];
         }
       }
-      this.progress?.recordBlend?.(this.stage.id, word.word, true, clean, word.phonemes || []);
+      this.progress?.recordBlend?.(this.stage.id, word.word, true, clean, word.phonemes || [], { independent });
       // Only a first-attempt answer moves a word up the ladder. Getting it
       // right after being told the answer is worth praise, not promotion.
-      this._ladder()?.grade(word.word, clean, { stage: this.stage.id });
+      this._ladder()?.grade(word.word, clean, { stage: this.stage.id, maxBox: guidedMode ? 2 : undefined });
       this._say(root.Coach.praise({ skill, word: word.word, phonemes: word.phonemes || [],
                                     correct: result.expected }), 'praise', 3000);
       this._endRound(true);
@@ -645,7 +760,7 @@
       if (this._specialFx > 0) this._specialFx--;
 
       const pct = this.bossHp / this.bossMaxHp;
-      const phase = pct <= BOSS_PHASE_3 ? 3 : pct <= BOSS_PHASE_2 ? 2 : 1;
+      const phase = this._lessonBlocks || this.stage.focusedLesson ? 1 : pct <= BOSS_PHASE_3 ? 3 : pct <= BOSS_PHASE_2 ? 2 : 1;
       if (phase !== this._bossPhase) {
         this._bossPhase = phase;
         this._say(phase === 3 ? 'The boss is enraged!' : 'The boss speeds up!', 'warn', 2200);
@@ -658,7 +773,7 @@
       }
       if (this.state === 'resolving') {
         if (this._age >= this._nextRoundAt) {
-          if (this.bossHp <= 0) this._win();
+          if (this.bossHp <= 0 && (!this._lessonBlocks || this._lessonSolved >= this._lessonTotal)) this._win();
           else if (this.rikuHp <= 0) this._checkLose();
           else this._nextRound();
         }
@@ -674,7 +789,7 @@
         this._hit('riku', CHIP_DAMAGE);
         this._streak = 0;
         this.audio?.sfxHurt?.();
-        this._say('It got through. Watch the order.', 'coach', 2200);
+        this._say(this._pattern.id === 'echo-duel' ? 'Listen for the matching ending.' : 'It got through. Watch the order.', 'coach', 2200);
         this._checkLose();
       }
       if (events.complete) this._apply({ correct: true, complete: true, expected: events.expected });
@@ -767,16 +882,22 @@
       // the hurt pose swapped in. Measuring the opaque box once per sprite
       // makes every pose and every boss render at the size the layout asks
       // for, and turns a pose swap into a pose swap rather than a size jump.
+      const MARGIN = 6;
       let w = 0, h = 0, dx = 0, dy = 0;
       if (drawable) {
         const box = this._contentBox(sprite);
-        const fullH = spot.size / box.h;
-        const fullW = fullH * (sprite.naturalWidth / sprite.naturalHeight);
+        const ar = sprite.naturalWidth / sprite.naturalHeight;
         // A squash on impact reads as force before the eye finds the number.
         const squash = 1 + flash * 0.12;
+        // Even the wide follow-through must leave room for the guardian.
+        const frameWidth = Math.min(spot.maxWidth ?? Infinity,
+          sprite.gameAnchorX == null ? Infinity : this.W - 2 * MARGIN);
+        const maxH = frameWidth / (ar * squash);
+        const fullH = Math.min(spot.size / box.h, maxH);
+        const fullW = fullH * ar;
         w = fullW * squash;
         h = fullH / squash;
-        dx = -w / 2 - (box.cx - 0.5) * w;         // put the character's centre on spot.x
+        dx = -(sprite.gameAnchorX ?? box.cx) * w;  // keep Riku planted as the blade extends
         dy = -h + bob + (1 - box.bottom) * h;     // and its feet on spot.y
       }
 
@@ -784,7 +905,6 @@
       // and a hard hit used to shove a third of him past it — clamping needs
       // the drawn width, which is why it happens after the geometry above and
       // not before it.
-      const MARGIN = 6;
       let originX = spot.x + sx + knock;
       if (drawable) {
         originX = Math.max(MARGIN - dx, Math.min(this.W - MARGIN - dx - w, originX));
@@ -878,8 +998,11 @@
      */
     _resolveRikuSpriteKey() {
       if (this._rikuHurtHold > 0 && this.sprites['riku-hurt']) return 'riku-hurt';
-      // A short attack pose when he lands one, so hitting has a picture too.
-      if (this._rikuSwingHold > 0 && this.sprites['riku-run']) return 'riku-run';
+      if (this._rikuSwingHold > 0) {
+        const strike = this.sprites['riku-strike'];
+        if (strike?.complete && strike.naturalWidth > 0) return 'riku-strike';
+        if (this.sprites['riku-run']) return 'riku-run';
+      }
       return 'riku-idle';
     }
 
@@ -946,14 +1069,14 @@
     }
 
     /**
-     * The charge meter, drawn under Riku so the payoff sits with the fighter
-     * it belongs to rather than in a corner of the HUD.
+     * Put the charge meter near Riku in portrait and above the combat lane
+     * in landscape so it never obscures the first printed sound.
      */
     _drawCharge(ctx, L) {
       const full = this._charge >= this._chargeMax;
       const w = L.riku.size * 0.9, h = 9;
-      const x = L.riku.x - w / 2;
-      const y = L.riku.y - L.riku.size - 18;
+      const x = Math.max(8, L.riku.x - w / 2);
+      const y = L.W >= L.H ? 70 : L.riku.y - L.riku.size - 18;
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 6); ctx.fill();
@@ -971,7 +1094,7 @@
         ctx.fillStyle = '#FFD54F';
         ctx.font = '900 11px "Nunito", system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('TAP ME', L.riku.x, y - 6);
+        ctx.fillText('TAP RIKU', x + w / 2, L.W >= L.H ? y + 24 : y - 6);
       }
       ctx.restore();
     }
@@ -1140,7 +1263,9 @@
         ctx.font = 'bold 15px "Nunito", system-ui';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        const label = this._pattern.title;
+        const label = this._activeLesson
+          ? `Part ${this._activeLesson.index + 1}/${this._lessonBlocks.length} · ${this._activeLesson.solved}/${this._activeLesson.rounds}`
+          : this._round.printBlend ? 'Blend the sounds' : this._pattern.title;
         const w = ctx.measureText(label).width;
         ctx.beginPath(); ctx.roundRect(L.W / 2 - w / 2 - 12, 8, w + 24, 22, 11); ctx.fill();
         ctx.fillStyle = '#EAF2FF';
@@ -1181,18 +1306,32 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFD54F';
       ctx.font = '900 15px "Nunito", system-ui';
-      ctx.fillText('NEW MOVE', 0, -ch / 2 + 34);
+      const lesson = this._lessonIntro && this._activeLesson;
+      const prep = lesson ? `PART ${lesson.index + 1} / ${this._lessonBlocks.length}` : 'NEW MOVE';
+      ctx.fillText(prep, 0, -ch / 2 + 34);
       ctx.fillStyle = '#fff';
       ctx.font = `900 ${Math.round(Math.min(34, cw * 0.075))}px "Nunito", system-ui`;
-      ctx.fillText(this._pattern.title, 0, -ch / 2 + 74);
+      ctx.fillText(lesson ? lesson.title : this._pattern.title, 0, -ch / 2 + 74, cw - 38);
 
       ctx.fillStyle = '#D9E4FF';
       ctx.font = `600 ${Math.round(Math.min(17, cw * 0.036))}px "Nunito", system-ui`;
-      this._wrap(ctx, this._pattern.howTo, cw - 64).forEach((line, i) => {
-        ctx.fillText(line, 0, -ch / 2 + 112 + i * 24);
+      const instructions = this._round.printBlend
+        ? 'Read the sounds from left to right. Then say the whole word.'
+        : this._round.calmChoices
+          ? this._round.skill === 'rhyme' ? 'Hear the word and choices. Tap the matching endings.'
+            : 'Hear the word, then hear the numbered choices.'
+          : this._pattern.id === 'sound-strike' && L.W < L.H ? 'Tap the sound you are asked for.'
+            : this._round.skill === 'vowel-pattern' ? 'Look at the word and tap its vowel spelling.'
+              : this._round.skill === 'syllable-split' ? 'Say the word. Cut between its spoken beats.'
+                : this._round.skill === 'compound-split' ? 'Say the word. Cut between the two smaller words.'
+                  : this._pattern.howTo;
+      const howTo = lesson ? `Get ${lesson.rounds} words right. ${instructions}` : instructions;
+      const lineHeight = ch < 216 ? 17 : 23;
+      this._wrap(ctx, howTo, cw - 48).forEach((line, i) => {
+        ctx.fillText(line, 0, -ch / 2 + 105 + i * lineHeight);
       });
 
-      if (this._primerAge > 20) {
+      if (this._primerAge > 20 && !lesson) {
         ctx.globalAlpha = pop * (0.65 + Math.sin(this._age * 0.12) * 0.35);
         ctx.fillStyle = '#7CFF9B';
         ctx.font = '900 17px "Nunito", system-ui';
@@ -1319,10 +1458,16 @@
     }
 
     // ── Public surface expected by slashGame ─────────────────
-    applyCoinBonus() {
-      // Sounds collected in the runner arrive as a head start on the special.
-      this._charge = Math.min(this._chargeMax, this._charge + 2);
-      this.bossHp = Math.max(0, this.bossHp - Math.round(this.bossMaxHp * 0.08));
+    applyCoinBonus(share) {
+      // Partial collections matter too: one charge for collecting at least
+      // a third, two at two-thirds, and the existing opening hit for all.
+      const fraction = Math.max(0, Math.min(1, Number(share) || 0));
+      const bonus = fraction >= 2 / 3 ? 2 : fraction >= 1 / 3 ? 1 : 0;
+      this._charge = Math.min(this._chargeMax, this._charge + bonus);
+      if (fraction === 1) {
+        this.bossHp = Math.max(0, this.bossHp - Math.round(this.bossMaxHp * 0.08));
+        this._bossHpShown = this.bossHp;
+      }
     }
 
     getAccuracyPercent() {

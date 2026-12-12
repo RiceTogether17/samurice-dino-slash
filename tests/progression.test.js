@@ -61,3 +61,24 @@ test('a shared link cannot hand out progress', () => {
   const t = tracker({ 1: { unlocked: true, stars: 0, completedAt: 123 }, 2: { unlocked: true, stars: 0 } });
   assert.strictEqual(t.nextStageId(30), 2);
 });
+
+test('a story scroll pays once, after a real stage clear', () => {
+  const t = tracker();
+  const before = t.getRiceGrains();
+  assert.equal(t.completeStoryScroll(5), false);
+  t.getStage(5).completedAt = 123;
+  assert.equal(t.completeStoryScroll(5), true);
+  assert.equal(t.completeStoryScroll(5), false);
+  assert.equal(t.getRiceGrains() - before, 50);
+});
+
+test('guided success can earn game credit without being recorded as mastery', () => {
+  const t = tracker();
+  for (let i = 0; i < 3; i++) t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: false });
+  assert.equal(t.getStage(1).correctBlends, 3);
+  assert.deepEqual(Array.from(t.getMasteredWords(1)), []);
+  t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: true });
+  assert.deepEqual(Array.from(t.getMasteredWords(1)), []);
+  t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: true });
+  assert.deepEqual(Array.from(t.getMasteredWords(1)), ['cat']);
+});

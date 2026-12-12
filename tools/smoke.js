@@ -122,10 +122,23 @@ function check(name, ok, detail = '') {
   // Runner
   await page.evaluate(() => {
     const g = _slashGameInstance;
-    g.stageId = 3;
-    g._startRunner();
-    g._runnerCountdownAge = -1;
+    g.progress.unlockStage(3);
+    g._launchStage(3);
   });
+  const startRun = page.getByRole('button', { name: 'Start run', exact: true });
+  await startRun.waitFor();
+  check('campaign stage card previews the named skill and has word audio',
+    await page.getByRole('heading', { name: 'Rhyme Rice Fields' }).isVisible()
+    && await page.locator('#campaignWords button').count() === 0
+    && await page.getByRole('button', { name: 'Hear example' }).isVisible());
+  const relaxed = page.getByRole('button', { name: 'Relaxed mode', exact: true });
+  await relaxed.click();
+  check('Relaxed mode can be changed before play', await relaxed.getAttribute('aria-pressed') === 'false');
+  await relaxed.click();
+  await startRun.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => _slashGameInstance.state === 'runner');
+  await page.evaluate(() => { _slashGameInstance._runnerCountdownAge = -1; });
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(2000);
   const moved = await page.evaluate(() => _slashGameInstance.runner.player.worldX);
@@ -135,10 +148,31 @@ function check(name, ok, detail = '') {
     () => window.SpriteCache.stats.hits > 100),
     await page.evaluate(() => JSON.stringify(window.SpriteCache.stats)));
 
+  await page.waitForFunction(() => _slashGameInstance.sprites['riku-strike']?.naturalWidth > 0);
+  const trailStrike = await page.evaluate(() => {
+    const g = _slashGameInstance, r = g.runner, ctx = r.ctx;
+    // Dispatch the campaign keyboard action and step through the active part
+    // of the slash. Track the actual sprite blit, not just the loaded image.
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'KeyX', key: 'x' }));
+    for (let i = 0; i < 4; i++) r.update(1 / 60);
+    const original = ctx.drawImage;
+    let drew = false;
+    ctx.drawImage = function (sprite, ...args) {
+      if (sprite === g.sprites['riku-strike']) drew = true;
+      return original.call(this, sprite, ...args);
+    };
+    try { r.player.draw(ctx, g.sprites); } finally { ctx.drawImage = original; }
+    return { drew, active: !!r.player.slashRect() };
+  });
+  check('campaign runner draws the strike on the active slash frames',
+    trailStrike.active && trailStrike.drew);
+
   // Runner -> battle handoff
   await page.evaluate(() => {
     const r = _slashGameInstance.runner;
     r.coins.forEach(c => { c.collected = true; });
+    r.collectedPhonemes = r.coins.map(c => c.phoneme);
+    r.score = 500;
     r.done = true;
     r.outcome = 'flag';
   });
@@ -224,6 +258,10 @@ function check(name, ok, detail = '') {
     be._rikuHurtHold = 0;
     be._hit('boss', 5);
     const before = be._resolveRikuSpriteKey();
+    const sprite = be.sprites['riku-strike'];
+    delete be.sprites['riku-strike'];
+    const fallback = be._resolveRikuSpriteKey();
+    be.sprites['riku-strike'] = sprite;
     const hpBefore = be.rikuHp;
     be._hit('riku', 12);
     const during = be._resolveRikuSpriteKey();
@@ -231,14 +269,15 @@ function check(name, ok, detail = '') {
     const poseFrames = be._rikuHurtHold;
     let tintFrames = 0;
     for (let f = be._rikuFlash; f > 0.02; f -= 0.07) tintFrames++;
-    return { before, during, poseFrames, tintFrames, hpBefore, hpAfter: be.rikuHp,
+    return { before, during, fallback, poseFrames, tintFrames, hpBefore, hpAfter: be.rikuHp,
              hasArt: !!be.sprites['riku-hurt'] };
   });
   check('Riku changes pose when he is hit',
     hurt.hasArt && hurt.during === 'riku-hurt' && hurt.before !== 'riku-hurt',
     `${hurt.before} -> ${hurt.during}`);
-  check('landing a hit gives Riku a pose too',
-    hurt.before === 'riku-run', `swinging showed ${hurt.before}`);
+  check('landing a hit switches to the new strike sprite and has a fallback',
+    hurt.before === 'riku-strike' && hurt.fallback === 'riku-run',
+    `impact ${hurt.before}, fallback ${hurt.fallback}`);
   check('the hurt pose outlasts the flash',
     hurt.poseFrames > hurt.tintFrames,
     `pose ${hurt.poseFrames} frames vs tint ${hurt.tintFrames}`);
@@ -261,19 +300,33 @@ function check(name, ok, detail = '') {
     onScreen.x + onScreen.knock - onScreen.w / 2 > -onScreen.w,
     `x=${Math.round(onScreen.x)} knock=${Math.round(onScreen.knock)} w=${Math.round(onScreen.w)}`);
 
-  // Battle -> win. Zeroing bossHp is not enough: the engine only checks it
-  // when damage is applied, so drive the defeat through the same entry point
-  // a winning blend uses.
+  // Lose once, then use the real button at phone-landscape dimensions.
+  await page.evaluate(() => _slashGameInstance.battle._checkLose());
+  const retry = page.getByRole('button', { name: 'Retry guardian' });
+  await retry.waitFor();
+  await page.setViewportSize({ width: 740, height: 360 });
+  await retry.click();
+  check('a guardian rematch keeps the runner score and sound bonus',
+    await page.evaluate(() => {
+      const g = _slashGameInstance, be = g.battle;
+      return g.state === 'battle' && !g.runner && g._lastRunnerScore === 500
+        && be._collected.length > 0 && be._charge === 2 && be.bossHp < be.bossMaxHp
+        && be.rikuHp === be.rikuMaxHp;
+    }));
+  const riceBefore = await page.evaluate(() => _slashGameInstance.progress.getRiceGrains());
   await page.evaluate(() => {
     const be = _slashGameInstance.battle;
     be.bossHp = 0;
     be._win();
   });
-  await page.waitForFunction(
-    () => ['stage-win', 'boss-defeated', 'battle-results']
-      .includes(_slashGameInstance.state), null, { timeout: 25000 });
-  check('boss defeat resolves to a result screen', true,
-    await page.evaluate(() => _slashGameInstance.state));
+  await page.getByRole('heading', { name: 'Stage cleared!' }).waitFor();
+  check('a rematch clear unlocks the next stage without uninterrupted-clear medals',
+    await page.evaluate(before => {
+      const g = _slashGameInstance, p = g.progress;
+      return p.isUnlocked(4) && !p.getStageMastery(3).noHit && !p.getStageMastery(3).speedClear
+        && g._battleResults.riceEarned === p.getRiceGrains() - before;
+    }, riceBefore));
+  await page.getByRole('button', { name: 'World map' }).click();
 
   // ── The shareable end card ─────────────────────────────────
   const card = await page.evaluate(async () => {
@@ -289,6 +342,28 @@ function check(name, ok, detail = '') {
   check('the win composes a shareable card',
     card.ok && card.w === 1200 && card.h === 630 && card.bytes > 20000 && card.bytes < 600000,
     card.ok ? `${card.w}x${card.h}, ${Math.round(card.bytes / 1024)}KB ${card.type}` : card.why);
+
+  // The capstone buttons used to run off short screens. Test the actual
+  // story controls on a phone-sized viewport and ensure replay isn't paid twice.
+  const storyBefore = await page.evaluate(() => {
+    const g = _slashGameInstance;
+    g.stageId = 5;
+    g.progress.completeStage(5, 0);
+    g.state = 'stage-win';
+    g._showCampaignCard('won');
+    return g.progress.getRiceGrains();
+  });
+  const read = page.getByRole('button', { name: 'Listen with Riku' });
+  const nextSentence = page.getByRole('button', { name: 'Next sentence' });
+  const listenSentence = page.getByRole('button', { name: 'Read to me' });
+  for (let replay = 0; replay < 2; replay++) {
+    await read.click();
+    const count = await page.evaluate(() => PHONICS_DATA.getStage(5).sentences.length);
+    for (let i = 0; i < count; i++) { await listenSentence.click(); await nextSentence.click(); }
+  }
+  check('the story scroll can be read in phone landscape and rewards once',
+    await page.evaluate(before => _slashGameInstance.progress.getRiceGrains() - before === 50, storyBefore));
+  await page.getByRole('button', { name: 'World map' }).click();
 
   // ── The review loop ────────────────────────────────────────
   // The ladder is the game's reason to come back, so the whole round trip is
@@ -350,8 +425,17 @@ function check(name, ok, detail = '') {
 
   // A shared ?s=<stage> link must land on that stage without granting it.
   {
-    const p2 = await browser.newPage({ viewport: { width: 900, height: 520 } });
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+    p2.on('pageerror', e => pageErrors.push(String(e)));
     await p2.goto(`http://127.0.0.1:${port}/index.html?s=12`, { waitUntil: 'domcontentloaded' });
+    const startPreview = p2.getByRole('button', { name: 'Start run' });
+    await startPreview.waitFor();
+    check('the shared stage card fits portrait touch screens',
+      await p2.getByRole('dialog').evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= window.innerHeight && el.scrollHeight <= r.height + 1;
+      }));
+    await startPreview.tap();
     const landed = await p2.waitForFunction(
       () => typeof _slashGameInstance !== 'undefined' && _slashGameInstance
          && _slashGameInstance.state === 'runner',
@@ -365,7 +449,127 @@ function check(name, ok, detail = '') {
       info ? `stage ${info.stage}, preview ${info.preview}` : 'never reached the runner');
     check('a shared link grants no progress', !!info && info.ownNext === 1,
       info ? `their own next stage is still ${info.ownNext}` : '');
+    const baseline = await p2.evaluate(() => {
+      const g = _slashGameInstance;
+      const r = g.runner;
+      const before = JSON.stringify(g.progress.data);
+      r.coins[0].collected = true;
+      r.done = true;
+      r.outcome = 'flag';
+      g._runnerCountdownAge = -1;
+      return before;
+    });
+    await p2.waitForFunction(() => _slashGameInstance.state === 'battle');
+    const portraitArena = await p2.evaluate(() => {
+      const be = _slashGameInstance.battle;
+      const { riku, boss } = be._layout();
+      return riku.maxWidth + boss.maxWidth <= be.W
+        && riku.size <= be.W * 0.28 + 1 && boss.size <= be.W * 0.34 + 1;
+    });
+    check('portrait arena leaves room for both fighters', portraitArena);
+    await p2.evaluate(() => {
+      const be = _slashGameInstance.battle;
+      be._completeRound({ expected: '' }, be._words[0], 'first');
+      be.bossHp = 0;
+      be._win();
+    });
+    await p2.getByRole('heading', { name: 'Stage cleared!' }).waitFor();
+    check('playing and winning a preview writes no campaign or review progress',
+      await p2.evaluate(before => JSON.stringify(_slashGameInstance.progress.data) === before
+        && window.Review.shared().stats().total === 0, baseline));
+    await p2.getByRole('button', { name: 'Start my adventure' }).tap();
+    check('a preview links back to the player’s own adventure',
+      await p2.getByRole('heading', { name: 'First Sound Forest' }).isVisible());
+    await p2.evaluate(() => {
+      const g = _slashGameInstance;
+      g.progress.unlockStage(6);
+      g._launchStage(6);
+    });
+    await p2.getByRole('button', { name: 'Start run' }).tap();
+    await p2.getByRole('heading', { name: 'Match sounds to letters' }).waitFor();
+    await p2.getByRole('button', { name: 'Hear the sound' }).tap();
+    await p2.getByRole('button', { name: 'm', exact: true }).tap();
+    check('a warm-up slip cues another listen without advancing',
+      await p2.getByText('Listen once more and try again.').isVisible());
+    const bank = await p2.evaluate(() => PHONICS_DATA.letterBridge.map(q => q.sound));
+    for (let i = 0; i < bank.length; i++) {
+      await p2.getByRole('button', { name: bank[i], exact: true }).tap();
+      await p2.getByRole('button', { name: i === bank.length - 1 ? 'Start run' : 'Next sound' }).tap();
+    }
+    check('the letter bridge leads directly to the first CVC run',
+      await p2.evaluate(() => _slashGameInstance.state === 'runner'
+        && _slashGameInstance.stageId === 6 && window.localStorage.getItem('samurice_letter_bridge') === 'done'));
     await p2.close();
+  }
+
+  // Verify all six guardians from real campaign links. Use the public
+  // start buttons on mobile and advance the actual combat engine between
+  // rounds, rather than assuming the phase data reaches the UI.
+  for (const id of [5, 10, 15, 20, 25, 30]) {
+    const guided = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+    guided.on('pageerror', e => pageErrors.push(String(e)));
+    await guided.goto(`http://127.0.0.1:${port}/index.html?s=${id}`, { waitUntil: 'domcontentloaded' });
+    await guided.getByRole('button', { name: 'Start run' }).tap();
+    await guided.waitForFunction(() => _slashGameInstance.state === 'runner');
+    await guided.evaluate(() => {
+      const g = _slashGameInstance;
+      g._runnerCountdownAge = -1;
+      g.runner.done = true;
+      g.runner.outcome = 'flag';
+    });
+    const begin = guided.getByRole('button', { name: 'Start this part' });
+    const actual = [];
+    const plan = await guided.evaluate(n => PHONICS_DATA.getStage(n).lessonBlocks, id);
+    let total = 0;
+    for (let block = 0; block < plan.length; block++) {
+      await begin.waitFor();
+      check(`guardian ${id} announces part ${block + 1} without a rotate overlay`,
+        (await guided.locator('.cb-coach').innerText()).includes(`Part ${block + 1} of 4`)
+        && !await guided.locator('#rotatePrompt').isVisible());
+      await begin.tap();
+      const played = await guided.evaluate(({first, rounds}) => {
+        const be = _slashGameInstance.battle;
+        const skills = [];
+        let protectedFromSkip = true;
+        if (first) {
+          be._charge = be._chargeMax;
+          be._streak = 100;
+          be._unleashSpecial();
+          protectedFromSkip = be._lessonSolved === 0 && be.bossHp >= 1 && be.state === 'duel';
+          be._streak = 0;
+          // A coached miss cannot advance a part.
+          be._apply({ correct: false, given: 'wrong', expected: 'sound' });
+          protectedFromSkip &&= be._lessonSolved === 0;
+        }
+        for (let i = 0; i < rounds; i++) {
+          if (be.state !== 'duel') return { skills, protectedFromSkip };
+          const round = be._round;
+          skills.push(be._pattern.skill(round));
+          const targets = be._pattern.targets(round).filter(t =>
+            be._pattern.id === 'sound-strike' ? t.idx === round.answerIdx :
+              be._pattern.id === 'echo-duel' ? t.rhymes :
+                be._pattern.id === 'flash-guard' ? t.correct :
+                  be._pattern.id === 'sound-cleave' ? round.boundaries.includes(t.gap) : true);
+          for (const t of targets) {
+            const result = be._pattern.resolve(round, t.id);
+            if (result?.correct) be._apply(result);
+          }
+          be._freeze = 0;
+          be._age = be._nextRoundAt;
+          be.update(1 / 60);
+        }
+        return { skills, protectedFromSkip, cleared: be._lessonSolved };
+      }, { first: block === 0, rounds: plan[block].rounds });
+      actual.push(...played.skills);
+      total += plan[block].rounds;
+      check(`guardian ${id} part ${block + 1} needs ${plan[block].rounds} correct rounds`,
+        played.protectedFromSkip && played.skills.length === plan[block].rounds && played.cleared === total);
+    }
+    const expected = plan.flatMap(part => Array(part.rounds).fill(part.skill));
+    check(`guardian ${id} uses only its announced skill in each block`,
+      actual.join(',') === expected.join(','), actual.join(', '));
+    await guided.getByRole('heading', { name: id === 30 ? 'Journey complete!' : 'World complete!' }).waitFor();
+    await guided.close();
   }
 
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

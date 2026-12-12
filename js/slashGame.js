@@ -32,7 +32,8 @@ const SLASH_SPRITES = {
   'riku-walk-2': 'assets/sprites/riku-walk-2.webp',
   'riku-walk-3': 'assets/sprites/riku-walk-3.webp',
   'riku-walk-4': 'assets/sprites/riku-walk-4.webp',
-  'riku-run': 'assets/sprites/riku-run.webp', // attack/run pose
+  'riku-run': 'assets/sprites/riku-run.webp', // fallback attack/run pose
+  'riku-strike': 'assets/sprites/riku-strike.webp',
   'riku-jump': 'assets/sprites/riku-jump-1.webp', // alias
   'riku-jump-1': 'assets/sprites/riku-jump-1.webp',
   'riku-hurt': 'assets/sprites/riku-hurt.webp',
@@ -282,6 +283,13 @@ class SlashGame {
     this.canvas = document.getElementById(canvasId);
     this.ctx = this.canvas.getContext('2d');
     this.overlay = document.getElementById(overlayId);
+    this._campaignCard = document.getElementById('campaignCard');
+    this._cancelCampaign = e => {
+      e.preventDefault();
+      if (this._storyEl) this._closeStory();
+      else this._leaveCampaignCard();
+    };
+    this._campaignCard.addEventListener('cancel', this._cancelCampaign);
     // DPR above 2 quadruples fill cost for no visible gain on phones, and
     // lower tiers render below native and let the browser upscale.
     this._dpr = Math.min(window.devicePixelRatio || 1,
@@ -334,10 +342,8 @@ class SlashGame {
     this._transMsg = '';
     this._stateEntryFade = 1.0;  // start with fade-in from title
     this._stageStartedAt = 0;
-    this._lastRunnerHp = null;
-    this._stageWinMastery = null;
-    this._battleResults   = null;  // Phase 8: summary captured before battle destroy
-    this._brStars         = null;  // Phase 8: star-field particles for results card
+    this._runnerDamageTaken = 0;
+    this._battleResults = null;
     this._tutorial = null; // first-play interactive runner tutorial
     // World map animation
     this._mapPlayerPos = null; // { x, y } animated player dot on map
@@ -417,6 +423,9 @@ class SlashGame {
     const tintJobs = bossTintJobs();
     entries.forEach(([key, url]) => {
       const img = new Image();
+      // Riku is left of centre in this frame because the blade extends right.
+      // Both renderers align the body, not the centre of the entire cutout.
+      if (key === 'riku-strike') img.gameAnchorX = 0.31;
       const done = () => {
         _tick();
         if (CRITICAL_SPRITE_KEYS.has(key)) {
@@ -647,6 +656,7 @@ class SlashGame {
   // ── Menu input (keyboard) ─────────────────────────────────────
   _bindMenuInput() {
     this._menuKd = (e) => {
+      if (this._campaignCard.open) return;
       // PHASE 6: forward arrow / enter / escape keys to onboarding tutorial
       if (this.state === 'onboarding' && this._onboardingTutorial) {
         if (this._onboardingTutorial.handleKey(e.key)) { e.preventDefault(); return; }
@@ -675,6 +685,7 @@ class SlashGame {
     document.addEventListener('keydown', this._menuKd);
     // Canvas click → menu interaction
     this._canvasClick = (e) => {
+      if (this._campaignCard.open) return;
       // A touch fires touchstart and then, ~300ms later, a synthetic click
       // at the same point. Both used to be handled, so every tap on a menu
       // acted twice: once on the screen you tapped, once on whatever
@@ -685,6 +696,7 @@ class SlashGame {
       this._handleCanvasClick(e.clientX - rect.left, e.clientY - rect.top);
     };
     this._canvasTap = (e) => {
+      if (this._campaignCard.open) return;
       if (e.touches.length === 0) return;
       this._lastTouchAt = performance.now();
       if (this._swallowClick) { this._swallowClick = false; return; }
@@ -798,17 +810,12 @@ class SlashGame {
   _handleCanvasClick(mx, my) {
     // Soft UI tap sound on menu-style screens (gameplay has its own SFX)
     const MENU_STATES = new Set(['mode-select','menu','stage-select','world-map',
-                                 'shop','daily','achievements','leaderboard','stage-win','stage-lose',
+                                 'shop','daily','achievements','leaderboard',
                                  'review-done']);
     if (MENU_STATES.has(this.state)) this.audio?.sfxClick?.();
     // PHASE 6: onboarding tutorial click routing
     if (this.state === 'onboarding' && this._onboardingTutorial) {
       this._onboardingTutorial.handleClick(mx, my);
-      return;
-    }
-    // Phase 8: tap anywhere on battle-results screen to skip ahead
-    if (this.state === 'battle-results') {
-      this._advanceToStageWin();
       return;
     }
     // ── Paused overlay touch targets ───────────────────────────
@@ -820,7 +827,7 @@ class SlashGame {
         this.runner._togglePause(); return;
       }
       if (rq && mx >= rq.x && mx <= rq.x+rq.w && my >= rq.y && my <= rq.y+rq.h) {
-        this.runner._paused = false; this.runner = null;
+        this.runner.destroy(); this.runner = null;
         this._hidePauseBtn(); this._hideDpad();
         this.audio.stopMusic(); this.state = 'world-map'; return;
       }
@@ -858,7 +865,7 @@ class SlashGame {
         this.battle._togglePause(); return;
       }
       if (rq && mx >= rq.x && mx <= rq.x+rq.w && my >= rq.y && my <= rq.y+rq.h) {
-        this.battle._stopBlendTimer(); this.battle._paused = false; this.battle = null;
+        this.battle.destroy(); this.battle = null;
         this._hidePauseBtn(); this.overlay.classList.add('hidden'); this.overlay.innerHTML = '';
         this.audio.stopMusic(); this.state = 'world-map'; return;
       }
@@ -948,14 +955,6 @@ class SlashGame {
       });
       return;
     }
-    if (this.state === 'stage-win' || this.state === 'stage-lose') {
-      const btns = this._resultBtnRects || [];
-      btns.forEach(btn => {
-        if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
-          btn.action();
-        }
-      });
-    }
   }
   // Index of the furthest world the player has unlocked (for default selection).
   _furthestUnlockedWorldIdx() {
@@ -1000,15 +999,95 @@ class SlashGame {
     this._stateEntryFade = 1.0;
     this.overlay.classList.add('hidden');
     this.audio.preloadStage(id);
-    this._stageStartedAt = Date.now();
-    this._lastRunnerHp = null;
-    this._stageWinMastery = null;
-    this._battleResults   = null;
-    this._brStars         = null;  // regenerate at current canvas size
+    const stage = PHONICS_DATA.getStage(id);
+    this._worldSel = stage.world - 1;
+    this._bossCheckpoint = null;
+    this._stageRetried = false;
+    this._lastRunnerScore = 0;
+    this._runnerDamageTaken = 0;
+    this._battleResults = null;
     this._tutorial = null;
-    // PHASE 6: show full onboarding before first-ever play of stage 1
-    if (id === 1 && this.progress.shouldShowTutorial()) {
+    this.state = 'stage-brief';
+    this._showCampaignCard('ready');
+  }
+
+  _startOrWarmUp() {
+    if (this.stageId === 6 && !this._previewStage) {
+      let done = this._heardLetterBridge;
+      try { done ||= localStorage.getItem('samurice_letter_bridge') === 'done'; } catch (_) {}
+      if (!done) { this._showLetterBridge(); return; }
+    }
+    this._beginCampaignRun();
+  }
+
+  _showLetterBridge() {
+    const card = this._campaignCard;
+    const el = id => card.querySelector('#' + id);
+    const set = (id, value) => { el(id).textContent = value; };
+    const bank = PHONICS_DATA.letterBridge;
+    let i = 0;
+    const finish = () => {
+      if (!this._previewStage) {
+        this._heardLetterBridge = true;
+        try { localStorage.setItem('samurice_letter_bridge', 'done'); } catch (_) {}
+      }
+      this._beginCampaignRun();
+    };
+    const button = (label, onClick, parent, primary = false) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      if (primary) b.classList.add('campaign-primary');
+      b.addEventListener('click', onClick);
+      parent.append(b);
+      return b;
+    };
+    function clear(node) { node.replaceChildren(); }
+    const show = () => {
+      const { sound, word, choices } = bank[i];
+      set('campaignKicker', `Before World 2 · Sound ${i + 1} of ${bank.length}`);
+      set('campaignTitle', 'Match sounds to letters');
+      set('campaignCopy', 'Hear the sound, then tap the letter that makes it.');
+      set('campaignMeta', 'A short warm-up, not a test. Play at your own pace.');
+      set('campaignStatus', '');
+      const model = el('campaignModel'), options = el('campaignWords'), actions = el('campaignActions');
+      clear(model); clear(options); clear(actions);
+      model.hidden = false;
+      options.hidden = false;
+      options.setAttribute('aria-label', 'Choose a letter');
+      button('Hear the sound', () => this.audio.playPhoneme(sound), model).focus();
+      let answered = false;
+      const next = button(i + 1 < bank.length ? 'Next sound' : 'Start run', () => {
+        if (++i === bank.length) finish(); else show();
+      }, actions, true);
+      next.hidden = true;
+      for (const letter of choices) button(letter, () => {
+        if (answered) return;
+        if (letter !== sound) {
+          set('campaignStatus', 'Listen once more and try again.');
+          this.audio.playPhoneme(sound);
+          return;
+        }
+        answered = true;
+        const role = /^[aeiou]$/.test(sound) ? 'spells the vowel in' : 'makes the first sound in';
+        set('campaignStatus', `${letter} ${role} ${word}.`);
+        this.audio.playWord(word);
+        next.hidden = false;
+        next.focus();
+      }, options);
+      button('Skip warm-up', finish, actions);
+      button('Back to stage', () => this._showCampaignCard('ready'), actions);
+    };
+    show();
+  }
+
+  _beginCampaignRun() {
+    this._campaignCard.close();
+    this.canvas.focus({ preventScroll: true });
+    this._stageStartedAt = Date.now();
+    // Show full onboarding before first-ever play of stage 1.
+    if (this.stageId === 1 && this.progress.shouldShowTutorial()) {
       this._startOnboarding(() => {
+        this._stageStartedAt = Date.now();
         this._startRunner();
         this._maybeStartTutorial();
       });
@@ -1016,6 +1095,187 @@ class SlashGame {
       this._startRunner();
       this._maybeStartTutorial();
     }
+  }
+
+  _leaveCampaignCard() {
+    this._campaignCard.close();
+    this._bossCheckpoint = null;
+    this.state = 'world-map';
+    this._worldSel = this._previewStage
+      ? this._furthestUnlockedWorldIdx()
+      : PHONICS_DATA.worldOf(this.stageId) - 1;
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  // Native dialog: scrolls on short screens, traps focus, and leaves touch,
+  // keyboard and assistive tech using the same buttons.
+  _showCampaignCard(kind) {
+    const stage = PHONICS_DATA.getStage(this.stageId);
+    const card = this._campaignCard;
+    const set = (id, value) => { card.querySelector('#' + id).textContent = value; };
+    const art = card.querySelector('#campaignArt');
+    const words = card.querySelector('#campaignWords');
+    const model = card.querySelector('#campaignModel');
+    const actions = card.querySelector('#campaignActions');
+    const retry = kind === 'retry';
+    const won = kind === 'won';
+    const story = won && stage.isBoss && stage.sentences?.length > 0;
+    const stageTag = `World ${stage.world} · Stage ${stage.world}-${stage.local}`;
+    words.replaceChildren();
+    model.replaceChildren();
+    model.hidden = true;
+    actions.replaceChildren();
+    set('campaignStatus', '');
+    set('campaignKicker', `${stageTag} · ${this._previewStage ? 'Preview' : stage.journey.label}`);
+    set('campaignTitle', won
+      ? (stage.id === PHONICS_DATA.stageCount ? 'Journey complete!' : stage.isBoss ? 'World complete!' : 'Stage cleared!')
+      : retry ? 'Ready for a rematch?' : stage.name);
+    set('campaignCopy', won
+      ? `You beat ${stage.bossName}!`
+      : retry ? 'Go straight back to the guardian with the sounds you collected. No need to run the trail again.'
+        : stage.patternDesc);
+    const results = this._battleResults;
+    const earned = results?.riceEarned || 0;
+    const stars = this._previewStage ? 0 : this.progress.getStars(stage.id);
+    set('campaignMeta', won
+      ? (this._previewStage ? 'Preview complete. No progress or rewards saved.'
+        : [stars ? `${stars} of 3 stars` : '', earned ? `+${earned} rice` : ''].filter(Boolean).join(' · '))
+      : retry ? 'Your power-up and full hearts are ready.'
+        : stage.lessonBlocks ? 'Guardian review: four short parts. Each one tells you what to do.'
+          : `Collect sounds to power up against ${stage.bossName}.`);
+    const bg = SLASH_SPRITES[won ? 'victory-golden-harvest' : stage.bg];
+    const portrait = SLASH_SPRITES[won ? 'riku-victory' : stage.bossFile.split('~')[0]];
+    art.style.backgroundImage = bg ? `url("${bg}")` : '';
+    art.replaceChildren();
+    if (portrait) {
+      const img = document.createElement('img');
+      img.src = portrait;
+      img.alt = '';
+      art.append(img);
+    }
+
+    const button = (label, action, primary = false, parent = actions) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.classList.toggle('campaign-primary', primary);
+      b.addEventListener('click', action);
+      parent.append(b);
+      return b;
+    };
+    const samples = retry ? [] : won
+      ? (results?.learnedWords || []).slice(0, 4)
+      : stage.words.slice(0, 3).map(w => w.word);
+    words.hidden = samples.length === 0 || (stage.oralOnly && !won);
+    if (!words.hidden) {
+      words.setAttribute('role', 'group');
+      words.setAttribute('aria-label', won ? 'Words you got right first time' : 'Listen to example words');
+      const caption = document.createElement('span');
+      caption.textContent = won ? 'First try' : 'Tap to hear';
+      words.append(caption);
+      for (const word of samples) {
+        const hear = button(word, () => this.audio.playWord(word), false, words);
+        hear.setAttribute('aria-label', `Hear “${word}”`);
+      }
+    }
+
+    if (!won && !retry && stage.focusedLesson) {
+      const task = stage.activities[0];
+      const demo = stage.words[0];
+      const sounds = PHONICS_DATA.soundsOf(demo);
+      const pos = task === 'first' ? 0 : task === 'last' ? sounds.length - 1 : 1;
+      const shown = sounds.map(sound => `/${sound}/`).join(' ');
+      const rhyme = stage.words[1]?.word;
+      const chunks = task === 'syllable-split' || task === 'compound-split';
+      const spelling = demo.vowelPattern?.text.replace('_', '…');
+      const line = task === 'blend' ? `${shown} → ${demo.word}`
+        : task === 'segment-it' ? `${demo.word} → ${shown}`
+          : task === 'rhyme' ? `${demo.word} rhymes with ${rhyme}.`
+            : task === 'vowel-pattern' ? `${demo.word} → ${spelling}`
+              : task === 'sight-word' ? `Read “${demo.word}” as one word.`
+                : chunks ? `${demo.word} → ${demo.phonemes.join(' · ')}`
+                  : `${demo.word} → /${sounds[pos]}/`;
+      const caption = document.createElement('span');
+      caption.textContent = stage.oralOnly ? (Settings.giri() ? 'Listen to Giri’s example' : 'Listen to an example')
+        : `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
+      model.append(caption);
+      let playId = 0;
+      button('Hear example', () => {
+        const id = ++playId;
+        const current = () => card.open && this.state === 'stage-brief'
+          && this.stageId === stage.id && id === playId && model.contains(caption);
+        if (task === 'blend') this.audio.playBlendSequence(sounds, demo.word, current);
+        else if (task === 'rhyme') this.audio.speak(line);
+        else if (task === 'sight-word') this.audio.playWord(demo.word);
+        else {
+          this.audio.playWord(demo.word);
+          setTimeout(() => {
+            if (!current()) return;
+            if (task === 'segment-it') this.audio.playBlendSequence(sounds, null, current);
+            else if (task === 'vowel-pattern') {
+              if (demo.vowelPattern.sound !== 'oo') this.audio.playPhoneme(demo.vowelPattern.sound);
+            } else if (chunks) {
+              demo.phonemes.forEach((chunk, i) => {
+                setTimeout(() => { if (current()) this.audio.playWord(chunk); }, i * 530);
+              });
+            } else this.audio.playPhoneme(sounds[pos]);
+          }, 640);
+        }
+      }, false, model);
+      model.hidden = false;
+    }
+
+    let primary;
+    if (won) {
+      const next = this._previewStage ? this.progress.nextStageId(PHONICS_DATA.stageCount) : stage.id + 1;
+      const nextLabel = this._previewStage ? 'Start my adventure'
+        : stage.isBoss ? `Enter World ${stage.world + 1}` : `Stage ${stage.world}-${stage.local + 1}`;
+      if (story) primary = button(stage.storyMode === 'listen' ? 'Listen with Riku' : 'Read with Riku', () => this._openStoryScroll(stage), true);
+      if (this._previewStage || next <= PHONICS_DATA.stageCount) {
+        const forward = button(nextLabel, () => this._launchStage(next), !story);
+        primary ||= forward;
+      }
+      button('World map', () => this._leaveCampaignCard());
+      if (!this._previewStage) button('Share', () => this._shareStageWin(stage));
+    } else if (retry) {
+      primary = button('Retry guardian', () => this._retryGuardian(), true);
+      button('Replay the run', () => this._launchStage(stage.id, { preview: this._previewStage }));
+      button('World map', () => this._leaveCampaignCard());
+    } else {
+      primary = button('Start run', () => this._startOrWarmUp(), true);
+      if (stage.id === 6) button('Letter sound warm-up', () => this._showLetterBridge());
+      const mode = button('Relaxed mode', () => {
+        Settings.setRelaxed(!Settings.relaxed());
+        mode.setAttribute('aria-pressed', String(Settings.relaxed()));
+      });
+      mode.setAttribute('aria-pressed', String(Settings.relaxed()));
+      mode.setAttribute('aria-label', 'Relaxed mode');
+      mode.title = 'No timer pressure and unlimited tries after a checkpoint';
+      button('World map', () => this._leaveCampaignCard());
+    }
+    if (!card.open) card.showModal();
+    (primary || actions.firstElementChild)?.focus({ preventScroll: true });
+  }
+
+  _captureBossCheckpoint() {
+    const runner = this.runner;
+    this._lastRunnerScore = runner.score || 0;
+    this._runnerDamageTaken = runner.player?.damageTaken || 0;
+    const collected = runner.getCollectedCount();
+    this._bossCheckpoint = {
+      stageId: this.stageId,
+      coins: runner.getCollectedPhonemes(),
+      coinShare: runner.coins.length ? collected / runner.coins.length : 0,
+    };
+    if (!this._previewStage) this.progress.recordRunnerComplete(this.stageId, collected);
+  }
+
+  _retryGuardian() {
+    if (this.state !== 'stage-lose' || this._bossCheckpoint?.stageId !== this.stageId) return;
+    this._campaignCard.close();
+    this.canvas.focus({ preventScroll: true });
+    this._stageRetried = true;
+    this._startBattle(this._bossCheckpoint.coins);
   }
 
   // PHASE 6: full-screen onboarding tutorial (canvas-drawn)
@@ -1160,7 +1420,7 @@ class SlashGame {
     this.overlay.classList.add('hidden');
     this.overlay.innerHTML = '';
     const stage = PHONICS_DATA.stageList[this.stageId - 1];
-    this.runner = new RunnerEngine(this.canvas, stage, this.sprites, this.audio, this.W, this.H, this.spriteSheets, this.progress);
+    this.runner = new RunnerEngine(this.canvas, stage, this.sprites, this.audio, this.W, this.H, this.spriteSheets, this._previewStage ? null : this.progress);
     // Wire D-pad buttons — also restore L/R visibility in case endless mode hid them
     const dL = document.getElementById('dpadLeft');
     const dR = document.getElementById('dpadRight');
@@ -1182,7 +1442,7 @@ class SlashGame {
   _rebuildRunner() {
     const old = this.runner;
     const stage = PHONICS_DATA.stageList[this.stageId - 1];
-    const fresh = new RunnerEngine(this.canvas, stage, this.sprites, this.audio, this.W, this.H, this.spriteSheets, this.progress);
+    const fresh = new RunnerEngine(this.canvas, stage, this.sprites, this.audio, this.W, this.H, this.spriteSheets, this._previewStage ? null : this.progress);
     fresh.adoptRun(old);
     old.destroy();
     this.runner = fresh;
@@ -1212,9 +1472,12 @@ class SlashGame {
     const stage = PHONICS_DATA.stageList[this.stageId - 1];
     this.battle = new CombatEngine(
       this.canvas, this.overlay, stage, collectedPhonemes,
-      this.sprites, this.audio, this.progress, this.W, this.H,
+      this.sprites, this.audio, this._previewStage ? null : this.progress, this.W, this.H,
+      { preview: this._previewStage },
     );
-    if (this._runnerAllCoins) { this.battle.applyCoinBonus(); this._runnerAllCoins = false; }
+    if (this._bossCheckpoint?.stageId === this.stageId) {
+      this.battle.applyCoinBonus(this._bossCheckpoint.coinShare);
+    }
     this.state = 'battle';
   }
 
@@ -1278,7 +1541,13 @@ class SlashGame {
       id: 0,                       // not a campaign stage: clears no progress
       name: 'Daily Review',
       bossName: `${home.bossName} (Echo)`,
-      words: queue.map(q => q.word),
+      lessonBlocks: null,           // daily practice is finite, never a guardian sequence
+      focusedLesson: false,
+      words: queue.map(({ word, stage }) => {
+        const block = stage.lessonBlocks?.find(part => part.words.includes(word.word));
+        const peers = block ? stage.words.filter(w => block.words.includes(w.word)) : stage.words;
+        return { ...word, reviewOral: stage.oralOnly, reviewSkills: block ? [block.skill] : stage.activities, reviewPeers: peers };
+      }),
       activities: activities.length ? activities : ['oral-blend'],
       oneShotWords: true,          // each due word once, then the fight ends
       roundsToWin: queue.length,   // the bar is paced to land on the last word
@@ -1415,31 +1684,26 @@ class SlashGame {
   // ── STAGE WIN ────────────────────────────────────────────────
   _onStageWin() {
     this._hidePauseBtn();
-    const stage = PHONICS_DATA.stageList[this.stageId - 1];
     const battleScore = this.battle ? this.battle.score : 0;
-    this._lastBattleAccuracy = this.battle?.getAccuracyPercent?.() ?? null;
     const runnerScore = this._lastRunnerScore || 0;
     const score = battleScore + runnerScore;
     // A previewed stage is someone else's link, not this player's progress.
+    const before = this.progress.getRiceGrains();
     if (!this._previewStage) this.progress.completeStage(this.stageId, score);
 
-    const clearSec = this._stageStartedAt ? (Date.now() - this._stageStartedAt) / 1000 : null;
-    const runnerTookHit = typeof this._lastRunnerHp === 'number' ? this._lastRunnerHp < 3 : false;
+    const clearSec = !this._stageRetried && this._stageStartedAt ? (Date.now() - this._stageStartedAt) / 1000 : null;
+    const runnerTookHit = this._runnerDamageTaken > 0;
     const battleTookHit = this.battle ? this.battle.rikuHp < this.battle.rikuMaxHp : false;
     const masteryResult = {
-      noHit: !(runnerTookHit || battleTookHit),
+      noHit: !this._stageRetried && !(runnerTookHit || battleTookHit),
       speedClear: typeof clearSec === 'number' && clearSec <= 95,
       clearSec,
     };
-    const masteryReward = this.progress.recordStageMastery(this.stageId, masteryResult);
-    this._stageWinMastery = { ...masteryReward.mastery, bonus: masteryReward.bonus, newly: masteryReward.newlyEarned, clearSec };
+    if (!this._previewStage && !this._stageRetried) this.progress.recordStageMastery(this.stageId, masteryResult);
 
-    // Phase 8: capture battle summary before destroying the engine
-    const riceEarned = this.progress.getStars(this.stageId) * 50 + 20 + (masteryReward.bonus || 0);
+    // Capture the words from this attempt, not from historical plays.
+    const riceEarned = this.progress.getRiceGrains() - before;
     this._battleResults = {
-      wordsBlended: this.battle?._correctBlends  ?? 0,
-      bestStreak:   this.battle?._streak         ?? 0,
-      accuracy:     this._lastBattleAccuracy     ?? 0,
       riceEarned,
       stageId: this.stageId,
       learnedWords: this.battle?.learnedWords    ?? [],   // words child successfully blended
@@ -1449,41 +1713,13 @@ class SlashGame {
     this.overlay.classList.add('hidden');
     this.overlay.innerHTML = '';
     if (this.battle) { this.battle.destroy(); this.battle = null; }
-    this.audio.sfxVictory();
-
-    // Phase 8: show animated battle-results card for 2.5s before stage-win
-    this.state = 'battle-results';
-    this._battleResultsAge = 0;
-    this._battleResultsDone = false;
-    this._resultBtnRects = [];
-    setTimeout(() => {
-      if (this.state === 'battle-results') this._advanceToStageWin();
-    }, 2800);
-  }
-
-  // Phase 8: called when battle-results card is tapped or times out
-  _advanceToStageWin() {
-    if (this._battleResultsDone) return;
-    this._battleResultsDone = true;
-    // Full Mario-style stage-clear fanfare; menu music waits for it
+    // One landing screen, rather than two results cards in succession.
     this.audio.stopMusic();
     this.audio.sfxStageClear();
     this._jingleUntil = performance.now() + 2600;
     this.state = 'stage-win';
-    this._stageWinAge = 0;
-    this._resultBtnRects = [];
-    this._confetti = Array.from({length: 55}, () => ({
-      x: Math.random() * this.W,
-      y: Math.random() * -this.H,
-      vx: (Math.random() - 0.5) * 2.5,
-      vy: 1.6 + Math.random() * 2.2,
-      rot: Math.random() * Math.PI * 2,
-      rotV: (Math.random() - 0.5) * 0.18,
-      w: 6 + Math.random() * 8,
-      h: 4 + Math.random() * 5,
-      color: ['#FFD700','#FF4081','#00E5FF','#76FF03','#FF9800','#E040FB','#fff'][Math.floor(Math.random()*7)],
-      emoji: Math.random() < 0.18 ? ['🎉','⭐','🍚','✨','🏆'][Math.floor(Math.random()*5)] : null,
-    }));
+    this._bossCheckpoint = null;
+    this._showCampaignCard('won');
   }
   // ── STAGE LOSE ───────────────────────────────────────────────
   _onStageLose() {
@@ -1493,11 +1729,13 @@ class SlashGame {
     this.overlay.innerHTML = '';
     if (this.battle) { this.battle.destroy(); this.battle = null; }
     this.state = 'stage-lose';
-    this._stageLoseAge = 0;
-    this._resultBtnRects = [];
+    this._showCampaignCard('retry');
   }
   // ── EXIT ─────────────────────────────────────────────────────
   exit() {
+    if (this._storyEl) this._closeStory();
+    this._campaignCard.close();
+    this._campaignCard.removeEventListener('cancel', this._cancelCampaign);
     this._hidePauseBtn();
     if (this.runner) { this.runner.destroy(); this.runner = null; }
     if (this.battle) { this.battle.destroy(); this.battle = null; }
@@ -1521,8 +1759,7 @@ class SlashGame {
     const isGameplay = s === 'runner' || s === 'battle' || s === 'review' || s === 'endless-runner' || s === 'endless-battle';
     if (!isGameplay) return;
     if (s === 'runner' && this.runner && !this.runner._paused) {
-      this.runner._paused = true;
-      this.runner._stopBlendTimer?.();
+      this.runner._togglePause();
     }
     if (s === 'battle' && this.battle && !this.battle._paused) {
       this.battle._paused = true;
@@ -1545,7 +1782,7 @@ class SlashGame {
     if (!this.audio || this.audio.isMuted) return;
     const SHELL = new Set(['mode-select','menu','stage-select','world-map',
                            'shop','daily','achievements','leaderboard',
-                           'stage-win','endless-gameover','review-done']);
+                           'stage-brief','stage-win','stage-lose','endless-gameover','review-done']);
     if (this._jingleUntil && performance.now() < this._jingleUntil) return;
     if (SHELL.has(this.state)) {
       if (this.audio.musicKey !== 'menu') this.audio.startMenuMusic();
@@ -1595,8 +1832,6 @@ class SlashGame {
     this._tickAchievementPopup();
     this._syncShellMusic();
     const workStart = isGameplay ? performance.now() : 0;
-    const screenEl = this.canvas.closest('#slashScreen');
-    if (screenEl && screenEl.dataset.gameplay !== String(isGameplay)) screenEl.dataset.gameplay = String(isGameplay);
     switch (this.state) {
       case 'onboarding': this._updateOnboarding(); break; // PHASE 6
       case 'mode-select': this._updateModeSelect(); break;
@@ -1608,9 +1843,9 @@ class SlashGame {
       case 'battle': this._updateBattle(); break;
       case 'review': this._updateReview(); break;
       case 'review-done': this._drawReviewDone(); break;
-      case 'battle-results': this._drawBattleResults(); break;  // Phase 8
-      case 'stage-win': this._drawStageWin(); break;
-      case 'stage-lose': this._drawStageLose(); break;
+      case 'stage-brief':
+      case 'stage-win':
+      case 'stage-lose': this._drawCampaignBackdrop(); break;
       case 'endless-runner': this._updateEndlessRunner(); break;
       case 'endless-battle': this._updateEndlessBattle(); break;
       case 'endless-gameover': this._drawEndlessGameover(); break;
@@ -1997,6 +2232,8 @@ class SlashGame {
     if (!this.runner) return;
     const _dt = this._frameDtSec || (1 / 60);
 
+    if (this.runner._paused) { this.runner.draw(); return; }
+
     // ── Nintendo 3-2-1 GO! countdown before gameplay ─────────
     if (this._runnerCountdownAge >= 0) {
       this._runnerCountdownAge++;
@@ -2020,13 +2257,8 @@ class SlashGame {
     }
     if (!this.runner.done) return;
     if (this.runner.outcome === 'flag') {
-      const coins = this.runner.getCollectedPhonemes();
-      // Collecting EVERY coin in the run earns bonus battle damage
-      this._runnerAllCoins = (this.runner.coins?.length || 0) > 0 &&
-                             this.runner.coins.every(c => c.collected);
-      this._lastRunnerScore = this.runner.score || 0;
-      this._lastRunnerHp = this.runner?.player?.hp ?? 0;
-      this.progress.recordRunnerComplete(this.stageId, this.runner.getCollectedCount());
+      this._captureBossCheckpoint();
+      const { coins } = this._bossCheckpoint;
       const scoreMsg = this._lastRunnerScore > 0 ? `\n⭐ Runner Score: ${this._lastRunnerScore.toLocaleString()}` : '';
       if (this.runner._bossGate) {
         // The boss already arrived in the level (RunnerEngine._drawGateIntro)
@@ -2043,13 +2275,12 @@ class SlashGame {
         true,  // show boss cinematic
       );
     } else if (this.runner.outcome === 'death') {
-      this._startTransition('💦 Riku fell! Try again!', () => this._startRunner(), 90, false);
+      this._stageRetried = true;
+      this._startTransition('Riku is ready to try again!', () => this._startRunner(), 90, false);
     } else {
       // Timeout: still go to battle with what was collected
-      const coins = this.runner.getCollectedPhonemes();
-      this._lastRunnerScore = this.runner.score || 0;
-      this._lastRunnerHp = this.runner?.player?.hp ?? 0;
-      this.progress.recordRunnerComplete(this.stageId, this.runner.getCollectedCount());
+      this._captureBossCheckpoint();
+      const { coins } = this._bossCheckpoint;
       this._startTransition(
         `⏱ Time's up! Boss battle with ${coins.length} phonemes!`,
         () => this._startBattle(coins),
@@ -2213,368 +2444,11 @@ class SlashGame {
     if (this.battle.outcome === 'victory') this._onStageWin();
     else this._onStageLose();
   }
-  // ── PHASE 8: POST-BATTLE REWARDS SCREEN ──────────────────────
-  // Shown for 2.8s after a victory before the full stage-win panel appears.
-  // Tap anywhere to skip ahead immediately.
-  _drawBattleResults() {
-    const ctx = this.ctx;
-    const W = this.W; const H = this.H;
-    this._battleResultsAge = (this._battleResultsAge || 0) + 1;
-    const t = this._battleResultsAge;
-
-    // Dark purple → black background
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#0d0024');
-    bg.addColorStop(1, '#1a0038');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle star field
-    if (!this._brStars) {
-      this._brStars = Array.from({length: 40}, () => ({
-        x: Math.random() * W, y: Math.random() * H,
-        r: Math.random() * 1.8 + 0.4,
-        p: Math.random() * Math.PI * 2,
-      }));
-    }
-    this._brStars.forEach(s => {
-      ctx.globalAlpha = 0.4 + 0.3 * Math.sin(t * 0.06 + s.p);
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-
-    // Card slide-in from below
-    const slideIn = Math.min(1, t / 18);           // 0→1 in 18 frames
-    const slideEase = 1 - Math.pow(1 - slideIn, 3); // ease-out cubic
-    const stats = this._battleResults || {};
-    const learnedWords = (stats.learnedWords || []).slice(0, 8); // cap at 8 for layout
-    const wordsRowH = learnedWords.length > 0 ? 52 + Math.ceil(learnedWords.length / 4) * 28 : 0;
-    const cardW = Math.min(340, W - 40);
-    const cardH = 310 + wordsRowH;
-    const cardX = (W - cardW) / 2;
-    const cardY = H / 2 - cardH / 2 + (1 - slideEase) * 80;
-
-    // Card shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.beginPath(); ctx.roundRect(cardX + 4, cardY + 8, cardW, cardH, 22); ctx.fill();
-
-    // Card body — gradient border glow
-    const cardGrd = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
-    cardGrd.addColorStop(0, 'rgba(40,10,70,0.97)');
-    cardGrd.addColorStop(1, 'rgba(20,5,40,0.97)');
-    ctx.fillStyle = cardGrd;
-    ctx.beginPath(); ctx.roundRect(cardX, cardY, cardW, cardH, 22); ctx.fill();
-    const borderPulse = 0.7 + 0.3 * Math.sin(t * 0.15);
-    ctx.strokeStyle = `rgba(180,80,255,${borderPulse})`;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(cardX, cardY, cardW, cardH, 22); ctx.stroke();
-
-    // Title
-    const titleAlpha = Math.min(1, (t - 4) / 10);
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, titleAlpha);
-    ctx.textAlign   = 'center';
-    ctx.textBaseline = 'top';
-    ctx.font        = `900 ${Math.min(26, W * 0.058)}px "Nunito", "Comic Sans MS", system-ui`;
-    ctx.fillStyle   = '#FFD700';
-    ctx.shadowColor = '#FF8C00'; ctx.shadowBlur = 16;
-    ctx.fillText('⚔️ Battle Results!', W / 2, cardY + 18);
-    ctx.restore();
-
-    // Stats — each row counts up from 0 to final value
-    const rows = [
-      // `unit` is a prefix, `suffix` a trailing one: "×5" reads correctly with
-      // the symbol in front, "82%" does not.
-      { emoji: '📖', label: 'Words Blended',  val: stats.wordsBlended ?? 0, color: '#76FF03', unit: '' },
-      { emoji: '🔥', label: 'Best Streak',    val: stats.bestStreak   ?? 0, color: '#FF9800', unit: '×' },
-      { emoji: '🎯', label: 'Accuracy',        val: stats.accuracy     ?? 0, color: '#00E5FF', unit: '', suffix: '%' },
-      { emoji: '🍚', label: 'Rice Earned',     val: stats.riceEarned   ?? 0, color: '#FFD700', unit: '' },
-    ];
-
-    rows.forEach((row, i) => {
-      const rowDelay = 10 + i * 12;
-      const rowAlpha = Math.min(1, Math.max(0, (t - rowDelay) / 8));
-      // Count-up: animate from 0 → val over 20 frames after rowDelay
-      const countProg = Math.min(1, Math.max(0, (t - rowDelay) / 20));
-      const displayVal = Math.round(row.val * countProg);
-
-      const rowY = cardY + 72 + i * 52;
-      ctx.save();
-      ctx.globalAlpha = rowAlpha;
-
-      // Row background pill
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      ctx.beginPath(); ctx.roundRect(cardX + 12, rowY - 8, cardW - 24, 42, 10); ctx.fill();
-
-      // Emoji + label
-      ctx.font = `bold 15px "Nunito", "Comic Sans MS", system-ui`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.fillText(`${row.emoji}  ${row.label}`, cardX + 24, rowY + 13);
-
-      // Value (counts up)
-      const scale = 1 + 0.15 * Math.max(0, Math.sin((t - rowDelay - 20) * 0.4)) * (countProg < 1 ? 1 : 0);
-      ctx.textAlign = 'right';
-      ctx.save();
-      ctx.translate(cardX + cardW - 24, rowY + 13);
-      ctx.scale(scale, scale);
-      ctx.font = `900 ${Math.min(22, W * 0.048)}px "Nunito", "Comic Sans MS", system-ui`;
-      ctx.fillStyle = row.color;
-      ctx.shadowColor = row.color; ctx.shadowBlur = 8;
-      ctx.fillText(`${row.unit || ''}${displayVal}${row.suffix || ''}`, 0, 0);
-      ctx.restore();
-
-      ctx.restore();
-    });
-
-    // "Words You Learned!" — educational summary of successfully blended words
-    if (learnedWords.length > 0) {
-      const wordsY = cardY + 72 + rows.length * 52 + 8;
-      const wordsAlpha = Math.min(1, Math.max(0, (t - 60) / 12));
-      ctx.save();
-      ctx.globalAlpha = wordsAlpha;
-
-      // Section header
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.beginPath(); ctx.roundRect(cardX + 12, wordsY, cardW - 24, wordsRowH - 8, 10); ctx.fill();
-      ctx.font = `bold 13px "Nunito", "Comic Sans MS", system-ui`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#76FF03';
-      ctx.shadowColor = '#76FF03'; ctx.shadowBlur = 6;
-      ctx.fillText('📚 Words you learned today:', cardX + 20, wordsY + 8);
-      ctx.shadowBlur = 0;
-
-      // Word chips — up to 8 words in wrapping rows of 4
-      learnedWords.forEach((w, wi) => {
-        const col  = wi % 4;
-        const row  = Math.floor(wi / 4);
-        const chipW = (cardW - 28) / 4 - 4;
-        const chipX = cardX + 14 + col * (chipW + 4);
-        const chipY = wordsY + 28 + row * 28;
-        // Chip bg
-        ctx.fillStyle = 'rgba(118,255,3,0.18)';
-        ctx.beginPath(); ctx.roundRect(chipX, chipY, chipW, 22, 6); ctx.fill();
-        ctx.strokeStyle = 'rgba(118,255,3,0.5)';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(chipX, chipY, chipW, 22, 6); ctx.stroke();
-        // Word text
-        ctx.font = `bold 11px "Nunito", system-ui`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fff';
-        ctx.fillText(w.toUpperCase(), chipX + chipW / 2, chipY + 11);
-      });
-      ctx.restore();
-    }
-
-    // "Tap to continue" hint fades in at t=55
-    const tapAlpha = Math.min(1, Math.max(0, (t - 55) / 15)) * (0.6 + 0.4 * Math.sin(t * 0.14));
-    ctx.save();
-    ctx.globalAlpha = tapAlpha;
-    ctx.textAlign   = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font        = `bold 14px "Nunito", system-ui`;
-    ctx.fillStyle   = 'rgba(255,255,255,0.75)';
-    ctx.fillText('Tap to continue →', W / 2, cardY + cardH - 22);
-    ctx.restore();
-
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  // ── STAGE WIN SCREEN ─────────────────────────────────────────
-  _drawStageWin() {
-    const ctx = this.ctx;
-    const W = this.W; const H = this.H;
-    const stage = PHONICS_DATA.stageList[this.stageId - 1];
-    this._stageWinAge = (this._stageWinAge || 0) + 1;
-    const t = this._stageWinAge;
-    ctx.clearRect(0, 0, W, H);
-    UI.scene(ctx, this.sprites['victory-golden-harvest'], W, H,
-             this._sceneHolders.win, 'stagewin', 0.85);
-    // Confetti — colored rect particles + emoji sprinkles
-    if (this._confetti) {
-      for (const p of this._confetti) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.rotV;
-        if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        if (p.emoji) {
-          ctx.font = '18px serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(p.emoji, 0, 0);
-        } else {
-          ctx.fillStyle = p.color;
-          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-        }
-        ctx.restore();
-      }
-    }
-    // Panel slides down from above (ease-out over 28 frames)
-    const panelSlide = Math.min(1, t / 28);
-    const panelEase  = 1 - Math.pow(1 - panelSlide, 3);
-    const pw = Math.min(360, W - 40);
-    const ph = (stage.isBoss && (stage.sentences || []).length > 0) ? 420 : 366;
-    const px = (W - pw) / 2;
-    const pyTarget = (H - ph) / 2;
-    const py = pyTarget - (1 - panelEase) * (pyTarget + ph * 0.5);
-    ctx.save();
-    ctx.globalAlpha = panelEase;
-    ctx.fillStyle = UI.THEME.panel;
-    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 22); ctx.fill();
-    ctx.strokeStyle = UI.THEME.goldDim; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.restore();
-
-    ctx.save();
-    ctx.globalAlpha = panelEase;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.font = `900 ${Math.min(stage.isBoss ? 26 : 32, W * 0.068)}px ${UI.THEME.font}`;
-    ctx.fillStyle = UI.THEME.rice;
-    ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 10;
-    ctx.fillText(stage.isBoss ? (stage.id === PHONICS_DATA.stageCount ? 'JOURNEY COMPLETE' : 'WORLD COMPLETE') : 'STAGE CLEARED', W / 2, py + 18);
-    ctx.shadowBlur = 0;
-    const rw = Math.min(190, pw * 0.55);
-    const rule = ctx.createLinearGradient(W / 2 - rw / 2, 0, W / 2 + rw / 2, 0);
-    rule.addColorStop(0, 'rgba(242,193,78,0)');
-    rule.addColorStop(0.5, UI.THEME.gold);
-    rule.addColorStop(1, 'rgba(242,193,78,0)');
-    ctx.fillStyle = rule;
-    ctx.fillRect(W / 2 - rw / 2, py + 56, rw, 2);
-    ctx.font = `800 15px ${UI.THEME.font}`;
-    ctx.fillStyle = UI.THEME.muted;
-    UI.text(ctx, `Stage ${stage.world}-${stage.local} · ${stage.name}`, W / 2, py + 73, pw - 24, 13, UI.THEME.muted, 'center');
-    ctx.restore();
-
-    // Stars fly in one-by-one (staggered, scale bounce)
-    const stars = this.progress.getStars(this.stageId);
-    const starDelay = [30, 44, 58]; // frame when each star arrives
-    for (let s = 0; s < 3; s++) {
-      const starAge = Math.max(0, t - starDelay[s]);
-      const starProg = Math.min(1, starAge / 14);
-      // Scale: 0 → 1.5 → 1.0 (pop then settle)
-      const scl = starProg < 0.6 ? starProg / 0.6 * 1.5 : 1.5 - (starProg - 0.6) / 0.4 * 0.5;
-      const earned = s < stars;
-      const alpha = earned ? Math.min(1, starAge / 8) : 0.2;
-      if (starAge === 0) continue; // not yet revealed
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      const sx = W / 2 - 52 + s * 52;
-      const sy = py + 98;
-      ctx.translate(sx, sy);
-      ctx.scale(scl, scl);
-      if (earned && scl > 1.2) {
-        // Glow burst on pop
-        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 28);
-        glow.addColorStop(0, 'rgba(255,220,0,0.7)');
-        glow.addColorStop(1, 'rgba(255,220,0,0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.font = '36px serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('⭐', 0, 0);
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    // ── Kid-friendly summary — celebration, not statistics ──────
-    // (accuracy / mastery jargon lives in the parent dashboard)
-    ctx.font = `bold ${Math.min(17, W * 0.04)}px "Nunito", "Comic Sans MS", system-ui`;
-    ctx.fillStyle = '#FFE082';
-    UI.text(ctx, `You defeated ${stage.bossName}!`, W / 2, py + 152, pw - 24, 14, UI.THEME.gold, 'center');
-
-    const masteredWords = this.progress.getMasteredWords(this.stageId);
-    ctx.font = `bold 15px "Nunito", "Comic Sans MS", system-ui`;
-    ctx.fillStyle = '#fff';
-    if (masteredWords.length > 0) {
-      const preview = masteredWords.slice(0, 4).map(w => w.toUpperCase()).join(' · ');
-      UI.text(ctx, `You read: ${preview}`, W / 2, py + 180, pw - 24, 13, UI.THEME.rice, 'center');
-    } else {
-      ctx.fillText(`📖 Great blending — keep it up!`, W / 2, py + 180);
-    }
-    ctx.fillStyle = '#FFD700';
-    const bonus = this._stageWinMastery?.bonus > 0 ? this._stageWinMastery.bonus : 0;
-    ctx.fillText(`🍚 +${stars * 50 + 20 + bonus} rice earned!`, W / 2, py + 206);
-
-    // Boss stages earn the Read-with-Riku capstone: real decodable
-    // sentences made only of taught patterns — reading independently.
-    const hasStory = stage.isBoss && (stage.sentences || []).length > 0;
-    if (hasStory) {
-      ctx.font = `bold 14px "Nunito", "Comic Sans MS", system-ui`;
-      ctx.fillStyle = '#80D8FF';
-      ctx.fillText('🎁 A story scroll appeared!', W / 2, py + 224);
-    }
-
-    // Buttons — big and thumb-friendly
-    this._resultBtnRects = [
-      ...(hasStory ? [{
-        label: '📖 Read with Riku  (+50 🍚)', primary: true,
-        x: W/2 - 130, y: py + 240, w: 260, h: 46,
-        action: () => this._openStoryScroll(stage),
-      }] : []),
-      { label: this._previewStage ? '▶ Start my adventure' : this.stageId === PHONICS_DATA.stageCount ? 'Explore the worlds' : stage.isBoss ? `▶ Enter World ${stage.world + 1}` : `▶ Stage ${stage.world}-${stage.local + 1}`,
-        primary: !hasStory,
-        x: W/2 - 110, y: py + (hasStory ? 294 : 240), w: 220, h: hasStory ? 44 : 54,
-        action: () => {
-          if (this._previewStage) {
-            this._previewStage = false;
-            this._launchStage(this.progress.nextStageId(PHONICS_DATA.stageList.length));
-            return;
-          }
-          if (this.stageId < PHONICS_DATA.stageCount && this.progress.isUnlocked(this.stageId + 1)) {
-            this.stageId++;
-            // Keep the world selection in sync so returning to the map lands right.
-            this._worldSel = (PHONICS_DATA.worldOf(this.stageId) || 1) - 1;
-            this._launchStage(this.stageId);
-          } else {
-            this._worldSel = (PHONICS_DATA.worldOf(this.stageId) || 1) - 1;
-            this.state = 'world-map'; this._stateEntryFade = 1.0;
-          }
-        }
-      },
-      { label: '🗺 Map', primary: false,
-        x: W/2 - 168, y: py + (hasStory ? 348 : 306), w: 160, h: 40,
-        action: () => { this.state = 'world-map'; this._stateEntryFade = 1.0; }
-      },
-      { label: '💬 Share', primary: false,
-        x: W/2 + 8, y: py + (hasStory ? 348 : 306), w: 160, h: 40,
-        action: () => this._shareStageWin(stage),
-      },
-    ];
-    this._drawResultButtons(ctx);
-    this._drawShareToast(ctx, W, H);
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  /** Brief confirmation after a share — silent success reads as a dead button. */
-  _drawShareToast(ctx, W, H) {
-    const t = this._shareToast;
-    if (!t) return;
-    if (++t.age > 150) { this._shareToast = null; return; }
-    const fade = t.age > 110 ? 1 - (t.age - 110) / 40 : Math.min(1, t.age / 8);
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, fade);
-    ctx.font = `800 14px ${UI.THEME.font}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const w = ctx.measureText(t.text).width + 34;
-    const y = H - 58;
-    ctx.fillStyle = 'rgba(14,9,13,0.92)';
-    ctx.strokeStyle = UI.THEME.goldDim;
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, y, w, 32, 16); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = UI.THEME.gold;
-    ctx.fillText(t.text, W / 2, y + 16.5);
-    ctx.restore();
+  _drawCampaignBackdrop() {
+    const stage = PHONICS_DATA.getStage(this.stageId);
+    const won = this.state === 'stage-win';
+    UI.scene(this.ctx, this.sprites[won ? 'victory-golden-harvest' : stage.bg],
+      this.W, this.H, this._sceneHolders.win, `campaign-${stage.id}-${won}`, 0.52);
   }
 
   /**
@@ -2596,7 +2470,7 @@ class SlashGame {
 
     const read = words.length
       ? `They read ${words.slice(0, -1).join(', ')}${words.length > 1 ? ' and ' : ''}${words[words.length - 1]}.`
-      : 'They cleared it without a single miss.';
+      : 'They kept going and cleared the stage.';
     const text = `My reader just beat ${stage.bossName || 'the boss'} on stage ${label} `
                + `${'⭐'.repeat(Math.max(1, stars))}\n${read}\n\nSamurice Dino Slash — free, no app needed:`;
 
@@ -2608,7 +2482,11 @@ class SlashGame {
       url = u.toString();
     } catch (_) { /* keep the plain href */ }
 
-    const done = msg => { this._shareToast = { text: msg, age: 0 }; };
+    const done = msg => {
+      if (this.state === 'stage-win' && this.stageId === stage.id) {
+        this._campaignCard.querySelector('#campaignStatus').textContent = msg;
+      }
+    };
     const payload = `${text}\n${url}`;
 
     const shareText = () => {
@@ -2638,7 +2516,7 @@ class SlashGame {
       if (navigator.canShare?.({ files: [file] }) && navigator.share) {
         navigator.share({ title: 'Samurice Dino Slash', text, url, files: [file] })
           .then(() => done('Shared!'))
-          .catch(() => { this._shareToast = null; });
+          .catch(() => done(''));
         return;
       }
       // No file sharing here: hand over the image itself so it can be saved,
@@ -2652,9 +2530,12 @@ class SlashGame {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(href), 10000);
       if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(payload).catch(() => {});
+        navigator.clipboard.writeText(payload)
+          .then(() => done('Card saved and link copied.'))
+          .catch(() => done('Card saved.'));
+      } else {
+        done('Card saved.');
       }
-      done('Card saved — text copied too');
     }).catch(() => shareText());
   }
 
@@ -2785,6 +2666,7 @@ class SlashGame {
     if (this._storyEl) this._storyEl.remove();
     const sentences = stage.sentences || [];
     if (!sentences.length) return;
+    const listen = stage.storyMode === 'listen';
     let idx = 0;
 
     const el = document.createElement('div');
@@ -2792,23 +2674,53 @@ class SlashGame {
     el.innerHTML = `
       <div class="story-card">
         <button class="story-close" aria-label="Close">✕</button>
-        <h3 class="story-title">📖 Read with Riku</h3>
-        <p class="story-sub">Tap any word to hear it. Read the sentence out loud!</p>
+        <h3 class="story-title">${listen ? 'Listen with Riku' : 'Read with Riku'}</h3>
+        <p class="story-sub">${listen ? 'Listen to Riku read. Say what you heard.' : 'Read aloud, or tap a word to hear it.'}</p>
+        <div class="story-heart" hidden></div>
         <div class="story-sentence"></div>
         <div class="story-progress"></div>
         <div class="story-btns">
           <button class="story-hear">🔊 Read to me</button>
-          <button class="story-done">✅ I read it!</button>
+          <button class="story-done">${listen ? 'Next sentence' : '✅ I read it!'}</button>
         </div>
       </div>`;
-    document.getElementById('slashWrapper')?.appendChild(el);
+    const returnFocus = document.activeElement;
+    this._campaignCard.appendChild(el);
     this._storyEl = el;
-
+    this._campaignCard.querySelector('.campaign-card-grid').inert = true;
+    el.querySelector('.story-close').focus();
+    const close = () => {
+      el.remove();
+      this._storyEl = null;
+      this._campaignCard.querySelector('.campaign-card-grid').inert = false;
+      returnFocus?.focus();
+    };
+    this._closeStory = close;
     const sentEl = el.querySelector('.story-sentence');
     const progEl = el.querySelector('.story-progress');
+    const heartEl = el.querySelector('.story-heart');
     const render = () => {
       const words = sentences[idx].split(' ');
+      const heart = new Set(stage.heartWords || []);
+      const keyOf = text => text.toLowerCase().replace(/[^a-z']/g, '');
+      const onPage = [...new Set(words.map(keyOf))].filter(word => heart.has(word));
+      heartEl.replaceChildren();
+      heartEl.hidden = listen || !onPage.length;
+      if (!heartEl.hidden) {
+        const label = document.createElement('span');
+        label.textContent = 'Hear these tricky words first: ';
+        heartEl.append(label);
+        for (const word of onPage) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = word;
+          b.addEventListener('click', () => this.audio.playWord(word));
+          heartEl.append(b);
+        }
+      }
       sentEl.innerHTML = '';
+      sentEl.hidden = listen;
+      el.querySelector('.story-done').hidden = listen;
       words.forEach(w => {
         const b = document.createElement('button');
         b.className = 'story-word';
@@ -2826,138 +2738,24 @@ class SlashGame {
 
     el.querySelector('.story-hear').addEventListener('click', () => {
       this.audio?.speak?.(sentences[idx], 0.72, 1.05);
+      if (listen) el.querySelector('.story-done').hidden = false;
     });
     el.querySelector('.story-done').addEventListener('click', () => {
       this.audio?.sfxPerfectBlend?.();
       idx++;
       if (idx >= sentences.length) {
-        this.progress.addRiceGrains(50);
-        this._queueAchievementPopup({ emoji: '📖', name: 'Story Read!', desc: '+50 Rice Grains — you read it yourself!' });
-        this.audio?.speak?.('Amazing reading! You read the whole scroll!', 0.9, 1.15);
-        el.remove();
-        this._storyEl = null;
+        const earned = !this._previewStage && this.progress.completeStoryScroll(stage.id);
+        this._campaignCard.querySelector('#campaignStatus').textContent =
+          earned ? 'Story scroll complete! +50 rice.' : 'Story scroll complete!';
+        this.audio?.speak?.(listen ? 'You listened to the whole scroll!' : 'You reached the end of the scroll!', 0.9, 1.15);
+        close();
       } else {
         render();
       }
     });
-    el.querySelector('.story-close').addEventListener('click', () => {
-      el.remove();
-      this._storyEl = null;
-    });
+    el.querySelector('.story-close').addEventListener('click', close);
   }
 
-  // ── STAGE LOSE SCREEN ────────────────────────────────────────
-  _drawStageLose() {
-    const ctx = this.ctx;
-    const W = this.W; const H = this.H;
-    this._stageLoseAge = (this._stageLoseAge || 0) + 1;
-    const t = this._stageLoseAge;
-    ctx.clearRect(0, 0, W, H);
-    // Warm amber background — NOT harsh red (Nintendo never shames players)
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#1a0e00');
-    bg.addColorStop(1, '#2a1a00');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    // Gentle floating rice grains (you still earned some!)
-    for (let i = 0; i < 6; i++) {
-      const gx = ((i * 97 + t * 0.3) % (W + 20)) - 10;
-      const gy = ((t * 0.2 + i * 60) % H);
-      ctx.globalAlpha = 0.08 + 0.05 * Math.sin(t * 0.04 + i);
-      ctx.font = '16px serif'; ctx.textAlign = 'center';
-      ctx.fillText('🌾', gx, gy);
-    }
-    ctx.globalAlpha = 1;
-    // Panel slides up from below
-    const slideIn = Math.min(1, t / 26);
-    const easeOut = 1 - Math.pow(1 - slideIn, 3);
-    const pw = Math.min(360, W - 40);
-    const ph = 320;
-    const px = (W - pw) / 2;
-    const pyTarget = (H - ph) / 2;
-    const py = pyTarget + (1 - easeOut) * 60;
-    ctx.save();
-    ctx.globalAlpha = easeOut;
-    ctx.fillStyle = 'rgba(0,0,0,0.82)';
-    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 22); ctx.fill();
-    // Warm amber border (not scary red)
-    ctx.strokeStyle = '#FF9800'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.restore();
-    // Riku — still looking determined (not hurt!)
-    const rikuSpr = this.sprites['riku-idle'] || this.sprites['riku-run'];
-    const rikuH = Math.round(ph * 0.26);
-    const bob = Math.sin(t * 0.07) * 4;
-    if (rikuSpr && rikuSpr.complete && rikuSpr.naturalWidth > 0) {
-      const ar = rikuSpr.naturalWidth / rikuSpr.naturalHeight;
-      const rW = rikuH * ar;
-      ctx.save(); ctx.globalAlpha = easeOut;
-      ctx.drawImage(rikuSpr, W / 2 - rW / 2, py + 12 + bob, rW, rikuH);
-      ctx.restore();
-    }
-    // Encouraging headline
-    ctx.save();
-    ctx.globalAlpha = easeOut;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.font = `bold ${Math.min(24, W * 0.055)}px "Nunito", "Comic Sans MS", system-ui`;
-    ctx.fillStyle = '#FFD700';
-    ctx.shadowColor = '#FF8C00'; ctx.shadowBlur = 10;
-    ctx.fillText('💪 So Close!', W / 2, py + rikuH + 22);
-    ctx.shadowBlur = 0;
-    // Warm coaching message
-    const stage = PHONICS_DATA.stageList[this.stageId - 1];
-    ctx.font = `bold ${Math.min(15, W * 0.036)}px "Nunito", "Comic Sans MS", system-ui`;
-    ctx.fillStyle = '#FFE082';
-    ctx.fillText("Riku is ready to try again!", W / 2, py + rikuH + 58);
-    ctx.font = `${Math.min(13, W * 0.031)}px "Nunito", system-ui`;
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    const pattern = stage?.pattern || 'phonics';
-    ctx.fillText(`Tip: collect as many coins as you can`, W / 2, py + rikuH + 82);
-    ctx.fillText(`to get more "${pattern}" tiles in the battle!`, W / 2, py + rikuH + 100);
-    ctx.restore();
-    this._resultBtnRects = [
-      { label: '🔄 Try Again', primary: true, x: W/2 - 100, y: py + ph - 118, w: 200, h: 46,
-        action: () => { this._stageLoseAge = 0; this._launchStage(this.stageId); } },
-      { label: '🗺 World Map', primary: false, x: W/2 - 75, y: py + ph - 60, w: 150, h: 36,
-        action: () => { this._stageLoseAge = 0; this.state = 'world-map'; } },
-    ];
-    this._drawResultButtons(ctx);
-    ctx.textBaseline = 'alphabetic';
-  }
-  _drawResultButtons(ctx) {
-    this._resultBtnRects.forEach((btn, idx) => {
-      const isPrimary = btn.primary !== undefined ? btn.primary : idx === 0;
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.4)';
-      ctx.beginPath(); ctx.roundRect(btn.x + 2, btn.y + 3, btn.w, btn.h, 10); ctx.fill();
-      // Primary = vivid green with glow; secondary = muted slate
-      if (isPrimary) {
-        const g = ctx.createLinearGradient(btn.x, btn.y, btn.x, btn.y + btn.h);
-        g.addColorStop(0, '#D8433A');
-        g.addColorStop(1, UI.THEME.lacquerDk);
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 13); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,226,168,0.55)'; ctx.lineWidth = 2;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = 'rgba(28,18,26,0.88)';
-        ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 13); ctx.fill();
-        ctx.strokeStyle = UI.THEME.stroke; ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      // Label
-      ctx.fillStyle = isPrimary ? '#FFF8E9' : UI.THEME.rice;
-      ctx.font = `${isPrimary ? 900 : 800} ${Math.min(18, btn.w * 0.09)}px ${UI.THEME.font}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
-      ctx.textBaseline = 'top';
-    });
-  }
-  // ══════════════════════════════════════════════════════════════
-  // NEW STATE METHODS — Title, Mode Select, Endless, Shop, Daily,
-  // Achievements, Leaderboard, Achievement Popups
-  // ══════════════════════════════════════════════════════════════
-  // ── TITLE SCREEN ─────────────────────────────────────────────
   _drawRikuIdle(ctx, cx, cy, size, t) {
     const W = size * 0.7, H = size;
     ctx.save();
@@ -3907,8 +3705,6 @@ let _slashGameInstance = null;
 function launchSlashGame(opts = {}) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('slashScreen').classList.add('active');
-  // Request landscape lock (mobile) — ignore if unsupported
-  try { screen.orientation?.lock('landscape').catch(() => {}); } catch (_) {}
   if (!_slashGameInstance) {
     _slashGameInstance = new SlashGame('slashCanvas', 'battleOverlay');
   } else {
@@ -3925,7 +3721,7 @@ function launchSlashGame(opts = {}) {
     if (!g._spritesReady || !g._sheetsReady) { setTimeout(go, 60); return; }
     const total = PHONICS_DATA.stageList.length;
     const wanted = Number(opts.stage) || g.progress.nextStageId(total);
-    const valid = wanted >= 1 && wanted <= total;
+    const valid = Number.isInteger(wanted) && wanted >= 1 && wanted <= total;
     if (opts.stage && valid && !g.progress.isUnlocked(wanted)) {
       // Someone shared this stage. Let them play it without granting it.
       g._launchStage(wanted, { preview: true });
@@ -3946,7 +3742,7 @@ function _slashDeepLink() {
     const s = p.get('s') || p.get('stage');
     if (!s) return null;
     const id = Number(s);
-    return Number.isFinite(id) && id >= 1 ? id : null;
+    return Number.isInteger(id) && id >= 1 ? id : null;
   } catch (_) { return null; }
 }
 function exitSlash() {
@@ -3954,16 +3750,18 @@ function exitSlash() {
     _slashGameInstance.exit();
     _slashGameInstance = null;
   }
-  // Release orientation lock
-  try { screen.orientation?.unlock?.(); } catch (_) {}
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('modeChooser').classList.add('active');
 }
 // Escape / P → pause/resume during gameplay; Q → quit-to-map while paused
 document.addEventListener('keydown', (e) => {
   const slashActive = document.getElementById('slashScreen')?.classList.contains('active');
-  if (!slashActive || !_slashGameInstance) return;
+  if (!slashActive || !_slashGameInstance || _slashGameInstance._campaignCard.open) return;
   const s = _slashGameInstance.state;
+  if (e.key.toLowerCase() === 'p' && s === 'battle' && !e.repeat) {
+    _slashGameInstance.battle?._togglePause();
+    return;
+  }
   if (e.key === 'Escape') {
     if (s === 'stage-select') {
       _slashGameInstance.state = 'world-map';
@@ -3983,13 +3781,17 @@ document.addEventListener('keydown', (e) => {
   // Q while paused → quit to world map
   if (e.key === 'q' || e.key === 'Q') {
     if (s === 'runner' && _slashGameInstance.runner?._paused) {
-      _slashGameInstance.runner._paused = false;
+      _slashGameInstance.runner.destroy();
+      _slashGameInstance._hideDpad();
+      _slashGameInstance._hidePauseBtn();
       _slashGameInstance.audio.stopMusic();
       _slashGameInstance.runner = null;
       _slashGameInstance.state = 'world-map';
     } else if (s === 'battle' && _slashGameInstance.battle?._paused) {
-      _slashGameInstance.battle._stopBlendTimer();
-      _slashGameInstance.battle._paused = false;
+      _slashGameInstance.battle.destroy();
+      _slashGameInstance.overlay.classList.remove('active');
+      _slashGameInstance.overlay.classList.add('hidden');
+      _slashGameInstance._hidePauseBtn();
       _slashGameInstance.audio.stopMusic();
       _slashGameInstance.battle = null;
       _slashGameInstance.state = 'world-map';

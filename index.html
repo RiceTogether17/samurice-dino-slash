@@ -295,12 +295,7 @@
 <div id="slashScreen" class="screen">
     <div id="slashWrapper">
         <!-- Main game canvas -->
-        <canvas id="slashCanvas"></canvas>
-        <!-- Rotate-device prompt — portrait only -->
-        <div id="rotatePrompt" class="rotate-prompt">
-            <div class="rotate-icon">📱➡️🔄</div>
-            <div class="rotate-text">Rotate your device for the best experience!</div>
-        </div>
+        <canvas id="slashCanvas" tabindex="-1" aria-label="Samurice Dino Slash playfield"></canvas>
         <!-- Exit button -->
         <button id="slashExitBtn"
                 class="slash-exit-btn"
@@ -317,12 +312,12 @@
         <!-- In endless mode, left/right are hidden; only JUMP shown -->
         <div id="runnerControls" class="runner-controls hidden">
             <div class="dpad-move">
-                <button class="dpad-btn" id="dpadLeft">◀</button>
-                <button class="dpad-btn" id="dpadRight">▶</button>
+                <button class="dpad-btn" id="dpadLeft" aria-label="Move left">◀</button>
+                <button class="dpad-btn" id="dpadRight" aria-label="Move right">▶</button>
             </div>
             <div class="dpad-actions">
                 <button class="dpad-btn dpad-slash" id="dpadSlash" aria-label="Slash">⚔<br><span>SLASH</span></button>
-                <button class="dpad-btn dpad-jump" id="dpadJump">▲<br><span>JUMP</span></button>
+                <button class="dpad-btn dpad-jump" id="dpadJump" aria-label="Jump">▲<br><span>JUMP</span></button>
             </div>
         </div>
         <!-- Battle overlay: phoneme tiles + word builder.
@@ -330,6 +325,21 @@
              Class toggled between 'battle-overlay' (campaign) and
              'endless-battle-overlay' (endless mode) by JS. -->
         <div id="battleOverlay" class="battle-overlay"></div>
+        <dialog id="campaignCard" class="campaign-card" aria-labelledby="campaignTitle">
+            <div class="campaign-card-grid">
+                <div id="campaignArt" class="campaign-art" aria-hidden="true"></div>
+                <div class="campaign-body">
+                    <p id="campaignKicker" class="campaign-kicker"></p>
+                    <h2 id="campaignTitle"></h2>
+                    <p id="campaignCopy"></p>
+                    <div id="campaignModel" class="campaign-words campaign-model" hidden></div>
+                    <div id="campaignWords" class="campaign-words"></div>
+                    <p id="campaignMeta" class="campaign-meta"></p>
+                    <div id="campaignActions" class="campaign-actions"></div>
+                    <p id="campaignStatus" class="campaign-status" role="status"></p>
+                </div>
+            </div>
+        </dialog>
     </div>
 </div>
 <!-- Dino Dash: canvas playfield, semantic controls and focusable panels. -->
