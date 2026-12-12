@@ -394,98 +394,54 @@ body {
 .fd-mute { top: 14px; right: 14px; }
 .fd-back  { top: 14px; left:  14px; font-size: 1rem; font-weight: bold; border-radius: 50%; }
 
-/* ── Skin picker ─────────────────────────────────────────── */
-.fd-skin-picker {
-    position: absolute;
-    bottom: 28%;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    z-index: 10;
-}
+#slashWrapper button, #flappyWrapper button { touch-action: manipulation; }
 
-.fd-skin-arrow {
-    background: rgba(0,0,0,0.5);
-    color: #fff;
-    border: 2px solid rgba(255,255,255,0.4);
-    border-radius: 50%;
-    width: 38px; height: 38px;
-    font-size: 1rem;
-    cursor: pointer;
-    backdrop-filter: blur(4px);
+/* Dino Dash controls stay in the DOM so they resize and remain keyboard usable. */
+#flappyWrapper { container-type: inline-size; }
+#flappyWrapper [hidden] { display: none !important; }
+.fd-pause { top: 14px; left: 64px; }
+.fd-overlay {
+    position: absolute; inset: 0; z-index: 5;
+    display: grid; place-items: safe center;
+    padding: max(65px, env(safe-area-inset-top)) 10px 12px;
+    overflow: auto; overscroll-behavior: contain;
+    background: #091b2680;
 }
-.fd-skin-arrow:hover { background: rgba(0,0,0,0.75); }
-
-.fd-skin-name {
-    color: #fff;
-    font-size: 0.95rem;
-    font-weight: bold;
-    text-shadow: 0 2px 6px rgba(0,0,0,0.7);
-    min-width: 90px;
-    text-align: center;
+.fd-panel {
+    width: min(100%, 420px);
+    display: grid; gap: 10px;
+    padding: clamp(12px, 3.5cqw, 24px);
+    color: #fff9da; background: #162c26f5; border: 2px solid #d1a757;
+    border-radius: 20px; box-shadow: 0 12px 28px #1118;
 }
-
-/* ── Mode buttons ────────────────────────────────────────── */
-.fd-mode-row {
-    position: absolute;
-    bottom: 18%;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 10px;
-    z-index: 10;
+.fd-panel h2 { font-size: clamp(1.35rem, 9cqw, 2.35rem); line-height: 1.07; }
+.fd-intro { display: flex; justify-content: center; align-items: center; gap: 10px; text-align: left; }
+.fd-intro img { width: clamp(36px, 19cqw, 86px); height: auto; aspect-ratio: 1; object-fit: contain; }
+.fd-eyebrow { color: #ffd879; font-size: .73rem; font-weight: 900; letter-spacing: .07em; text-transform: uppercase; }
+.fd-help, .fd-hint { font-size: .88rem; line-height: 1.35; }
+.fd-hint { color: #e4eec5; }
+.fd-skin-picker, .fd-mode-row, .fd-result-actions { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; }
+.fd-panel button {
+    appearance: none; border: 1px solid #bba275; border-radius: 10px;
+    color: #fff9da; background: #29463b; min-height: 44px;
+    padding: 5px 9px; font: inherit; font-size: .85rem; font-weight: 800; line-height: 1.15; cursor: pointer;
 }
-
-.fd-mode-btn {
-    background: rgba(0,0,0,0.45);
-    color: rgba(255,255,255,0.75);
-    border: 2px solid rgba(255,255,255,0.25);
-    border-radius: 20px;
-    padding: 7px 16px;
-    font-size: 0.85rem;
-    font-family: inherit;
-    cursor: pointer;
-    backdrop-filter: blur(4px);
-    transition: all 0.15s;
-    white-space: nowrap;
-}
-.fd-mode-btn.fd-active {
-    background: rgba(255,215,0,0.25);
-    border-color: #FFD700;
-    color: #FFD700;
-    font-weight: bold;
-}
-.fd-mode-btn:hover { background: rgba(0,0,0,0.65); }
-
-/* ── Share button ────────────────────────────────────────── */
-.fd-share-btn {
-    position: absolute;
-    bottom: 12%;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 10;
-    background: linear-gradient(135deg, #2196F3, #1565C0);
-    color: #fff;
-    border: none;
-    border-radius: 22px;
-    padding: 12px 28px;
-    font-size: 1rem;
-    font-family: inherit;
-    font-weight: bold;
-    cursor: pointer;
-    box-shadow: 0 4px 16px rgba(33,150,243,0.5);
-    white-space: nowrap;
-    transition: transform 0.15s;
-}
-.fd-share-btn:active { transform: translateX(-50%) translateY(2px); }
-
-/* ── Responsive: on wide screens constrain the canvas ─────── */
+.fd-panel .fd-skin-arrow { min-width: 44px; }
+.fd-skin-name { min-width: 98px; font-weight: 800; font-size: .9rem; }
+.fd-panel .fd-mode-btn.fd-active { border-color: #ffdf78; color: #ffdf78; background: #574521; }
+.fd-panel .fd-primary { background: #ffd879; color: #281b10; border-color: #ffefb8; font-size: 1rem; }
+.fd-panel button:hover { filter: brightness(1.12); }
+#flappyWrapper button:focus-visible, #flappyCanvas:focus-visible { outline: 3px solid #fff5ae; outline-offset: 2px; }
+.fd-results-score { font-size: 1.16rem; font-weight: 900; }
 @media (min-aspect-ratio: 9/16) {
-    #flappyWrapper { max-width: calc(100vh * 9 / 16); }
+    #flappyWrapper { max-width: min(540px, max(340px, 75dvh)); }
 }
-
+@media (max-height: 480px) {
+    .fd-overlay { padding-top: 59px; }
+    .fd-panel { gap: 5px; padding: 8px 10px; border-radius: 14px; }
+    .fd-panel h2 { font-size: 1.32rem; }
+    .fd-intro img { width: 42px; }
+}
 /* ── Mobile: slightly adjust layout ─────────────────────── */
 @media (max-width: 480px) {
     .mc-card { padding: 28px 20px; }
@@ -3253,10 +3209,7 @@ body { background: #101b25; }
 .dpad-btn.held, .dpad-btn:active { background: #385b61; }
 
 /* Dino Dash: menu controls only between runs (see FlappyGame._loop). */
-#flappyScreen[data-state="playing"] .fd-skin-picker,
-#flappyScreen[data-state="playing"] .fd-mode-row,
-#flappyScreen[data-state="paused"] .fd-skin-picker,
-#flappyScreen[data-state="paused"] .fd-mode-row { display: none; }
+
 
 /* ── Short landscape screens (phones held sideways) ──────────
    The coarse-pointer rule above sizes the runner buttons by screen

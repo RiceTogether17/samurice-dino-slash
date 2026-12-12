@@ -142,8 +142,7 @@ class EndlessBattleEngine {
       btn.setAttribute('title', `${ph.toUpperCase()} — press '${ph[0].toUpperCase()}' key`);
       if (!this._usedIdx.has(i)) {
         const tap = (e) => { e.preventDefault(); this._onTap(ph, i, btn); };
-        btn.addEventListener('touchstart', tap, { passive: false });
-        btn.addEventListener('mousedown',  tap);
+        btn.addEventListener('click', tap);
         btn.addEventListener('mouseenter', () => this.audio?.playPhoneme(this._sound(i)));
       }
       this._tilesEl.appendChild(btn);
@@ -169,6 +168,7 @@ class EndlessBattleEngine {
       this._built.push(ph);
       this._usedIdx.add(idx);
       btn.classList.add('ebe-tile-used');
+      btn.setAttribute('aria-disabled', 'true');
       this._renderBlanks();
       // Tile sparkle
       this._spawnTileParticles(btn, '#FFD700');
@@ -366,7 +366,7 @@ class EndlessBattleEngine {
         const urgency = pct < 0.3;
         this._timerFillEl.style.background = urgency
           ? `rgba(255,${Math.floor(pct * 800)},0,0.9)` : '#00FF88';
-        if (urgency && Math.floor(this._age / 8) % 2 === 0) {
+        if (urgency && !window.REDUCED_MOTION && Math.floor(this._age / 8) % 2 === 0) {
           this._timerBarEl.classList.add('ebe-timer-urgent');
         } else {
           this._timerBarEl.classList.remove('ebe-timer-urgent');
