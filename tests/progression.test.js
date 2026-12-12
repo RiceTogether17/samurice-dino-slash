@@ -71,3 +71,14 @@ test('a story scroll pays once, after a real stage clear', () => {
   assert.equal(t.completeStoryScroll(5), false);
   assert.equal(t.getRiceGrains() - before, 50);
 });
+
+test('guided success can earn game credit without being recorded as mastery', () => {
+  const t = tracker();
+  for (let i = 0; i < 3; i++) t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: false });
+  assert.equal(t.getStage(1).correctBlends, 3);
+  assert.deepEqual(Array.from(t.getMasteredWords(1)), []);
+  t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: true });
+  assert.deepEqual(Array.from(t.getMasteredWords(1)), []);
+  t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: true });
+  assert.deepEqual(Array.from(t.getMasteredWords(1)), ['cat']);
+});

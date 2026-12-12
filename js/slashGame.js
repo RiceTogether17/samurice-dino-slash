@@ -1011,6 +1011,75 @@ class SlashGame {
     this._showCampaignCard('ready');
   }
 
+  _startOrWarmUp() {
+    if (this.stageId === 6 && !this._previewStage) {
+      let done = this._heardLetterBridge;
+      try { done ||= localStorage.getItem('samurice_letter_bridge') === 'done'; } catch (_) {}
+      if (!done) { this._showLetterBridge(); return; }
+    }
+    this._beginCampaignRun();
+  }
+
+  _showLetterBridge() {
+    const card = this._campaignCard;
+    const el = id => card.querySelector('#' + id);
+    const set = (id, value) => { el(id).textContent = value; };
+    const bank = PHONICS_DATA.letterBridge;
+    let i = 0;
+    const finish = () => {
+      if (!this._previewStage) {
+        this._heardLetterBridge = true;
+        try { localStorage.setItem('samurice_letter_bridge', 'done'); } catch (_) {}
+      }
+      this._beginCampaignRun();
+    };
+    const button = (label, onClick, parent, primary = false) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      if (primary) b.classList.add('campaign-primary');
+      b.addEventListener('click', onClick);
+      parent.append(b);
+      return b;
+    };
+    function clear(node) { node.replaceChildren(); }
+    const show = () => {
+      const { sound, word, choices } = bank[i];
+      set('campaignKicker', `Before World 2 · Sound ${i + 1} of ${bank.length}`);
+      set('campaignTitle', 'Match sounds to letters');
+      set('campaignCopy', 'Hear the sound, then tap the letter that makes it.');
+      set('campaignMeta', 'A short warm-up, not a test. Play at your own pace.');
+      set('campaignStatus', '');
+      const model = el('campaignModel'), options = el('campaignWords'), actions = el('campaignActions');
+      clear(model); clear(options); clear(actions);
+      model.hidden = false;
+      options.hidden = false;
+      options.setAttribute('aria-label', 'Choose a letter');
+      button('Hear the sound', () => this.audio.playPhoneme(sound), model).focus();
+      let answered = false;
+      const next = button(i + 1 < bank.length ? 'Next sound' : 'Start run', () => {
+        if (++i === bank.length) finish(); else show();
+      }, actions, true);
+      next.hidden = true;
+      for (const letter of choices) button(letter, () => {
+        if (answered) return;
+        if (letter !== sound) {
+          set('campaignStatus', 'Listen once more and try again.');
+          this.audio.playPhoneme(sound);
+          return;
+        }
+        answered = true;
+        const role = /^[aeiou]$/.test(sound) ? 'spells the vowel in' : 'makes the first sound in';
+        set('campaignStatus', `${letter} ${role} ${word}.`);
+        this.audio.playWord(word);
+        next.hidden = false;
+        next.focus();
+      }, options);
+      button('Skip warm-up', finish, actions);
+      button('Back to stage', () => this._showCampaignCard('ready'), actions);
+    };
+    show();
+  }
+
   _beginCampaignRun() {
     this._campaignCard.close();
     this.canvas.focus({ preventScroll: true });
@@ -1097,8 +1166,8 @@ class SlashGame {
     const samples = retry ? [] : won
       ? (results?.learnedWords || []).slice(0, 4)
       : stage.words.slice(0, 3).map(w => w.word);
-    words.hidden = samples.length === 0;
-    if (samples.length) {
+    words.hidden = samples.length === 0 || (stage.oralOnly && !won);
+    if (!words.hidden) {
       words.setAttribute('role', 'group');
       words.setAttribute('aria-label', won ? 'Words you got right first time' : 'Listen to example words');
       const caption = document.createElement('span');
@@ -1127,7 +1196,8 @@ class SlashGame {
                 : chunks ? `${demo.word} → ${demo.phonemes.join(' · ')}`
                   : `${demo.word} → /${sounds[pos]}/`;
       const caption = document.createElement('span');
-      caption.textContent = `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
+      caption.textContent = stage.oralOnly ? (Settings.giri() ? 'Listen to Giri’s example' : 'Listen to an example')
+        : `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
       model.append(caption);
       let playId = 0;
       button('Hear example', () => {
@@ -1160,7 +1230,7 @@ class SlashGame {
       const next = this._previewStage ? this.progress.nextStageId(PHONICS_DATA.stageCount) : stage.id + 1;
       const nextLabel = this._previewStage ? 'Start my adventure'
         : stage.isBoss ? `Enter World ${stage.world + 1}` : `Stage ${stage.world}-${stage.local + 1}`;
-      if (story) primary = button('Read with Riku', () => this._openStoryScroll(stage), true);
+      if (story) primary = button(stage.storyMode === 'listen' ? 'Listen with Riku' : 'Read with Riku', () => this._openStoryScroll(stage), true);
       if (this._previewStage || next <= PHONICS_DATA.stageCount) {
         const forward = button(nextLabel, () => this._launchStage(next), !story);
         primary ||= forward;
@@ -1172,7 +1242,8 @@ class SlashGame {
       button('Replay the run', () => this._launchStage(stage.id, { preview: this._previewStage }));
       button('World map', () => this._leaveCampaignCard());
     } else {
-      primary = button('Start run', () => this._beginCampaignRun(), true);
+      primary = button('Start run', () => this._startOrWarmUp(), true);
+      if (stage.id === 6) button('Letter sound warm-up', () => this._showLetterBridge());
       const mode = button('Relaxed mode', () => {
         Settings.setRelaxed(!Settings.relaxed());
         mode.setAttribute('aria-pressed', String(Settings.relaxed()));
@@ -1475,7 +1546,7 @@ class SlashGame {
       words: queue.map(({ word, stage }) => {
         const block = stage.lessonBlocks?.find(part => part.words.includes(word.word));
         const peers = block ? stage.words.filter(w => block.words.includes(w.word)) : stage.words;
-        return { ...word, reviewSkills: block ? [block.skill] : stage.activities, reviewPeers: peers };
+        return { ...word, reviewOral: stage.oralOnly, reviewSkills: block ? [block.skill] : stage.activities, reviewPeers: peers };
       }),
       activities: activities.length ? activities : ['oral-blend'],
       oneShotWords: true,          // each due word once, then the fight ends
@@ -2595,6 +2666,7 @@ class SlashGame {
     if (this._storyEl) this._storyEl.remove();
     const sentences = stage.sentences || [];
     if (!sentences.length) return;
+    const listen = stage.storyMode === 'listen';
     let idx = 0;
 
     const el = document.createElement('div');
@@ -2602,19 +2674,19 @@ class SlashGame {
     el.innerHTML = `
       <div class="story-card">
         <button class="story-close" aria-label="Close">✕</button>
-        <h3 class="story-title">📖 Read with Riku</h3>
-        <p class="story-sub">Tap any word to hear it. Read the sentence out loud!</p>
+        <h3 class="story-title">${listen ? 'Listen with Riku' : 'Read with Riku'}</h3>
+        <p class="story-sub">${listen ? 'Listen to Riku read. Say what you heard.' : 'Read aloud, or tap a word to hear it.'}</p>
+        <div class="story-heart" hidden></div>
         <div class="story-sentence"></div>
         <div class="story-progress"></div>
         <div class="story-btns">
           <button class="story-hear">🔊 Read to me</button>
-          <button class="story-done">✅ I read it!</button>
+          <button class="story-done">${listen ? 'Next sentence' : '✅ I read it!'}</button>
         </div>
       </div>`;
+    const returnFocus = document.activeElement;
     this._campaignCard.appendChild(el);
     this._storyEl = el;
-
-    const returnFocus = document.activeElement;
     this._campaignCard.querySelector('.campaign-card-grid').inert = true;
     el.querySelector('.story-close').focus();
     const close = () => {
@@ -2626,9 +2698,29 @@ class SlashGame {
     this._closeStory = close;
     const sentEl = el.querySelector('.story-sentence');
     const progEl = el.querySelector('.story-progress');
+    const heartEl = el.querySelector('.story-heart');
     const render = () => {
       const words = sentences[idx].split(' ');
+      const heart = new Set(stage.heartWords || []);
+      const keyOf = text => text.toLowerCase().replace(/[^a-z']/g, '');
+      const onPage = [...new Set(words.map(keyOf))].filter(word => heart.has(word));
+      heartEl.replaceChildren();
+      heartEl.hidden = listen || !onPage.length;
+      if (!heartEl.hidden) {
+        const label = document.createElement('span');
+        label.textContent = 'Hear these tricky words first: ';
+        heartEl.append(label);
+        for (const word of onPage) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = word;
+          b.addEventListener('click', () => this.audio.playWord(word));
+          heartEl.append(b);
+        }
+      }
       sentEl.innerHTML = '';
+      sentEl.hidden = listen;
+      el.querySelector('.story-done').hidden = listen;
       words.forEach(w => {
         const b = document.createElement('button');
         b.className = 'story-word';
@@ -2646,6 +2738,7 @@ class SlashGame {
 
     el.querySelector('.story-hear').addEventListener('click', () => {
       this.audio?.speak?.(sentences[idx], 0.72, 1.05);
+      if (listen) el.querySelector('.story-done').hidden = false;
     });
     el.querySelector('.story-done').addEventListener('click', () => {
       this.audio?.sfxPerfectBlend?.();
@@ -2653,8 +2746,8 @@ class SlashGame {
       if (idx >= sentences.length) {
         const earned = !this._previewStage && this.progress.completeStoryScroll(stage.id);
         this._campaignCard.querySelector('#campaignStatus').textContent =
-          earned ? 'Story scroll read! +50 rice.' : 'Story scroll read!';
-        this.audio?.speak?.('You read the whole scroll!', 0.9, 1.15);
+          earned ? 'Story scroll complete! +50 rice.' : 'Story scroll complete!';
+        this.audio?.speak?.(listen ? 'You listened to the whole scroll!' : 'You reached the end of the scroll!', 0.9, 1.15);
         close();
       } else {
         render();

@@ -48,9 +48,8 @@ doesn't count for the uninterrupted speed or no-hit medals.
 **All six worlds: one task at a time.** Each practice stage stays on one
 named skill and gives a worked audio example before the run. World 1
 separates first, last and middle sounds from rhyming. World 2 pairs
-blending and segmenting with the same short-vowel words. World 3 contrasts
-digraphs (two letters, one sound) with consonant blends (each sound stays
-separate). World 4 practises vowel spellings, including split spellings
+blending and segmenting with the same short-vowel words. World 3 goes from starting blends to ending blends, then digraphs and
+blends at both ends, before long vowels. World 4 practises vowel spellings, including split spellings
 like a_e. World 5 separates whole-word recognition, rhyming and final
 consonant blends. World 6 distinguishes syllables, compound words and
 phoneme blending in longer words.
@@ -61,6 +60,12 @@ review needs four so all four spellings appear. A Rice Storm can help
 but cannot skip a part. Relaxed rhyme rounds hold the choices still and
 can read them aloud. Daily Review stays a short, mixed session using the
 skill associated with each due word.
+
+The campaign follows the foundational code order in
+[PhonicsQuest](docs/PHONICSQUEST-CROSSWALK.md) without claiming equivalent
+coverage or mastery. World 1 uses listening choices; an optional
+letter-sound warm-up bridges into World 2. The World 1 scroll is a
+read-aloud, and later scrolls are matched to the code taught so far.
 
 Each stage = an auto-runner (collect phoneme coins = **segmenting**) + a **boss
 fight where the phonics *is* the fighting**. Sounds arrive on the field as runes

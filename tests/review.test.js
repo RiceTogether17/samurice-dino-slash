@@ -176,3 +176,13 @@ test('a mastered word still comes round again', () => {
   h.advance(60);
   assert.deepStrictEqual(h.L.dueWords(), ['fish']);
 });
+
+test('supported recognition stays in Learning and does not erase earlier evidence', () => {
+  const { L } = ladder();
+  for (let i = 0; i < 8; i++) L.grade('said', true, { maxBox: 2 });
+  assert.equal(L.entry('said').box, 2);
+  L.grade('said', true);
+  assert.equal(L.entry('said').box, 3);
+  L.grade('said', true, { maxBox: 2 });
+  assert.equal(L.entry('said').box, 3);
+});

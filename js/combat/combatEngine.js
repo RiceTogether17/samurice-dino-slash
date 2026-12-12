@@ -346,7 +346,7 @@
       const registry = root.CombatPatterns;
       const built = registry ? registry.build(skills, word, {
         words: word.reviewPeers || words,
-        stage: this.stage,
+        stage: word.reviewOral ? { ...this.stage, oralOnly: true } : this.stage,
         phase: this._lessonBlocks || this.stage.focusedLesson ? 1 : this._bossPhase,
         orderedSkills: !this._pool,
         relaxed: this.relaxed,
@@ -393,12 +393,13 @@
       const round = this._round;
       if (this._paused || this.state !== 'duel' || !round.calmChoices) return;
       const run = this._choiceVoiceRun = (this._choiceVoiceRun || 0) + 1;
-      for (const tile of round.stones) {
+      for (const tile of (round.stones || round.runes || [])) {
         if (this._destroyed || this._paused || this.state !== 'duel' || this._round !== round
             || this._choiceVoiceRun !== run) break;
-        if (!tile.alive || tile.judged) continue;
+        if (tile.alive === false || tile.judged) continue;
         round.listenId = tile.id;
-        this.audio?.playWord?.(tile.word);
+        if (tile.word) this.audio?.playWord?.(tile.word);
+        else this.audio?.playPhoneme?.(root.PHONICS_DATA?.soundOf(round.word, tile.idx) || tile.ph);
         await new Promise(resolve => setTimeout(resolve, 760));
       }
       if (this._choiceVoiceRun === run) round.listenId = null;
@@ -409,12 +410,14 @@
       this._choiceVoiceRun = (this._choiceVoiceRun || 0) + 1;
       this._round.listenId = null;
       const w = this._round.word;
+      if (this._round.printBlend) this._round.hintUsed = true; // this button gives the next sound
       if (this._pattern && this._pattern.speak) this._pattern.speak(this._round, this.audio);
       else if (w) this.audio.playWord(w.word);
     }
 
     _useHint() {
-      if (!this._round || !this._pattern || this._paused || this.done) return;
+      if (!this._round || !this._pattern || this._paused || this.done || this.state !== 'duel') return;
+      this._round.hintUsed = true;
       if (this._pattern.hint) this._pattern.hint(this._round);
       this._say('Watch the glow.', 'hint', 1800);
       this.score = Math.max(0, this.score - 5);
@@ -647,7 +650,11 @@
 
     _completeRound(result, word, skill) {
       const combo = Math.min(COMBO_MAX, 1 + this._streak * COMBO_STEP);
-      const clean = this._attemptInRound === 0;
+      const clean = this._attemptInRound === 0 && !this._round?.hintUsed;
+      // A correct button choice is useful practice, not proof that the
+      // child read the word aloud or generated its spelling independently.
+      const guidedMode = ['blend', 'oral-blend', 'sight-word', 'vowel-pattern'].includes(skill);
+      const independent = clean && !guidedMode;
       // Combo is compressed into the multiplier rather than applied raw: at
       // full stretch it should reward mastery with a shorter fight, not turn
       // three lucky answers into an instant win.
@@ -685,10 +692,10 @@
           this.learnedWords = [...this._learned];
         }
       }
-      this.progress?.recordBlend?.(this.stage.id, word.word, true, clean, word.phonemes || []);
+      this.progress?.recordBlend?.(this.stage.id, word.word, true, clean, word.phonemes || [], { independent });
       // Only a first-attempt answer moves a word up the ladder. Getting it
       // right after being told the answer is worth praise, not promotion.
-      this._ladder()?.grade(word.word, clean, { stage: this.stage.id });
+      this._ladder()?.grade(word.word, clean, { stage: this.stage.id, maxBox: guidedMode ? 2 : undefined });
       this._say(root.Coach.praise({ skill, word: word.word, phonemes: word.phonemes || [],
                                     correct: result.expected }), 'praise', 3000);
       this._endRound(true);
@@ -1310,7 +1317,9 @@
       ctx.font = `600 ${Math.round(Math.min(17, cw * 0.036))}px "Nunito", system-ui`;
       const instructions = this._round.printBlend
         ? 'Read the sounds from left to right. Then say the whole word.'
-        : this._round.calmChoices ? 'Hear the word and its choices. Tap the ones with the same ending.'
+        : this._round.calmChoices
+          ? this._round.skill === 'rhyme' ? 'Hear the word and choices. Tap the matching endings.'
+            : 'Hear the word, then hear the numbered choices.'
           : this._pattern.id === 'sound-strike' && L.W < L.H ? 'Tap the sound you are asked for.'
             : this._round.skill === 'vowel-pattern' ? 'Look at the word and tap its vowel spelling.'
               : this._round.skill === 'syllable-split' ? 'Say the word. Cut between its spoken beats.'

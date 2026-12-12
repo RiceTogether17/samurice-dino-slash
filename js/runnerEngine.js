@@ -822,7 +822,7 @@ class PhonemeCoin {
     // Coins are the most numerous entity on screen; pre-rendering each
     // phoneme's coin once (gradients + glow + text) turns two radial
     // gradients per coin per frame into a single drawImage.
-    const spr = PhonemeCoin._sprite(this.phoneme, r);
+    const spr = PhonemeCoin._sprite(this.oralOnly ? '♪' : this.phoneme, r);
     ctx.drawImage(spr, cx - r * 1.5, cy - r * 1.5);
   }
 
@@ -2568,6 +2568,7 @@ class RunnerEngine {
     this._checkpointWorldX = null;  // set when checkpoint is activated
     this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
+    if (stageData.oralOnly) this.coins.forEach(coin => { coin.oralOnly = true; });
     this.minions          = level.minions;
     this.shellDinos       = level.shellDinos  || [];
     this.spinyDinos       = level.spinyDinos  || [];
@@ -3499,7 +3500,7 @@ class RunnerEngine {
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
     // Particle pop
-    this.particles.push(new RunnerParticle(coin.sx, coin.worldY, coin.phoneme.toUpperCase(), '#FFF176', -4));
+    this.particles.push(new RunnerParticle(coin.sx, coin.worldY, coin.oralOnly ? '♪' : coin.phoneme.toUpperCase(), '#FFF176', -4));
     this.fx.spawn('rice', coin.sx, coin.worldY, 6);
 
     // Check if this completes a word in order

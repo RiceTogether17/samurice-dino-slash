@@ -129,7 +129,7 @@ function check(name, ok, detail = '') {
   await startRun.waitFor();
   check('campaign stage card previews the named skill and has word audio',
     await page.getByRole('heading', { name: 'Rhyme Rice Fields' }).isVisible()
-    && await page.locator('#campaignWords button').count() === 3
+    && await page.locator('#campaignWords button').count() === 0
     && await page.getByRole('button', { name: 'Hear example' }).isVisible());
   const relaxed = page.getByRole('button', { name: 'Relaxed mode', exact: true });
   await relaxed.click();
@@ -353,12 +353,13 @@ function check(name, ok, detail = '') {
     g._showCampaignCard('won');
     return g.progress.getRiceGrains();
   });
-  const read = page.getByRole('button', { name: 'Read with Riku' });
-  const nextSentence = page.getByRole('button', { name: 'I read it!' });
+  const read = page.getByRole('button', { name: 'Listen with Riku' });
+  const nextSentence = page.getByRole('button', { name: 'Next sentence' });
+  const listenSentence = page.getByRole('button', { name: 'Read to me' });
   for (let replay = 0; replay < 2; replay++) {
     await read.click();
     const count = await page.evaluate(() => PHONICS_DATA.getStage(5).sentences.length);
-    for (let i = 0; i < count; i++) await nextSentence.click();
+    for (let i = 0; i < count; i++) { await listenSentence.click(); await nextSentence.click(); }
   }
   check('the story scroll can be read in phone landscape and rewards once',
     await page.evaluate(before => _slashGameInstance.progress.getRiceGrains() - before === 50, storyBefore));
@@ -479,6 +480,25 @@ function check(name, ok, detail = '') {
     await p2.getByRole('button', { name: 'Start my adventure' }).tap();
     check('a preview links back to the player’s own adventure',
       await p2.getByRole('heading', { name: 'First Sound Forest' }).isVisible());
+    await p2.evaluate(() => {
+      const g = _slashGameInstance;
+      g.progress.unlockStage(6);
+      g._launchStage(6);
+    });
+    await p2.getByRole('button', { name: 'Start run' }).tap();
+    await p2.getByRole('heading', { name: 'Match sounds to letters' }).waitFor();
+    await p2.getByRole('button', { name: 'Hear the sound' }).tap();
+    await p2.getByRole('button', { name: 'm', exact: true }).tap();
+    check('a warm-up slip cues another listen without advancing',
+      await p2.getByText('Listen once more and try again.').isVisible());
+    const bank = await p2.evaluate(() => PHONICS_DATA.letterBridge.map(q => q.sound));
+    for (let i = 0; i < bank.length; i++) {
+      await p2.getByRole('button', { name: bank[i], exact: true }).tap();
+      await p2.getByRole('button', { name: i === bank.length - 1 ? 'Start run' : 'Next sound' }).tap();
+    }
+    check('the letter bridge leads directly to the first CVC run',
+      await p2.evaluate(() => _slashGameInstance.state === 'runner'
+        && _slashGameInstance.stageId === 6 && window.localStorage.getItem('samurice_letter_bridge') === 'done'));
     await p2.close();
   }
 

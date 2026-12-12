@@ -32,11 +32,11 @@ const PHONICS_DATA = {};
 const _WORLDS_META = [
   {
     id:1, name:"Rice Paddy Valley", icon:"🌾",
-    skill:"Phonemic Awareness & Letter Sounds",
-    desc:"Tune your ears! Hear first, last & rhyming sounds and learn the sound each letter makes.",
+    skill:"Listening to Sounds",
+    desc:"Listen for first, last and middle sounds and rhyming words. Learn letters before the next world.",
     bg:"stage-1-rice-paddy", bossFile:"stage-1-rex", minionFile:"stage-1-tri",
     bossName:"Rex the Rapscallion",
-    sentences: ['I see a cat.', 'The sun is up.', 'A dog and a pig.'],
+    sentences: ['I see a cat.', 'The sun is up.', 'A dog and a pig.'], storyMode:'listen',
     skyColor:["#87CEEB","#c5e8f8"], groundColor:"#5a8a3c", accentColor:"#ff6b35",
     dmg:14, blendTime:30, bossHp:110, bossAttack:12, runnerSpeed:3.0,
   },
@@ -46,7 +46,7 @@ const _WORLDS_META = [
     desc:"Break words into sounds and blend them back together — the heart of reading!",
     bg:"stage-2-bamboo", bossFile:"stage-2-rapi", minionFile:"stage-2-stego",
     bossName:"Rapi the Ruthless",
-    sentences: ['The cat sat on the mat.', 'A big dog can run.', 'The hen is in the mud.'],
+    sentences: ['Sam can hop.', 'A big dog can run.', 'A cat sat on a mat.'], heartWords:['a'],
     skyColor:["#4CAF50","#81C784"], groundColor:"#2E7D32", accentColor:"#8BC34A",
     dmg:16, blendTime:26, bossHp:130, bossAttack:14, runnerSpeed:3.4,
   },
@@ -56,7 +56,7 @@ const _WORLDS_META = [
     desc:"Two letters, one sound (sh, ch, th) and zippy blends (cl, fr, st)!",
     bg:"stage-3-cherry-temple", bossFile:"stage-3-brachio", minionFile:"stage-3-ptera",
     bossName:"Brachio the Bold",
-    sentences: ['The fish is on the ship.', 'I can see the moon.', 'Chad and Seth chat.'],
+    sentences: ['A crab can snap.', 'Chad can spot a fish.', 'A crab and a fish.'], heartWords:['a'],
     skyColor:["#FFB7C5","#FF69B4"], groundColor:"#C2185B", accentColor:"#FF80AB",
     dmg:18, blendTime:24, bossHp:150, bossAttack:16, runnerSpeed:3.8,
   },
@@ -66,7 +66,7 @@ const _WORLDS_META = [
     desc:"Magic-e and vowel teams make vowels say their names: cake, bike, rain, boat!",
     bg:"stage-4-ruins", bossFile:"stage-4-anky", minionFile:"stage-4-anky",
     bossName:"Anky the Armored",
-    sentences: ['I like to ride my bike.', 'The rain fell on the boat.', 'We came home late.'],
+    sentences: ['Rain hit a boat.', 'A goat can see a kite.', 'A cat sat in a cave.'], heartWords:['a'],
     skyColor:["#795548","#a1887f"], groundColor:"#4E342E", accentColor:"#FF9800",
     dmg:20, blendTime:22, bossHp:170, bossAttack:18, runnerSpeed:4.1,
   },
@@ -76,7 +76,7 @@ const _WORLDS_META = [
     desc:"Snap up tricky sight words on sight and master rhyming word families.",
     bg:"stage-5-mountain-terraces", bossFile:"stage-5-spino", minionFile:"stage-5-pachy",
     bossName:"Spino the Spinner",
-    sentences: ['They said we could play.', 'She wants to go there.', 'What do you see?'],
+    sentences: ['They said a dog can jump.', 'He said a duck can swim.', 'What can you see?'], heartWords:['a','they','said','he','what','you'],
     skyColor:["#1565C0","#42A5F5"], groundColor:"#1B5E20", accentColor:"#4CAF50",
     dmg:22, blendTime:20, bossHp:185, bossAttack:20, runnerSpeed:4.4,
   },
@@ -86,7 +86,7 @@ const _WORLDS_META = [
     desc:"Chunk big words syllable by syllable and prove your phonics mastery!",
     bg:"stage-6-volcanic", bossFile:"stage-6-dilo", minionFile:"stage-6-dilo",
     bossName:"Dilo the Destroyer",
-    sentences: ['The dragon sat on the sunset hill.', 'We can read big words now!', 'Riku is the best reader.'],
+    sentences: ['A rabbit sat at sunset.', 'A robot can stop.', 'A tiger can sprint.'], heartWords:['a'],
     skyColor:["#212121","#B71C1C"], groundColor:"#880E4F", accentColor:"#FF6F00",
     dmg:24, blendTime:18, bossHp:200, bossAttack:22, runnerSpeed:4.8,
   },
@@ -239,7 +239,7 @@ const _WORLD_STAGES = {
         { skill:"blend", title:"Blend short a and e", words:["cat","bed","man","net"] },
         { skill:"segment-it", title:"Split short a and e", words:["cat","bed","man","net"] },
         { skill:"blend", title:"Blend short i, o and u", words:["pig","dog","cup"] },
-        { skill:"segment-it", title:"Split short i, o and u", words:["win","pot","bug"] },
+        { skill:"segment-it", title:"Split words with all five short vowels", words:["cat","bed","win","pot","bug"], rounds:5 },
       ],
       words:[ _w("cat",["c","a","t"],"🐱"), _w("bed",["b","e","d"],"🛏️"),
         _w("pig",["p","i","g"],"🐷"), _w("dog",["d","o","g"],"🐶"),
@@ -439,6 +439,51 @@ const _WORLD_STAGES = {
   ],
 };
 
+// PhonicsQuest's short-vowel code layers: initial clusters, final
+// clusters, digraphs, then clusters at both ends before long vowels.
+// Keep stage numbers, art and terrain. Retain vocabulary already used
+// by older saves in the spelling layer where it now belongs.
+(function _alignShortVowelSequence() {
+  const [oldShCh, oldThWh, oldL, oldRS, boss] = _WORLD_STAGES[3];
+  const finalExamples = _WORLD_STAGES[5][3].words;
+  const w = (word, tiles, icon) => _w(word, tiles.split(' '), icon);
+  const first = [...oldL.words, ...oldRS.words];
+  const final = [...finalExamples, w('pond','p o n d','🐟'), w('lift','l i f t','🏋️'),
+    w('gift','g i f t','🎁'), w('hint','h i n t','💡')];
+  const digraph = [oldShCh.words[0], oldShCh.words[4], oldThWh.words[0], oldThWh.words[6],
+    w('duck','d u ck','🦆'), w('sing','s i ng','🎵'), ...oldShCh.words.slice(1).filter(x => x.word !== 'chip'),
+    ...oldThWh.words.slice(1).filter(x => x.word !== 'when')];
+  const both = [w('stamp','s t a m p','📮'), w('blend','b l e n d','🔄'), w('print','p r i n t','🖨️'),
+    w('stomp','s t o m p','🦶'), w('stump','s t u m p','🪵'), w('clamp','c l a m p','🔧'),
+    w('crest','c r e s t','🌊'), w('spent','s p e n t','🪙')];
+  const set = (target, name, pattern, patternDesc, skill, activity, words) =>
+    Object.assign(target, { name, pattern, patternDesc, skill, activities:[activity], words });
+
+  // Swap the L/R blend release before the digraph practice without
+  // changing what a platform or guardian looks like.
+  set(oldShCh, 'First Blend Trail', 'Blend initial clusters',
+    'Read both consonants at the start of clap, flag and frog.', 'Initial Consonant Blends', 'blend', first);
+  set(oldThWh, 'Ending Blend Bridge', 'Split final clusters',
+    'Listen for both consonants at the end of jump, hand and nest.', 'Final Consonant Blends', 'segment-it', final);
+  set(oldL, 'Digraph Dojo', 'Keep a digraph together',
+    'Split words like ship, chip, thin, when, duck and sing. Two letters can make one sound.', 'Consonant Digraphs', 'segment-it', digraph);
+  set(oldRS, 'Double Blend Ridge', 'Blend clusters at both ends',
+    'Blend every sound in stamp, blend and print.', 'Both-end Consonant Blends', 'blend', both);
+  boss.lessonBlocks = [
+    { skill:'blend', title:'Blend the starting sounds', words:['clap','flag','frog','snap'] },
+    { skill:'segment-it', title:'Split the ending sounds', words:['jump','hand','nest','lift'] },
+    { skill:'segment-it', title:'Keep digraphs together', words:['ship','chip','thin','when','duck','sing'], rounds:6 },
+    { skill:'blend', title:'Blend both ends of the word', words:['stamp','blend','print','stomp','stump'] },
+  ];
+})();
+
+PHONICS_DATA.letterBridge = [
+  { sound:'s', word:'sun', choices:['s','m','t'] }, { sound:'m', word:'map', choices:['t','m','s'] },
+  { sound:'t', word:'top', choices:['m','s','t'] }, { sound:'a', word:'cat', choices:['e','a','i'] },
+  { sound:'e', word:'bed', choices:['e','u','o'] }, { sound:'i', word:'pig', choices:['a','o','i'] },
+  { sound:'o', word:'dog', choices:['u','o','e'] }, { sound:'u', word:'cup', choices:['i','e','u'] },
+];
+
 // ── What each tile SOUNDS like ────────────────────────────────
 // A tile's letters and its sound are not the same thing. The "a" in cat is
 // /ă/, but the "a" in cake is /ā/; the "ke" in cake is just /k/, because the
@@ -545,6 +590,7 @@ PHONICS_DATA.stageList = [];
         skill: st.skill || w.skill,
         activities: st.activities || [],
         focusedLesson: !isBoss,
+        oralOnly: w.id === 1,
         lessonBlocks: st.lessonBlocks?.map(block => ({ rounds: 3, ...block })) || null,
         challengeEvery: st.challengeEvery ?? (isBoss ? 3 : 4),
         // theme / art (reuse the world's existing art set)
@@ -561,6 +607,8 @@ PHONICS_DATA.stageList = [];
         bossName: isBoss ? w.bossName : (st.miniName || `${w.name} Guardian`),
         // Decodable sentences — the world's Read-with-Riku capstone
         sentences: isBoss ? (w.sentences || []) : [],
+        storyMode: w.storyMode || 'read',
+        heartWords: isBoss ? (w.heartWords || []) : [],
         skyColor: w.skyColor,
         groundColor: w.groundColor,
         accentColor: w.accentColor,

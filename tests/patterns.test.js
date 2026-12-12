@@ -275,7 +275,7 @@ test('portrait sound choices do not overlap and offer a repeated sound only once
 
 test('a missed rhyme cannot be counted as a correct answer by waiting', () => {
   const stage = PHONICS_DATA.getStage(3);
-  const round = P.echoDuel.build(stage.words[0], { words: stage.words, stage, relaxed: false, phase: 1 });
+  const round = P.echoDuel.build(stage.words[0], { words: stage.words, stage: { ...stage, oralOnly: false }, relaxed: false, phase: 1 });
   let misses = 0;
   for (let i = 0; i < 900; i++) {
     const ev = P.echoDuel.update(round, 1 / 60, { ...ENV, relaxed: false });
@@ -287,4 +287,21 @@ test('a missed rhyme cannot be counted as a correct answer by waiting', () => {
   const calm = P.echoDuel.build(stage.words[0], { words: stage.words, stage, relaxed: true, phase: 1 });
   for (let i = 0; i < 900; i++) assert.ok(!P.echoDuel.update(calm, 1 / 60, ENV).breached);
   assert.ok(calm.stones.every(s => s.alive));
+});
+
+test('World 1 sound tasks give auditory prompts rather than spelling the answer', () => {
+  const stage = PHONICS_DATA.getStage(1);
+  const round = P.soundStrike.build(stage.words[0], { stage, which: 'first', phase: 1 });
+  assert.ok(round.oralOnly && round.calmChoices);
+  assert.ok(!P.soundStrike.instruction(round).includes(round.word.word));
+  const slots = new Set();
+  for (let i = 0; i < 48; i++) {
+    const trial = P.soundStrike.build(stage.words[0], { stage, which: 'first', phase: 1 });
+    slots.add(trial.runes.findIndex(r => r.idx === trial.answerIdx));
+  }
+  assert.ok(slots.size > 1, 'the correct numbered choice is not always the first one');
+  const rhyme = PHONICS_DATA.getStage(3);
+  const echo = P.echoDuel.build(rhyme.words[0], { stage: rhyme, words: rhyme.words, phase: 1 });
+  assert.ok(echo.oralOnly && echo.calmChoices);
+  assert.ok(!P.echoDuel.instruction(echo).includes(echo.word.word));
 });

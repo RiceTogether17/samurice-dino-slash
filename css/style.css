@@ -3286,3 +3286,7 @@ body { background: #101b25; }
 .campaign-model { padding: 7px 8px; border-radius: 10px; background: #f5e2b9; }
 .campaign-model span { flex: 1 1 138px; }
 .cb-strip .cb-btn[hidden] { display: none; }
+
+.campaign-card button[hidden], .campaign-card [hidden] { display: none; }
+.story-heart { font-size: .84rem; color: #6b4a10; margin-bottom: 10px; }
+.story-heart button { margin: 3px; border: 1px solid #a87044; border-radius: 8px; min-height: 44px; padding: 4px 9px; color: #542d1f; background: #fffdf7; font: inherit; font-weight: 800; }

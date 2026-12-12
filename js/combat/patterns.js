@@ -455,21 +455,25 @@
           : which === 'last' ? phonemes.length - 1
           : Math.floor(phonemes.length / 2);
       }
-      const choices = phonemes.map((_, i) => i).filter(i =>
+      const oralOnly = !!ctx.stage?.oralOnly;
+      const indices = phonemes.map((_, i) => i).filter(i =>
         i === answerIdx || (phonemes[i] !== phonemes[answerIdx] && phonemes.indexOf(phonemes[i]) === i));
+      // Audio-only options must not reveal first/last through their position.
+      const choices = oralOnly ? shuffle(indices) : indices;
       const runes = choices.map((i, slot) => ({
         id: `s${i}`, ph: phonemes[i], idx: i,
         angle: (slot / choices.length) * TAU, wrongFx: 0,
         x: 0, y: 0,
       }));
       return { word, phonemes, which, answerIdx, runes, cursor: 0, skill: which,
-               spin: 0.006 + (ctx.phase - 1) * 0.004 };
+               oralOnly, calmChoices: oralOnly, spin: 0.006 + (ctx.phase - 1) * 0.004 };
     },
 
     skill(round) { return round.skill; },
 
     instruction(round) {
       const w = round.which;
+      if (round.oralOnly) return `Hear the word, then hear the choices. Tap its ${w} sound.`;
       if (w === 'vowel-pattern') return `Which spelling makes the vowel sound in "${round.word.word}"?`;
       if (w === 'letter-sound') {
         const D = root.PHONICS_DATA;
@@ -499,7 +503,7 @@
     },
 
     hitTest(round, x, y, L) {
-      const r = L.W < L.H ? this._portraitRadius(L) : Math.max(22, Math.round(L.H * 0.055));
+      const r = round.oralOnly || L.W < L.H ? this._portraitRadius(L) : Math.max(22, Math.round(L.H * 0.055));
       for (const t of round.runes) if (hitRune(t, x, y, r)) return t.id;
       return null;
     },
@@ -518,7 +522,7 @@
     update(round, dt, env) {
       // Tall, narrow phones use a roomy stationary grid; moving runes
       // on the old narrow ellipse crossed and hid each other's touch areas.
-      if (env.W < env.H) {
+      if (round.oralOnly || env.W < env.H) {
         const cols = Math.min(4, round.runes.length);
         const width = env.W * 0.86;
         const rows = Math.ceil(round.runes.length / cols);
@@ -550,7 +554,7 @@
     },
 
     draw(round, ctx, env) {
-      const portrait = env.W < env.H;
+      const portrait = round.oralOnly || env.W < env.H;
       const r = portrait ? this._portraitRadius(env) : Math.max(22, Math.round(env.H * 0.055));
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.10)';
@@ -570,10 +574,10 @@
       for (const t of sorted) {
         const depth = portrait ? 1 : 0.86 + ((t.y - cy) / (rad * 0.55)) * 0.14;
         const show = round.revealed || round.hinted > 0;
-        drawRune(ctx, t.x, t.y, r, t.ph.replace('_', '…'), {
+        drawRune(ctx, t.x, t.y, r, round.oralOnly ? String(round.runes.indexOf(t) + 1) : t.ph.replace('_', '…'), {
           state: t.wrongFx > 0 ? 'wrong'
-               : show && t.idx === round.answerIdx ? 'next' : 'idle',
-          glow: show && t.idx === round.answerIdx,
+               : t.id === round.listenId || (show && t.idx === round.answerIdx) ? 'next' : 'idle',
+          glow: t.id === round.listenId || (show && t.idx === round.answerIdx),
           scale: depth,
         });
       }
@@ -622,7 +626,8 @@
         lane: i, t: -i * 0.22, alive: true, judged: false, wrongFx: 0, x: 0, y: 0,
       }));
       return { word, stones, cursor: 0, skill: 'rhyme',
-               calmChoices: !!(ctx.relaxed && (ctx.stage?.focusedLesson || ctx.stage?.lessonBlocks)),
+               oralOnly: !!ctx.stage?.oralOnly,
+               calmChoices: !!(ctx.stage?.oralOnly || ctx.relaxed && (ctx.stage?.focusedLesson || ctx.stage?.lessonBlocks)),
                needed: stones.filter(s => s.rhymes).length, got: 0,
                speed: (0.0035 + (ctx.phase - 1) * 0.0012) };
     },
@@ -630,6 +635,7 @@
     skill(round) { return round.skill; },
 
     instruction(round) {
+      if (round.oralOnly) return 'Hear the word and choices. Tap the ones that rhyme.';
       if (round.calmChoices) return `Tap the words that rhyme with "${round.word.word}".`;
       return `Slash the words that rhyme with "${round.word.word}". Let the others fly past.`;
     },
@@ -708,7 +714,8 @@
       ctx.textBaseline = 'middle';
       for (const t of round.stones) {
         if (!t.alive) continue;
-        const w = Math.min(ctx.measureText(t.word).width + 28, round.calmChoices ? env.W * 0.24 : Infinity);
+        const label = round.oralOnly ? String(t.lane + 1) : t.word;
+        const w = Math.min(Math.max(49, ctx.measureText(label).width + 28), round.calmChoices ? env.W * 0.24 : Infinity);
         t.w = w;
         const show = round.revealed || round.hinted > 0;
         ctx.save();
