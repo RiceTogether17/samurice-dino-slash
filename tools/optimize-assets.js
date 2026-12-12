@@ -18,6 +18,7 @@
  * Usage:
  *   node tools/optimize-assets.js            # report what would change
  *   node tools/optimize-assets.js --write    # convert, and delete the PNGs
+ *   node tools/optimize-assets.js --boss-cap --write # cap tall WebP dinosaur art
  */
 'use strict';
 
@@ -27,6 +28,7 @@ const sharp = require('sharp');
 
 const ROOT = path.resolve(__dirname, '..');
 const WRITE = process.argv.includes('--write');
+const BOSS_CAP = process.argv.includes('--boss-cap');
 
 // Longest-side cap per directory. `null` keeps the source resolution.
 const RULES = {
@@ -44,17 +46,21 @@ async function run() {
   const converted = [];
 
   for (const [dir, rule] of Object.entries(RULES)) {
+    if (BOSS_CAP && dir !== 'dinosaurs') continue;
     const abs = path.join(ROOT, 'assets', dir);
     if (!fs.existsSync(abs)) continue;
     for (const name of fs.readdirSync(abs).sort()) {
-      if (!name.toLowerCase().endsWith('.png')) continue;
+      if (!(BOSS_CAP ? /\.webp$/i : /\.png$/i).test(name)) continue;
       const src = path.join(abs, name);
       const dst = src.replace(/\.png$/i, '.webp');
       const srcBytes = fs.statSync(src).size;
 
       let img = sharp(src);
       const meta = await img.metadata();
-      if (rule.max && Math.max(meta.width, meta.height) > rule.max) {
+      if (BOSS_CAP) {
+        if (meta.height <= 768) continue;
+        img = img.resize({ height: 768, fit: 'inside', withoutEnlargement: true });
+      } else if (rule.max && Math.max(meta.width, meta.height) > rule.max) {
         img = img.resize({
           width:  meta.width  >= meta.height ? rule.max : null,
           height: meta.height >  meta.width  ? rule.max : null,
@@ -71,7 +77,7 @@ async function run() {
 
       if (WRITE) {
         fs.writeFileSync(dst, buf);
-        fs.unlinkSync(src);
+        if (src !== dst) fs.unlinkSync(src);
       }
     }
   }

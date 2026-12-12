@@ -144,14 +144,14 @@ class AudioManager {
 
     // Preload SFX immediately (correct extensions per actual files)
     const sfxFiles = {
-      'coin':      'assets/audio/sfx/coin.wav',
-      'boost':     'assets/audio/sfx/boost.wav',
+      'coin':      'assets/audio/sfx/coin.mp3',
+      'boost':     'assets/audio/sfx/boost.mp3',
       'slash':     'assets/audio/sfx/slash.mp3',
-      'boss-hit':  'assets/audio/sfx/boss-hit.wav',
-      'victory':   'assets/audio/sfx/victory.wav',
-      'riku-hurt': 'assets/audio/sfx/riku-hurt.wav',
-      'jump':      'assets/audio/sfx/jump.wav',
-      'stomp':     'assets/audio/sfx/stomp.wav',
+      'boss-hit':  'assets/audio/sfx/boss-hit.mp3',
+      'victory':   'assets/audio/sfx/victory.mp3',
+      'riku-hurt': 'assets/audio/sfx/riku-hurt.mp3',
+      'jump':      'assets/audio/sfx/jump.mp3',
+      'stomp':     'assets/audio/sfx/stomp.mp3',
     };
     this._sfxKeys = Object.keys(sfxFiles);
     this._sfxFileMap = { ...sfxFiles };
