@@ -78,21 +78,63 @@ test('the eight early practice stages stick to one activity, with paired CVC wor
   }
 });
 
-test('each early guardian block has playable words and only uses taught activities', () => {
+test('all 24 practice stages have one playable skill, never a silent fallback', () => {
   const patterns = require('../js/combat/patterns.js');
-  for (const id of [5, 10]) {
-    const guardian = D.getStage(id);
-    const taught = new Set(D.stageList.filter(s => s.world === guardian.world && !s.isBoss).flatMap(s => s.activities));
+  const stages = D.stageList.filter(s => !s.isBoss);
+  assert.equal(stages.length, 24);
+  for (const s of stages) {
+    assert.equal(s.activities.length, 1, s.name);
+    assert.ok(s.focusedLesson, s.name);
+    const words = s.words.filter(w => !w.reviewOnly);
+    for (const word of words) {
+      const round = patterns.build(s.activities, word, { words, orderedSkills: true });
+      assert.equal(round?.activity, s.activities[0], `${s.name}: ${word.word}`);
+    }
+  }
+});
+
+test('every guardian uses words and skills taught in its world', () => {
+  const patterns = require('../js/combat/patterns.js');
+  const guardians = D.stageList.filter(s => s.isBoss);
+  assert.equal(guardians.length, 6);
+  for (const guardian of guardians) {
+    const lessons = D.stageList.filter(s => s.world === guardian.world && !s.isBoss);
     assert.equal(guardian.lessonBlocks.length, 4);
     for (const block of guardian.lessonBlocks) {
-      assert.ok(taught.has(block.skill));
+      const taught = new Set(lessons.filter(s => s.activities.includes(block.skill)).flatMap(s => s.words.map(w => w.word)));
       const words = guardian.words.filter(w => block.words.includes(w.word));
       assert.equal(words.length, block.words.length);
       assert.ok(words.length >= block.rounds);
       for (const word of words) {
+        assert.ok(taught.has(word.word), `stage ${guardian.id} ${word.word}: unfamiliar example`);
         const result = patterns.build([block.skill], word, { words, orderedSkills: true });
-        assert.equal(result?.activity, block.skill, `stage ${id} ${word.word}: don't silently switch skills`);
+        assert.equal(result?.activity, block.skill, `stage ${guardian.id} ${word.word}: don't silently switch skills`);
       }
     }
+  }
+});
+
+test('blends keep separate sounds while digraphs and syllable chunks stay intact', () => {
+  const sounds = (id, word) => Array.from(D.getStage(id).words.find(w => w.word === word).phonemes);
+  assert.deepEqual(sounds(11, 'ship'), ['sh', 'i', 'p']);
+  assert.deepEqual(sounds(13, 'clap'), ['c', 'l', 'a', 'p']);
+  assert.deepEqual(sounds(24, 'jump'), ['j', 'u', 'm', 'p']);
+  assert.deepEqual(sounds(28, 'volcano'), ['vol', 'ca', 'no']);
+  assert.deepEqual(sounds(29, 'shrub'), ['sh', 'r', 'u', 'b']);
+});
+
+test('vowel questions name the actual spelling, including split digraphs', () => {
+  const patterns = require('../js/combat/patterns.js');
+  for (const [id, example, expected] of [[16,'cake','a_e'], [17,'rose','o_e'],
+    [18,'play','ay'],[19,'moon','oo'],[19,'light','igh']]) {
+    const stage = D.getStage(id);
+    const word = stage.words.find(w => w.word === example);
+    const { pattern, round } = patterns.build(stage.activities, word, { words: stage.words });
+    assert.equal(pattern.id, 'sound-strike');
+    const options = pattern.targets(round);
+    assert.equal(new Set(options.map(x => x.ph)).size, 3);
+    const correct = options.filter(t => pattern.resolve(round, t.id).correct);
+    assert.equal(correct.length, 1);
+    assert.equal(correct[0].ph, expected);
   }
 });

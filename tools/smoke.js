@@ -482,10 +482,10 @@ function check(name, ok, detail = '') {
     await p2.close();
   }
 
-  // Verify both early guardians from a real campaign link. Use the public
+  // Verify all six guardians from real campaign links. Use the public
   // start buttons on mobile and advance the actual combat engine between
   // rounds, rather than assuming the phase data reaches the UI.
-  for (const id of [5, 10]) {
+  for (const id of [5, 10, 15, 20, 25, 30]) {
     const guided = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
     guided.on('pageerror', e => pageErrors.push(String(e)));
     await guided.goto(`http://127.0.0.1:${port}/index.html?s=${id}`, { waitUntil: 'domcontentloaded' });
@@ -499,13 +499,15 @@ function check(name, ok, detail = '') {
     });
     const begin = guided.getByRole('button', { name: 'Start this part' });
     const actual = [];
-    for (let block = 0; block < 4; block++) {
+    const plan = await guided.evaluate(n => PHONICS_DATA.getStage(n).lessonBlocks, id);
+    let total = 0;
+    for (let block = 0; block < plan.length; block++) {
       await begin.waitFor();
       check(`guardian ${id} announces part ${block + 1} without a rotate overlay`,
         (await guided.locator('.cb-coach').innerText()).includes(`Part ${block + 1} of 4`)
         && !await guided.locator('#rotatePrompt').isVisible());
       await begin.tap();
-      const played = await guided.evaluate(first => {
+      const played = await guided.evaluate(({first, rounds}) => {
         const be = _slashGameInstance.battle;
         const skills = [];
         let protectedFromSkip = true;
@@ -519,13 +521,15 @@ function check(name, ok, detail = '') {
           be._apply({ correct: false, given: 'wrong', expected: 'sound' });
           protectedFromSkip &&= be._lessonSolved === 0;
         }
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < rounds; i++) {
           if (be.state !== 'duel') return { skills, protectedFromSkip };
           const round = be._round;
           skills.push(be._pattern.skill(round));
           const targets = be._pattern.targets(round).filter(t =>
             be._pattern.id === 'sound-strike' ? t.idx === round.answerIdx :
-              be._pattern.id === 'echo-duel' ? t.rhymes : true);
+              be._pattern.id === 'echo-duel' ? t.rhymes :
+                be._pattern.id === 'flash-guard' ? t.correct :
+                  be._pattern.id === 'sound-cleave' ? round.boundaries.includes(t.gap) : true);
           for (const t of targets) {
             const result = be._pattern.resolve(round, t.id);
             if (result?.correct) be._apply(result);
@@ -535,16 +539,16 @@ function check(name, ok, detail = '') {
           be.update(1 / 60);
         }
         return { skills, protectedFromSkip, cleared: be._lessonSolved };
-      }, block === 0);
+      }, { first: block === 0, rounds: plan[block].rounds });
       actual.push(...played.skills);
-      check(`guardian ${id} part ${block + 1} needs three correct rounds`,
-        played.protectedFromSkip && played.skills.length === 3 && played.cleared === (block + 1) * 3);
+      total += plan[block].rounds;
+      check(`guardian ${id} part ${block + 1} needs ${plan[block].rounds} correct rounds`,
+        played.protectedFromSkip && played.skills.length === plan[block].rounds && played.cleared === total);
     }
-    const expected = (id === 5 ? ['first', 'last', 'rhyme', 'middle'] : ['blend', 'segment-it', 'blend', 'segment-it'])
-      .flatMap(skill => Array(3).fill(skill));
+    const expected = plan.flatMap(part => Array(part.rounds).fill(part.skill));
     check(`guardian ${id} uses only its announced skill in each block`,
       actual.join(',') === expected.join(','), actual.join(', '));
-    await guided.getByRole('heading', { name: 'World complete!' }).waitFor();
+    await guided.getByRole('heading', { name: id === 30 ? 'Journey complete!' : 'World complete!' }).waitFor();
     await guided.close();
   }
 

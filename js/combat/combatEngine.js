@@ -127,7 +127,7 @@
       } catch (_) { /* private mode: teach it again, which is harmless */ }
 
       this._words = (stage.words || []).filter(w => w?.word && (stage.oneShotWords || !w.reviewOnly));
-      this._lessonBlocks = stage.lessonBlocks?.length ? stage.lessonBlocks : null;
+      this._lessonBlocks = !stage.oneShotWords && stage.lessonBlocks?.length ? stage.lessonBlocks : null;
       this._lessonTotal = this._lessonBlocks?.reduce((sum, b) => sum + b.rounds, 0) || 0;
       this._lessonSolved = 0;
       this._lessonIndex = -1;
@@ -332,7 +332,7 @@
       this._lastWord = word.word;
       this._roundNum++;
 
-      const skills = lesson ? [lesson.skill] : (this.stage.activities || []).slice();
+      const skills = lesson ? [lesson.skill] : (word.reviewSkills || this.stage.activities || []).slice();
       // A stage with no declared activities still gets the signature mechanic.
       if (!skills.length) skills.push('oral-blend');
 
@@ -345,7 +345,7 @@
       }
       const registry = root.CombatPatterns;
       const built = registry ? registry.build(skills, word, {
-        words,
+        words: word.reviewPeers || words,
         stage: this.stage,
         phase: this._lessonBlocks || this.stage.focusedLesson ? 1 : this._bossPhase,
         orderedSkills: !this._pool,
@@ -1062,14 +1062,14 @@
     }
 
     /**
-     * The charge meter, drawn under Riku so the payoff sits with the fighter
-     * it belongs to rather than in a corner of the HUD.
+     * Put the charge meter near Riku in portrait and above the combat lane
+     * in landscape so it never obscures the first printed sound.
      */
     _drawCharge(ctx, L) {
       const full = this._charge >= this._chargeMax;
       const w = L.riku.size * 0.9, h = 9;
-      const x = L.riku.x - w / 2;
-      const y = L.riku.y - L.riku.size - 18;
+      const x = Math.max(8, L.riku.x - w / 2);
+      const y = L.W >= L.H ? 70 : L.riku.y - L.riku.size - 18;
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 6); ctx.fill();
@@ -1087,7 +1087,7 @@
         ctx.fillStyle = '#FFD54F';
         ctx.font = '900 11px "Nunito", system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('TAP ME', L.riku.x, y - 6);
+        ctx.fillText('TAP RIKU', x + w / 2, L.W >= L.H ? y + 24 : y - 6);
       }
       ctx.restore();
     }
@@ -1312,7 +1312,10 @@
         ? 'Read the sounds from left to right. Then say the whole word.'
         : this._round.calmChoices ? 'Hear the word and its choices. Tap the ones with the same ending.'
           : this._pattern.id === 'sound-strike' && L.W < L.H ? 'Tap the sound you are asked for.'
-            : this._pattern.howTo;
+            : this._round.skill === 'vowel-pattern' ? 'Look at the word and tap its vowel spelling.'
+              : this._round.skill === 'syllable-split' ? 'Say the word. Cut between its spoken beats.'
+                : this._round.skill === 'compound-split' ? 'Say the word. Cut between the two smaller words.'
+                  : this._pattern.howTo;
       const howTo = lesson ? `Get ${lesson.rounds} words right. ${instructions}` : instructions;
       const lineHeight = ch < 216 ? 17 : 23;
       this._wrap(ctx, howTo, cw - 48).forEach((line, i) => {

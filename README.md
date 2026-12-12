@@ -45,16 +45,22 @@ the guardian offers a rematch with the same runner bonus and full health,
 or an option to replay the trail. A rematch clears the stage normally but
 doesn't count for the uninterrupted speed or no-hit medals.
 
-**Worlds 1 and 2: learn one task, then review it.** World 1 gives first,
-last, rhyme and middle sounds their own stages. World 2 pairs blend and
-segment stages that use the same CVC words (short a/e, then short i/o/u).
-Tap Giri’s example before the run to hear the task. In blending rounds,
-read the sounds in print order and say the word; in segmenting rounds,
-hear the word and split it into its sounds. The first two world guardians
-announce four parts, with three correct rounds per part. A Rice Storm
-can help but cannot skip a part. Relaxed rhyme rounds in these worlds
-hold the choices still and can read them aloud. Later worlds retain their
-existing curriculum.
+**All six worlds: one task at a time.** Each practice stage stays on one
+named skill and gives a worked audio example before the run. World 1
+separates first, last and middle sounds from rhyming. World 2 pairs
+blending and segmenting with the same short-vowel words. World 3 contrasts
+digraphs (two letters, one sound) with consonant blends (each sound stays
+separate). World 4 practises vowel spellings, including split spellings
+like a_e. World 5 separates whole-word recognition, rhyming and final
+consonant blends. World 6 distinguishes syllables, compound words and
+phoneme blending in longer words.
+
+Every world guardian reviews familiar words and skills in four announced
+parts. A part usually needs three correct rounds; the four-team vowel
+review needs four so all four spellings appear. A Rice Storm can help
+but cannot skip a part. Relaxed rhyme rounds hold the choices still and
+can read them aloud. Daily Review stays a short, mixed session using the
+skill associated with each due word.
 
 Each stage = an auto-runner (collect phoneme coins = **segmenting**) + a **boss
 fight where the phonics *is* the fighting**. Sounds arrive on the field as runes

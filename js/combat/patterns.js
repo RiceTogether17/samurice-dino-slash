@@ -138,9 +138,11 @@
 
     _place(round, env) {
       const n = round.runes.length;
-      const gap = env.field.w / (n + 1);
+      const rowWidth = round.printBlend ? env.W * 0.86 : env.field.w;
+      const gap = rowWidth / (round.printBlend ? n : n + 1);
       for (const r of round.runes) {
-        r.x = env.field.x + gap * (r.slot + 1) - r.drift;
+        r.x = round.printBlend ? (env.W - rowWidth) / 2 + gap * (r.slot + 0.5) - r.drift
+          : env.field.x + gap * (r.slot + 1) - r.drift;
         r.y = env.field.y + env.field.h * 0.5
             + Math.sin((env.age + r.slot * 30) * 0.05) * 10;
       }
@@ -149,8 +151,8 @@
     targets(round) { return round.runes.filter(r => r.alive); },
 
     _radius(round, L) {
-      return Math.min(Math.max(22, Math.round(L.H * 0.055)),
-        Math.floor(L.field.w / (round.runes.length + 1) * 0.46));
+      const gap = round.printBlend ? L.W * 0.86 / round.runes.length : L.field.w / (round.runes.length + 1);
+      return Math.min(Math.max(22, Math.round(L.H * 0.055)), Math.floor(gap * 0.42));
     },
 
     hitTest(round, x, y, L) {
@@ -228,7 +230,7 @@
     id: 'sound-cleave',
     title: 'Sound Cleave',
     howTo: 'The word is one solid block. Swipe down where one sound ends and the next begins.',
-    skills: ['segment-it', 'sound-count'],
+    skills: ['segment-it', 'sound-count', 'syllable-split', 'compound-split'],
 
     canBuild(word) {
       const ph = word.phonemes || [];
@@ -237,7 +239,7 @@
       return ph.length >= 2 && ph.join('') === String(word.word).toLowerCase();
     },
 
-    build(word) {
+    build(word, ctx = {}) {
       const phonemes = word.phonemes.slice();
       const letters = String(word.word).toLowerCase().split('');
       const boundaries = [];
@@ -246,13 +248,16 @@
         at += phonemes[i].length;
         boundaries.push(at);
       }
+      const skill = ['syllable-split', 'compound-split'].includes(ctx.which) ? ctx.which : 'segment-it';
       return { word, phonemes, letters, boundaries, cuts: [], cursor: 0,
-               skill: 'segment-it', wrongAt: null, wrongFx: 0 };
+               skill, wrongAt: null, wrongFx: 0 };
     },
 
     skill(round) { return round.skill; },
 
     instruction(round) {
+      if (round.skill === 'syllable-split') return `Say "${round.word.word}". Cut between its syllables.`;
+      if (round.skill === 'compound-split') return `Cut "${round.word.word}" between its two smaller words.`;
       return `Cut "${round.word.word}" between its sounds.`;
     },
 
@@ -263,11 +268,17 @@
 
     _geom(round, env) {
       const n = round.letters.length;
-      const cw = Math.min(Math.round(env.field.w / (n + 1)), Math.round(env.H * 0.14));
+      const room = ['syllable-split', 'compound-split'].includes(round.skill)
+        ? Math.max(env.field.w, env.W * 0.86) : env.field.w;
+      const cw = Math.min(Math.round(room / (n + 1)), Math.round(env.H * 0.14));
       const totalW = cw * n;
       const x0 = env.W / 2 - totalW / 2;
       const y = env.field.y + env.field.h * 0.45;
       return { cw, x0, y, h: Math.round(cw * 1.25) };
+    },
+
+    _gapX(round, geom, i) {
+      return geom.x0 + geom.cw * i + round.cuts.filter(c => c <= i).length * 6;
     },
 
     /** Gaps are the targets here — the spaces between letters, not letters. */
@@ -283,7 +294,8 @@
       // Nearest gap to the swipe/tap, so a slightly-off cut still lands.
       let best = null, bestD = Infinity;
       for (let i = 1; i < round.letters.length; i++) {
-        const gx = g.x0 + g.cw * i;
+        if (round.cuts.includes(i)) continue;
+        const gx = this._gapX(round, g, i);
         const d = Math.abs(x - gx);
         if (d < bestD) { bestD = d; best = i; }
       }
@@ -331,13 +343,13 @@
 
     draw(round, ctx, env) {
       const g = this._geom(round, env);
-      round._gx = round.letters.map((_, i) => g.x0 + g.cw * i);
+      round._gx = round.letters.map((_, i) => this._gapX(round, g, i));
       round._gy = g.y;
 
       // The word as one solid block, split visibly wherever it has been cut.
       for (let i = 0; i < round.letters.length; i++) {
         const cutBefore = round.cuts.includes(i);
-        const x = g.x0 + g.cw * i + (round.cuts.filter(c => c <= i).length * 6);
+        const x = this._gapX(round, g, i);
         ctx.save();
         const grad = ctx.createLinearGradient(0, g.y - g.h / 2, 0, g.y + g.h / 2);
         grad.addColorStop(0, '#3E5AA8'); grad.addColorStop(1, '#1B2749');
@@ -359,7 +371,7 @@
         const shown = round.hinted > 0 || round.revealed;
         const isBoundary = round.boundaries.includes(i);
         if (round.cuts.includes(i)) continue;
-        const x = g.x0 + g.cw * i + (round.cuts.filter(c => c <= i).length * 6);
+        const x = this._gapX(round, g, i);
         ctx.save();
         // These marks are the affordance for the whole mechanic — if a child
         // cannot see where a cut may go, the swipe has nothing to aim at.
@@ -380,9 +392,10 @@
       ctx.font = 'bold 13px "Nunito", system-ui';
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
       const left = round.boundaries.length - round.cuts.length;
-      ctx.fillText(left > 0
-        ? `${round.phonemes.length} sounds — ${left} cut${left === 1 ? '' : 's'} to go`
-        : `${round.phonemes.length} sounds`,
+      const unit = round.skill === 'syllable-split' ? 'syllables'
+        : round.skill === 'compound-split' ? 'smaller words' : 'sounds';
+      const total = `${round.phonemes.length} ${unit}`;
+      ctx.fillText(left > 0 ? `${total} · ${left} cut${left === 1 ? '' : 's'} to go` : total,
         env.W / 2, g.y + g.h / 2 + 34);
       ctx.restore();
     },
@@ -399,9 +412,10 @@
     id: 'sound-strike',
     title: 'Sound Strike',
     howTo: 'The sounds circle the boss. Strike the one you are asked for.',
-    skills: ['first', 'last', 'middle', 'letter-sound'],
+    skills: ['first', 'last', 'middle', 'letter-sound', 'vowel-pattern'],
 
     canBuild(word, ctx) {
+      if (ctx.which === 'vowel-pattern') return !!word.vowelPattern;
       const n = (word.phonemes || []).length;
       if (ctx.which === 'letter-sound') return n >= 2 && soundStrike._askable(word.phonemes).length > 0;
       return ctx.which === 'middle' ? n >= 3 : n >= 2;
@@ -416,6 +430,20 @@
     build(word, ctx) {
       const phonemes = word.phonemes.slice();
       const which = ctx.which || 'first';
+      if (which === 'vowel-pattern') {
+        const answer = word.vowelPattern.text;
+        const alternatives = {
+          a_e:['a','ai'], i_e:['i','igh'], o_e:['o','oa'],
+          ai:['ay','a_e'], ay:['ai','a_e'], ee:['ea','e'], ea:['ee','e'],
+          oa:['o','o_e'], igh:['i','i_e'], oo:['o','oa'],
+        };
+        const choices = shuffle([answer, ...alternatives[answer]]);
+        const runes = choices.map((ph, i) => ({
+          id: `s${i}`, ph, idx: i, angle: i / choices.length * TAU, wrongFx: 0, x: 0, y: 0,
+        }));
+        return { word, phonemes, which, answerIdx: choices.indexOf(answer), runes,
+                 cursor: 0, skill: which, spin: 0.006 };
+      }
       let answerIdx;
       if (which === 'letter-sound') {
         // Any position, so "always the middle" (or any fixed slot) is never
@@ -442,6 +470,7 @@
 
     instruction(round) {
       const w = round.which;
+      if (w === 'vowel-pattern') return `Which spelling makes the vowel sound in "${round.word.word}"?`;
       if (w === 'letter-sound') {
         const D = root.PHONICS_DATA;
         const snd = D && D.soundOf ? D.soundOf(round.word, round.answerIdx) : round.phonemes[round.answerIdx];
@@ -541,7 +570,7 @@
       for (const t of sorted) {
         const depth = portrait ? 1 : 0.86 + ((t.y - cy) / (rad * 0.55)) * 0.14;
         const show = round.revealed || round.hinted > 0;
-        drawRune(ctx, t.x, t.y, r, t.ph, {
+        drawRune(ctx, t.x, t.y, r, t.ph.replace('_', '…'), {
           state: t.wrongFx > 0 ? 'wrong'
                : show && t.idx === round.answerIdx ? 'next' : 'idle',
           glow: show && t.idx === round.answerIdx,
@@ -553,7 +582,9 @@
       ctx.textAlign = 'center';
       ctx.font = '900 17px "Nunito", system-ui';
       ctx.fillStyle = '#EAF2FF';
-      ctx.fillText(round.which === 'letter-sound' ? 'FIND THE LETTER' : round.which.toUpperCase() + ' SOUND', cx, env.field.y - 12);
+      const cue = round.which === 'vowel-pattern' ? round.word.word
+        : round.which === 'letter-sound' ? 'FIND THE LETTER' : round.which.toUpperCase() + ' SOUND';
+      ctx.fillText(cue, cx, env.field.y - 12);
       ctx.restore();
     },
   };
@@ -811,10 +842,13 @@
     'blend':       [bladeRush],
     'segment-it':  [soundCleave],
     'sound-count': [soundCleave],
+    'syllable-split': [soundCleave],
+    'compound-split': [soundCleave],
     'first':       [soundStrike],
     'last':        [soundStrike],
     'middle':      [soundStrike],
     'letter-sound': [soundStrike],
+    'vowel-pattern': [soundStrike],
     'rhyme':       [echoDuel],
     'sight-word':  [flashGuard, bladeRush],
   };
@@ -828,6 +862,7 @@
     const order = ctx.orderedSkills ? skills : shuffle(skills.slice());
     for (const skill of order) {
       if (skill === 'sight-word' && !word.sight) continue;
+      if ((skill === 'syllable-split' || skill === 'compound-split') && !word.chunkWord) continue;
       for (const pattern of (BY_SKILL[skill] || [])) {
         const pctx = { ...ctx, which: skill };
         if (!pattern.canBuild(word, pctx)) continue;

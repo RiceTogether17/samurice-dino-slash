@@ -1117,10 +1117,15 @@ class SlashGame {
       const pos = task === 'first' ? 0 : task === 'last' ? sounds.length - 1 : 1;
       const shown = sounds.map(sound => `/${sound}/`).join(' ');
       const rhyme = stage.words[1]?.word;
+      const chunks = task === 'syllable-split' || task === 'compound-split';
+      const spelling = demo.vowelPattern?.text.replace('_', '…');
       const line = task === 'blend' ? `${shown} → ${demo.word}`
         : task === 'segment-it' ? `${demo.word} → ${shown}`
           : task === 'rhyme' ? `${demo.word} rhymes with ${rhyme}.`
-            : `${demo.word} → /${sounds[pos]}/`;
+            : task === 'vowel-pattern' ? `${demo.word} → ${spelling}`
+              : task === 'sight-word' ? `Read “${demo.word}” as one word.`
+                : chunks ? `${demo.word} → ${demo.phonemes.join(' · ')}`
+                  : `${demo.word} → /${sounds[pos]}/`;
       const caption = document.createElement('span');
       caption.textContent = `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
       model.append(caption);
@@ -1131,12 +1136,19 @@ class SlashGame {
           && this.stageId === stage.id && id === playId && model.contains(caption);
         if (task === 'blend') this.audio.playBlendSequence(sounds, demo.word, current);
         else if (task === 'rhyme') this.audio.speak(line);
+        else if (task === 'sight-word') this.audio.playWord(demo.word);
         else {
           this.audio.playWord(demo.word);
           setTimeout(() => {
             if (!current()) return;
             if (task === 'segment-it') this.audio.playBlendSequence(sounds, null, current);
-            else this.audio.playPhoneme(sounds[pos]);
+            else if (task === 'vowel-pattern') {
+              if (demo.vowelPattern.sound !== 'oo') this.audio.playPhoneme(demo.vowelPattern.sound);
+            } else if (chunks) {
+              demo.phonemes.forEach((chunk, i) => {
+                setTimeout(() => { if (current()) this.audio.playWord(chunk); }, i * 530);
+              });
+            } else this.audio.playPhoneme(sounds[pos]);
           }, 640);
         }
       }, false, model);
@@ -1458,7 +1470,13 @@ class SlashGame {
       id: 0,                       // not a campaign stage: clears no progress
       name: 'Daily Review',
       bossName: `${home.bossName} (Echo)`,
-      words: queue.map(q => q.word),
+      lessonBlocks: null,           // daily practice is finite, never a guardian sequence
+      focusedLesson: false,
+      words: queue.map(({ word, stage }) => {
+        const block = stage.lessonBlocks?.find(part => part.words.includes(word.word));
+        const peers = block ? stage.words.filter(w => block.words.includes(w.word)) : stage.words;
+        return { ...word, reviewSkills: block ? [block.skill] : stage.activities, reviewPeers: peers };
+      }),
       activities: activities.length ? activities : ['oral-blend'],
       oneShotWords: true,          // each due word once, then the fight ends
       roundsToWin: queue.length,   // the bar is paced to land on the last word
