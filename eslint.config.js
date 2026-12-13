@@ -35,7 +35,7 @@ module.exports = [
         PHONICS_DATA: 'readonly', ProgressTracker: 'readonly',
         AudioManager: 'readonly', RunnerEngine: 'readonly',
         SlashGame: 'readonly', CombatEngine: 'readonly',
-        CombatPatterns: 'readonly', Coach: 'readonly',
+        CombatPatterns: 'readonly', Coach: 'readonly', WordPictures: 'readonly',
         SpriteCache: 'readonly', Quality: 'readonly', ArrayOps: 'readonly', UI: 'readonly', FixedStep: 'readonly', Input: 'readonly', Settings: 'readonly',
         haptic: 'readonly', Tutorial: 'readonly',
         ACHIEVEMENTS: 'readonly', SHOP_ITEMS: 'readonly',

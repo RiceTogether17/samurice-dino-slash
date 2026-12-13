@@ -75,11 +75,10 @@ class EndlessBattleEngine {
     ov.innerHTML = '';
     ov.className = 'battle-overlay endless-battle-overlay active';
 
-    // Hint emoji
+    // Same optional cue as the word card; never make it a requirement.
     const hint = document.createElement('div');
     hint.className = 'ebe-hint';
-    hint.textContent = this.word.hint || '';
-    hint.hidden = !this.word.hint;
+    WordPictures.insert(hint, this.word.word, this.word.hint, { hideEmpty: true });
     ov.appendChild(hint);
 
     // Word being built (blanks)

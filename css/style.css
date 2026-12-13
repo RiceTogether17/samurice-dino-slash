@@ -3351,3 +3351,18 @@ body { background: #101b25; }
     font-family: var(--literacy-font);
     text-transform: none;
 }
+
+/* Optional illustrations. The same word stays readable without the image. */
+.word-picture {
+    display: inline-grid;
+    place-items: center;
+    width: var(--word-picture-size, 34px);
+    height: var(--word-picture-size, 34px);
+    line-height: 1;
+}
+.word-picture[hidden] { display: none; }
+.word-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.campaign-words button .word-picture { display: grid; margin: 0 auto 2px; font-size: 1.4rem; }
+.campaign-words button .word-picture[hidden] { display: none; }
+.ebe-hint { --word-picture-size: clamp(38px, 8dvh, 66px); }
+.pd-shaky-word { --word-picture-size: 24px; display: inline-flex; align-items: center; gap: 4px; }
