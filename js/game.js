@@ -810,8 +810,7 @@ class FlappyGame {
     };
     this._resize = resize;
     resize();
-    window.addEventListener('resize', resize);
-    document.addEventListener('fullscreenchange', () => requestAnimationFrame(resize));
+    Input.watchViewport(wrap, resize); // this game instance is reused
   }
 
   _scaleFlight(factor) {
@@ -1406,6 +1405,7 @@ function launchFlappyGame() {
 }
 
 function exitFlappy() {
+  Input.leaveFullscreen();
   if (window._flappyGame) window._flappyGame.onHide();
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('modeChooser').classList.add('active');

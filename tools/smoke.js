@@ -61,6 +61,14 @@ function check(name, ok, detail = '') {
   check('page loads', true);
 
   // Use the actual home-screen launcher and controls on a narrow touch device.
+  // A headless native-fullscreen window cannot be resized by Playwright's
+  // desktop window API. Emulate Android’s viewport and screen orientation
+  // independently, keeping the actual DOM fullscreen session alive.
+  const turn = (cdp, width, height, mobile) => cdp.send('Emulation.setDeviceMetricsOverride', {
+    mobile, width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 1,
+    screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 }
+      : { type: 'portraitPrimary', angle: 0 },
+  });
   const dash = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
   dash.on('pageerror', e => pageErrors.push(String(e)));
   dash.on('response', r => {
@@ -78,7 +86,9 @@ function check(name, ok, detail = '') {
   const frozen = await dash.evaluate(() => window._flappyGame._simSteps);
   await dash.waitForTimeout(100);
   check('Dino Dash touch pause freezes simulation', await dash.evaluate(n => window._flappyGame._simSteps === n, frozen));
-  await dash.setViewportSize({ width: 740, height: 360 });
+  await dash.locator('#flappyFsBtn').tap();
+  await dash.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await turn(await dash.context().newCDPSession(dash), 740, 360, false);
   await dash.waitForFunction(() => window._flappyGame.H === 360);
   check('Dino Dash stays paused after rotating', await dash.getByRole('button', { name: 'Resume flight' }).isVisible());
   await dash.evaluate(() => { window._flappyGame.score = 3; });
@@ -97,7 +107,83 @@ function check(name, ok, detail = '') {
   check('Dino Dash accepts keyboard start and pause', await dash.getByRole('button', { name: 'Resume flight' }).isVisible());
   await dash.getByRole('button', { name: 'Back to main menu' }).tap();
   check('Dino Dash returns focus to its home launcher', await dash.evaluate(() => document.activeElement.id === 'launchFlappyBtn'));
+  await dash.waitForFunction(() => !document.fullscreenElement);
   await dash.close();
+
+  // Native fullscreen with touch: turn the phone during a live finger hold.
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phone.on('pageerror', e => pageErrors.push(String(e)));
+  await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+  await phone.evaluate(() => window._progressTracker.markTutorialComplete());
+  await phone.locator('#launchSlashBtn').tap();
+  await phone.getByRole('button', { name: 'Start run', exact: true }).tap();
+  await phone.evaluate(() => { _slashGameInstance._runnerCountdownAge = -1; });
+  await phone.locator('#slashFsBtn').tap();
+  await phone.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  const touch = await phone.context().newCDPSession(phone);
+  const holdRight = async () => {
+    const b = await phone.locator('#dpadRight').boundingBox();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+    await phone.waitForFunction(() => _slashGameInstance.runner.keys.right);
+  };
+  const release = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await holdRight();
+  await turn(touch, 844, 390, true);
+  await phone.waitForFunction(() => {
+    const g = _slashGameInstance;
+    return g.W > g.H && g.runner._builtH === g.H && !g.runner.keys.right;
+  });
+  await release();
+  check('turning in fullscreen cancels the previous finger hold',
+    !await phone.locator('#dpadRight').evaluate(b => b.classList.contains('held')));
+  await phone.locator('#slashPauseBtn').tap();
+  await phone.waitForFunction(() => _slashGameInstance.runner._paused && _slashGameInstance.runner._pauseResumeBtnRect);
+  const resume = await phone.evaluate(() => {
+    const g = _slashGameInstance, r = g.runner._pauseResumeBtnRect, b = g.canvas.getBoundingClientRect();
+    return [b.left + (r.x + r.w / 2) * b.width / g.W, b.top + (r.y + r.h / 2) * b.height / g.H];
+  });
+  await phone.touchscreen.tap(...resume);
+  await phone.waitForFunction(() => !_slashGameInstance.runner._paused);
+  const from = await phone.evaluate(() => _slashGameInstance.runner.player.worldX);
+  await holdRight();
+  await phone.waitForFunction(x => _slashGameInstance.runner.player.worldX > x + 3, from);
+  await release();
+  check('after fullscreen rotation, Resume and the touch D-pad work', true);
+  await phone.evaluate(() => {
+    const g = _slashGameInstance;
+    g.runner.destroy(); g.runner = null; g._hideDpad();
+    window.Review.shared().introduce(PHONICS_DATA.getStage(1).words[0].word, 1);
+    g._startReview();
+  });
+  await turn(touch, 390, 844, true);
+  await phone.waitForFunction(() => {
+    const g = _slashGameInstance;
+    return g.W < g.H && g.review?.W === g.W && g.review?.H === g.H;
+  });
+  check('Daily Review uses the new portrait coordinates in fullscreen', true);
+  await phone.evaluate(() => {
+    const be = _slashGameInstance.review;
+    be._primerAge = 999;
+    be._dismissPrimer();
+  });
+  await phone.waitForFunction(() => {
+    const b = _slashGameInstance.review;
+    return b.state === 'duel' && b._round?.runes?.some(r => r.x > 0 && r.y > 0);
+  });
+  const strikeAt = await phone.evaluate(() => {
+    const g = _slashGameInstance, b = g.review;
+    const rune = b._round.runes.find(r => r.idx === b._round.answerIdx);
+    const r = g.canvas.getBoundingClientRect();
+    return [r.left + rune.x * r.width / g.W, r.top + rune.y * r.height / g.H];
+  });
+  await phone.touchscreen.tap(...strikeAt);
+  await phone.waitForFunction(() => _slashGameInstance.review?._correctBlends > 0
+    || _slashGameInstance.state === 'review-done');
+  check('an on-screen review answer registers after rotating in fullscreen', true);
+  await phone.locator('#slashExitBtn').tap();
+  await phone.waitForFunction(() => !document.fullscreenElement);
+  check('leaving a fullscreen game restores the title screen', await phone.locator('#launchSlashBtn').isVisible());
+  await phone.close();
 
   await page.evaluate(() => window.launchSlashGame());
   await page.waitForFunction(

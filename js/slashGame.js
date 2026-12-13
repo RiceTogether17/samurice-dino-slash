@@ -38,6 +38,24 @@ const SLASH_SPRITES = {
   'riku-jump-1': 'assets/sprites/riku-jump-1.webp',
   'riku-hurt': 'assets/sprites/riku-hurt.webp',
   'riku-victory': 'assets/sprites/riku-victory.webp',
+  'riku-idle-left': 'assets/sprites/riku-idle-left.webp',
+  'riku-walk-1-left': 'assets/sprites/riku-walk-1-left.webp',
+  'riku-walk-2-left': 'assets/sprites/riku-walk-2-left.webp',
+  'riku-walk-3-left': 'assets/sprites/riku-walk-3-left.webp',
+  'riku-walk-4-left': 'assets/sprites/riku-walk-4-left.webp',
+  'riku-run-left': 'assets/sprites/riku-run-left.webp',
+  'riku-jump-1-left': 'assets/sprites/riku-jump-1-left.webp',
+  'riku-fall-left': 'assets/sprites/riku-fall-left.webp',
+  'riku-land-left': 'assets/sprites/riku-land-left.webp',
+  'riku-hurt-left': 'assets/sprites/riku-hurt-left.webp',
+  'riku-windup-left': 'assets/sprites/riku-windup-left.webp',
+  'riku-strike-left': 'assets/sprites/riku-strike-left.webp',
+  'riku-recover-left': 'assets/sprites/riku-recover-left.webp',
+  'riku-fall': 'assets/sprites/riku-fall.webp',
+  'riku-land': 'assets/sprites/riku-land.webp',
+  'riku-windup': 'assets/sprites/riku-windup.webp',
+  'riku-recover': 'assets/sprites/riku-recover.webp',
+  'riku-title': 'assets/sprites/riku-title.webp',
   // ── Runner entities & tiles ──────────────────────────────
   'phonics-coin': 'assets/sprites/phonics-coin.webp',
   'checkpoint-flag': 'assets/sprites/checkpoint-flag.webp',
@@ -242,6 +260,11 @@ const CRITICAL_SPRITE_KEYS = ['riku-idle', 'phonics-coin'];
 const RUNNER_COMMON_SPRITES = [
   'riku-walk-1', 'riku-walk-2', 'riku-walk-3', 'riku-walk-4', 'riku-run',
   'riku-jump', 'riku-jump-1', 'riku-hurt', 'riku-strike', 'riku-victory',
+  'riku-idle-left', 'riku-walk-1-left', 'riku-walk-2-left', 'riku-walk-3-left',
+  'riku-walk-4-left', 'riku-run-left', 'riku-jump-1-left', 'riku-fall-left',
+  'riku-land-left', 'riku-hurt-left', 'riku-windup-left', 'riku-strike-left',
+  'riku-recover-left', 'riku-fall', 'riku-land', 'riku-windup',
+  'riku-recover', 'riku-title',
   'checkpoint-flag', 'spring-pad', 'goal-banner', 'dino-minion', 'flying-enemy',
   'shell-dino', 'shell-dino-shell', 'spiny-dino', 'bomb-minion', 'tile-dojo', 'tile-rice',
   'platform-bamboo', 'platform-stone', 'platform-cracked', 'raft', 'water-strip', 'lava-strip',
@@ -383,11 +406,21 @@ class SlashGame {
   }
   // ── Canvas ───────────────────────────────────────────────────
   _setupCanvas() {
-    const dpr = this._dpr;
     const wrap = this.canvas.parentElement;
     const resize = () => {
-      const W = wrap.clientWidth || 480;
-      const H = wrap.clientHeight || 700;
+      const dpr = this._dpr;
+      const W = wrap.clientWidth, H = wrap.clientHeight;
+      if (!W || !H || (W === this.W && H === this.H && dpr === this._canvasDpr)) return;
+      this._canvasDpr = dpr;
+      this._swallowClick = false;
+      this._menuUp?.();
+      if (this.runner) {
+        this.runner.keys.left = this.runner.keys.right = false;
+        this.runner.player.releaseJump();
+        this.runner._touchStartY = null;
+      }
+      this.endlessRunner?.player.releaseJump?.();
+      wrap.querySelectorAll('.dpad-btn.held').forEach(button => button.classList.remove('held'));
       this.canvas.width = W * dpr;
       this.canvas.height = H * dpr;
       this.canvas.style.width = W + 'px';
@@ -397,7 +430,11 @@ class SlashGame {
       this.H = H;
       // Propagate new dimensions to all active sub-engines so draw calls
       // use the correct logical size after orientation change or resize.
-      if (this.battle)        { this.battle.W = W;        this.battle.H = H;        }
+      for (const fight of [this.battle, this.review]) {
+        if (!fight) continue;
+        fight.W = W; fight.H = H;
+        fight.cancelPointer?.();
+      }
       if (this.runner) {
         // The level is laid out for one height; a new height needs a new
         // layout, with the run carried across (see RunnerEngine.adoptRun).
@@ -409,14 +446,7 @@ class SlashGame {
     };
     resize();
     this._resizeCanvas = resize;
-    window.addEventListener('resize', resize);
-    // Fullscreen change: browser needs two frames to finish expanding.
-    // Fire resize after both frames so canvas picks up the new viewport size.
-    const onFsChange = () => {
-      requestAnimationFrame(() => { requestAnimationFrame(resize); });
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    document.addEventListener('webkitfullscreenchange', onFsChange);
+    this._stopViewportWatch = Input.watchViewport(wrap, resize);
   }
   // ── Sprite loading ───────────────────────────────────────────
   _loadSprites() {
@@ -454,7 +484,10 @@ class SlashGame {
     this.sprites[key] = img; // share this reference before image load
     img.fetchPriority = priority;
     img.decoding = 'async';
-    if (key === 'riku-strike') img.gameAnchorX = 0.31;
+    // The blade extends beyond Riku; anchor the body, not the whole frame.
+    if (/^riku-(strike|recover)(-left)?$/.test(key)) {
+      img.gameAnchorX = key.endsWith('-left') ? 0.67 : 0.33;
+    }
     const job = new Promise(resolve => {
       let attempts = 0;
       const attempt = () => {
@@ -714,19 +747,18 @@ class SlashGame {
       // at the same point. Both used to be handled, so every tap on a menu
       // acted twice: once on the screen you tapped, once on whatever
       // replaced it.
-      if (performance.now() - (this._lastTouchAt || 0) < 700) return;
+      if (this._lastTouchAt && performance.now() - this._lastTouchAt < 700) return;
       if (this._swallowClick) { this._swallowClick = false; return; }
-      const rect = this.canvas.getBoundingClientRect();
-      this._handleCanvasClick(e.clientX - rect.left, e.clientY - rect.top);
+      const p = Input.canvasPoint(this.canvas, this.W, this.H, e);
+      if (p) this._handleCanvasClick(p.x, p.y);
     };
     this._canvasTap = (e) => {
       if (this._campaignCard.open) return;
       if (e.touches.length === 0) return;
       this._lastTouchAt = performance.now();
       if (this._swallowClick) { this._swallowClick = false; return; }
-      const rect = this.canvas.getBoundingClientRect();
-      const t = e.touches[0];
-      this._handleCanvasClick(t.clientX - rect.left, t.clientY - rect.top);
+      const p = Input.canvasPoint(this.canvas, this.W, this.H, e.touches[0]);
+      if (p) this._handleCanvasClick(p.x, p.y);
     };
     this.canvas.addEventListener('click', this._canvasClick);
     this.canvas.addEventListener('touchstart', this._canvasTap, { passive: true });
@@ -795,6 +827,7 @@ class SlashGame {
     this.canvas.addEventListener('touchstart', this._menuTouchStart, { passive: true });
     this.canvas.addEventListener('touchmove', this._menuTouchMove, { passive: false });
     this.canvas.addEventListener('touchend', this._menuTouchEnd = end, { passive: true });
+    this.canvas.addEventListener('touchcancel', this._menuTouchEnd);
   }
 
   _scrollBy(key, dy) {
@@ -1766,12 +1799,14 @@ class SlashGame {
   }
   // ── EXIT ─────────────────────────────────────────────────────
   exit() {
+    this._stopViewportWatch?.();
     if (this._storyEl) this._closeStory();
     this._campaignCard.close();
     this._campaignCard.removeEventListener('cancel', this._cancelCampaign);
     this._hidePauseBtn();
     if (this.runner) { this.runner.destroy(); this.runner = null; }
     if (this.battle) { this.battle.destroy(); this.battle = null; }
+    if (this.review) { this.review.destroy(); this.review = null; }
     this.audio.stopMusic();
     this._hideDpad();
     this.overlay.classList.remove('active');
@@ -1780,6 +1815,14 @@ class SlashGame {
     document.removeEventListener('keydown', this._menuKd);
     this.canvas.removeEventListener('click', this._canvasClick);
     this.canvas.removeEventListener('touchstart', this._canvasTap);
+    this.canvas.removeEventListener('wheel', this._menuWheel);
+    this.canvas.removeEventListener('mousedown', this._menuDown);
+    window.removeEventListener('mousemove', this._menuMove);
+    window.removeEventListener('mouseup', this._menuUp);
+    this.canvas.removeEventListener('touchstart', this._menuTouchStart);
+    this.canvas.removeEventListener('touchmove', this._menuTouchMove);
+    this.canvas.removeEventListener('touchend', this._menuTouchEnd);
+    this.canvas.removeEventListener('touchcancel', this._menuTouchEnd);
     if (this._visibilityHandler) {
       document.removeEventListener('visibilitychange', this._visibilityHandler);
       this._visibilityHandler = null;
@@ -2643,7 +2686,8 @@ class SlashGame {
     };
     // Riku on the left, boss on the right. Boss art all faces left after
     // tools/normalise-facing, so on the right it already faces Riku.
-    drawSprite(this.sprites['riku-idle'] || this.sprites['riku-run'], 140, H - 58, 260, false);
+    drawSprite(this.sprites['riku-title']?.naturalWidth ? this.sprites['riku-title']
+      : this.sprites['riku-idle'] || this.sprites['riku-run'], 140, H - 58, 260, false);
     drawSprite(this.sprites[stage.bossFile], W - 235, H - 46, 300, false);
 
     g.textAlign = 'center';
@@ -3793,6 +3837,7 @@ function _slashDeepLink() {
   } catch (_) { return null; }
 }
 function exitSlash() {
+  Input.leaveFullscreen();
   if (_slashGameInstance) {
     _slashGameInstance.exit();
     _slashGameInstance = null;

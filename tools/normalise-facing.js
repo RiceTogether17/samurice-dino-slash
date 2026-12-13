@@ -49,7 +49,8 @@ const DIR = path.join(ROOT, 'assets', 'dinosaurs');
  *   'left'    — faces the player. Correct; left as-is.
  *   'right'   — faces away. Flipped by --write, and becomes 'left' on disk.
  *   'centred' — faces the viewer; neither flip is wrong.
- *   'right-text' — faces away, but MUST NOT be mirrored. See below.
+ *   'left-text'  — faces the player and carries text. Never mirror.
+ *   'right-text' — faces away but carries text. Redraw, never mirror.
  *
  * Entries are what the art looked like when reviewed. After a --write run
  * the files marked 'right' face left, so their entries are updated to
@@ -65,9 +66,9 @@ const DIR = path.join(ROOT, 'assets', 'dinosaurs');
  * cannot be the thing modelling it.
  *
  * Facing the wrong way is a presentation bug. A mirrored B is a teaching
- * error. Where the two conflict the letters win, and the sprite keeps its
- * facing. Any future art carrying letters, numerals or kanji belongs in
- * this category too.
+ * error. Redraw the character left-facing with the letters still readable,
+ * as with Glyph Goblin. Classify any art carrying letters, numerals or
+ * kanji with the appropriate text-bearing label.
  */
 const FACING = {
   'ankylosaurus-attack': 'left',
@@ -82,12 +83,10 @@ const FACING = {
   'dilophosaurus': 'left', // chibi idle / swipe / hurt reviewed together
   'dojo-dino': 'centred',
   'echo-imp': 'left',        // was 'right' — the stage-2 boss, seen facing away in play
-  // Faces away, and stays that way: it holds ABC blocks, and mirroring it
-  // reverses the B and the C. See the 'right-text' note above.
-  'glyph-goblin': 'right-text',
+  'glyph-goblin': 'left-text', // redrawn left-facing, with upright A/B/C blocks
   'mini-w1-attack': 'left',
   'mini-w1-hurt': 'left',
-  'mini-w1': 'left',
+  'mini-w1': 'left',          // World 1 runner minion, aligned with its patrol renderer
   'mini-w2-attack': 'left',
   'mini-w2-hurt': 'left',
   'mini-w2': 'left',
@@ -108,7 +107,7 @@ const FACING = {
   'pachycephalosaurus': 'left',
   'paddy-pup': 'centred',
   'pteranodon-attack': 'left',
-  'pteranodon-hurt': 'left',
+  'pteranodon-hurt': 'left-text', // upright “OW!”
   'pteranodon': 'left',      // was 'right' — disagreed with its own attack pose
   'reed-raptor': 'left',
   'rhyme-sprite': 'centred',
@@ -131,11 +130,10 @@ const FACING = {
 };
 
 /** Valid table values. */
-const FACINGS = new Set(['left', 'right', 'centred', 'right-text']);
+const FACINGS = new Set(['left', 'right', 'centred', 'left-text', 'right-text']);
 
 /**
- * Sprites --write will mirror. Note 'right-text' is deliberately excluded:
- * it faces away and is left alone anyway.
+ * Sprites --write will mirror. Both text-bearing classes are excluded.
  */
 const NEEDS_FLIP = new Set(
   Object.entries(FACING).filter(([, f]) => f === 'right').map(([n]) => n));
@@ -211,9 +209,9 @@ async function main() {
   }
 
   const textLocked = Object.entries(FACING)
-    .filter(([, f]) => f === 'right-text').map(([n]) => n);
+    .filter(([, f]) => f.endsWith('-text')).map(([n]) => n);
   if (textLocked.length) {
-    console.log(`\nfacing away but never flipped (carries letters):`);
+    console.log(`\nnever flipped (carries letters):`);
     for (const n of textLocked) console.log(`    ${n}`);
   }
 
