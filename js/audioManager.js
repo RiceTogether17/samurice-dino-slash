@@ -40,39 +40,28 @@ window.REDUCED_MOTION = window.matchMedia?.('(prefers-reduced-motion: reduce)').
 // Re-evaluate if the user changes their OS preference at runtime
 window.matchMedia?.('(prefers-reduced-motion: reduce)')
   .addEventListener?.('change', e => { window.REDUCED_MOTION = e.matches; });
-//
-// Consonant blends whose letters are spoken individually (b…l, s…t, etc.).
-// Digraphs like "sh", "ch", "th" are NOT listed here — they stay as one sound.
-const CONSONANT_BLENDS = new Set([
-  'bl','br','cl','cr','dr','fl','fr','gl','gr','pl','pr',
-  'sc','sk','sl','sm','sn','sp','st','sw','tr','tw',
-  'scr','spl','spr','str','shr','thr',
-]);
-
-// Phonetic TTS text for individual letter sounds (not letter names).
-// "c" → "kuh", "a" → "ah", not "see" / "ay".
-const LETTER_SOUNDS_TTS = {
-  'a': 'ah',  'b': 'buh', 'c': 'kuh', 'd': 'duh', 'e': 'eh',
-  'f': 'fuh', 'g': 'guh', 'h': 'huh', 'i': 'ih',  'j': 'juh',
-  'k': 'kuh', 'l': 'luh', 'm': 'muh', 'n': 'nuh', 'o': 'oh',
-  'p': 'puh', 'q': 'kwuh','r': 'ruh', 's': 'suh', 't': 'tuh',
-  'u': 'uh',  'v': 'vuh', 'w': 'wuh', 'x': 'ks',  'y': 'yuh', 'z': 'zuh',
-};
-// Spoken fallback for sounds with no recording (or whose recording failed
-// to load). Without it the device reads "oo" or "long_a" as letters.
-const SOUND_TTS = {
-  long_a: 'ay', long_e: 'ee', long_i: 'eye', long_o: 'oh', long_u: 'you',
-  long_oo: 'ooo', short_oo: 'book', aw: 'aw', schwa: 'uh',
+// Keep spelling and sound separate: doubled consonants and digraphs
+// reuse a recording; clusters play only their genuine component sounds.
+const PHONEME_CLIP_ALIASES = {
+  ck: ['k'], wh: ['w'], ph: ['f'], tch: ['ch'], dge: ['j'],
+  ff: ['f'], ll: ['l'], ss: ['s'], zz: ['z'], tt: ['t'],
+  q: ['k', 'w'], qu: ['k', 'w'], all: ['aw', 'l'], ing: ['i', 'ng'],
 };
 function phonemeAudioKey(phoneme) {
   if (phoneme === 'ə') return 'schwa';
-  const key = phoneme.replace(/[^a-z_]/gi, '').toLowerCase();
-  // Legacy sight-word and lesson data can still use the unqualified key.
+  const key = String(phoneme ?? '').toLowerCase();
+  if (!/^[a-z_]+$/.test(key)) return '';
   return key === 'oo' ? 'long_oo' : key;
+}
+function phonemeClipKeys(phoneme) {
+  const key = phonemeAudioKey(phoneme);
+  if (!key) return [];
+  const parts = typeof PHONICS_DATA !== 'undefined' ? PHONICS_DATA.blendSoundKeys?.(key) : null;
+  return Object.hasOwn(PHONEME_CLIP_ALIASES, key) ? PHONEME_CLIP_ALIASES[key] : parts || [key];
 }
 // Priority order:
 //   1. Loaded audio file (assets/audio/phonemes/<ph>.mp3 etc.)
-//   2. Web Speech API (TTS) — always available in modern browsers
+//   2. Web Speech API (TTS) — whole spoken words and instructions only
 //   3. Web Audio API tones — for SFX fallbacks
 //
 // HOW TO ADD YOUR AUDIO FILES (see full guide at bottom):
@@ -84,7 +73,7 @@ function phonemeAudioKey(phoneme) {
 // After adding or removing any file here, re-run:
 //   node tools/build-audio-manifest.js
 // The manager only requests what the manifest lists, so a file that is not
-// in it is silently replaced by speech synthesis rather than fetched.
+// in it is not fetched. Only whole words and instructions fall back to speech.
 // ============================================================
 
 class AudioManager {
@@ -205,7 +194,7 @@ class AudioManager {
   // ~250 failed requests on every cold boot, all of them competing with
   // sprite loading for the browser's connection pool. The manifest (built by
   // tools/build-audio-manifest.js) says what actually exists, so anything
-  // missing goes straight to the speech-synthesis fallback with no request.
+  // missing is not fetched; only whole words use the speech-synthesis fallback.
   _loadManifest() {
     if (this._manifestPromise) return this._manifestPromise;
     this._manifestPromise = fetch('assets/audio/manifest.json')
@@ -234,7 +223,7 @@ class AudioManager {
           .then(ab => (this.ctx ? this.ctx.decodeAudioData(ab) : null))
           .then(buf => { if (buf) this.buffers[key] = buf; return buf; });
       })
-      .catch(() => null) // unreadable or undecodable — TTS fallback will handle
+      .catch(() => null) // unreadable/undecodable: never guess a grapheme with TTS
       .finally(() => { delete this.loading[key]; });
     return this.loading[key];
   }
@@ -245,11 +234,12 @@ class AudioManager {
     if (!stage || !Array.isArray(stage.words)) return Promise.resolve();
     const allPh = new Set();
     const jobs = [];
-    stage.words.forEach(w => (PHONICS_DATA.soundsOf ? PHONICS_DATA.soundsOf(w) : w.phonemes).forEach(ph => allPh.add(ph)));
-    allPh.forEach(ph => {
-      const safe = phonemeAudioKey(ph);
-      jobs.push(this._preload(`ph_${safe}`, `assets/audio/phonemes/${safe}.mp3`));
+    stage.words.forEach(w => {
+      if (w.sight || w.chunkWord) return;
+      (PHONICS_DATA.soundsOf ? PHONICS_DATA.soundsOf(w) : w.phonemes)
+        .flatMap(phonemeClipKeys).forEach(key => allPh.add(key));
     });
+    allPh.forEach(key => jobs.push(this._preloadPhoneme(key)));
     stage.words.forEach(w => {
       jobs.push(this._preload(`word_${w.word}`, `assets/audio/words/${w.word}.mp3`));
     });
@@ -273,7 +263,7 @@ class AudioManager {
   }
 
   // ── Play a loaded buffer ─────────────────────────────────────
-  _playBuffer(key, volume = 0.8) {
+  _playBuffer(key, volume = 0.8, at = 0) {
     if (this.muted || !this.ctx || !this.buffers[key]) return false;
     this._resume();
     const src  = this.ctx.createBufferSource();
@@ -282,7 +272,12 @@ class AudioManager {
     src.buffer = this.buffers[key];
     src.connect(gain);
     gain.connect(this.sfxBus || this.ctx.destination);
-    src.start();
+    if (key.startsWith('ph_')) {
+      this._phonemeSources ||= new Set();
+      this._phonemeSources.add(src);
+      src.onended = () => this._phonemeSources.delete(src);
+    }
+    src.start(at);
     return true;
   }
 
@@ -345,34 +340,50 @@ class AudioManager {
     this._speak(text, rate, pitch);
   }
 
-  // ── PRIVATE: Play a single indivisible phoneme (no blend splitting) ─
-  _playSinglePhoneme(phoneme) {
-    // Underscore kept: long_a … long_u are sound keys, not letters.
-    const safe = phonemeAudioKey(phoneme);
-    const key  = `ph_${safe}`;
-    if (!this._playBuffer(key)) {
-      // Use phonetic sound ("kuh") not letter name ("see") for single letters
-      const ttsText = (safe.length === 1 && LETTER_SOUNDS_TTS[safe])
-                       ? LETTER_SOUNDS_TTS[safe]
-                       : (SOUND_TTS[safe] || phoneme);
-      this._speak(ttsText, 0.75, 1.2);
-    }
+  _preloadPhoneme(key) {
+    return this._preload(`ph_${key}`, `assets/audio/phonemes/${key}.mp3`);
   }
 
-  // ── PUBLIC: Play a phoneme (hover / click on tile) ───────────
-  // Consonant blends (bl, str, etc.) are played as consecutive letter
-  // sounds 320 ms apart so learners hear each phoneme distinctly.
-  playPhoneme(phoneme) {
-    if (this.muted) return;
-    const safe = phoneme.replace(/[^a-z]/gi, '').toLowerCase();
-    if (CONSONANT_BLENDS.has(safe)) {
-      // Split blend into individual letter sounds played in sequence
-      safe.split('').forEach((letter, i) => {
-        setTimeout(() => this._playSinglePhoneme(letter), i * 320);
-      });
-      return;
+  _playPhonemePhrase(keys, at = 0) {
+    if (this.muted || !this.ctx) return at;
+    let next = Math.max(this.ctx.currentTime, at);
+    for (const key of keys) {
+      const source = `ph_${key}`;
+      if (this._playBuffer(source, 0.8, next)) next += this.buffers[source].duration + 0.08;
     }
-    this._playSinglePhoneme(phoneme);
+    return next;
+  }
+
+  // Never hand a grapheme to a speech synthesiser: it can confidently
+  // read its letter names. On a cold cache, fetch/decode the recording
+  // first. If it cannot play, silence (and the coin chime) is intentional.
+  playPhoneme(phoneme) {
+    if (this.muted) return 0;
+    const keys = phonemeClipKeys(phoneme);
+    if (keys.length === 1 && this._playBuffer(`ph_${keys[0]}`)) {
+      return this.buffers?.[`ph_${keys[0]}`]?.duration || 0;
+    }
+    if (!this.ctx || !keys.length) return 0;
+    return Promise.all(keys.map(key => this._preloadPhoneme(key))).then(() => {
+      const now = this.ctx.currentTime;
+      return Math.max(0, this._playPhonemePhrase(keys, now) - now);
+    });
+  }
+
+  // Fast runs can collect more than one coin before one clip has finished.
+  // Keep the sounds in pickup order without overlapping them, even if a
+  // later clip loads first. This queue is independent of prompts/SFX.
+  playPickupPhoneme(phoneme) {
+    if (this.muted || !this.ctx) return;
+    const keys = phonemeClipKeys(phoneme);
+    if (!keys.length) return;
+    const ready = Promise.all(keys.map(key => this._preloadPhoneme(key)));
+    this._pickupPhonemes = (this._pickupPhonemes || Promise.resolve()).then(() => ready).then(() => {
+      const now = this.ctx.currentTime;
+      if (this._pickupPhonemeAt > now + 1.2) return;
+      this._pickupPhonemeAt = this._playPhonemePhrase(keys, this._pickupPhonemeAt || now);
+    });
+    return this._pickupPhonemes;
   }
 
   // ── PUBLIC: Play a full word ─────────────────────────────────
@@ -385,18 +396,16 @@ class AudioManager {
   }
 
   // ── PUBLIC: Segmented blend sequence then full word ──────────
-  // Plays each phoneme 400ms apart, then the whole word 300ms after
   async playBlendSequence(phonemes, word, stillCurrent = () => true) {
     if (this.muted) return;
-    const PHONEME_GAP = 420;
     for (let i = 0; i < phonemes.length; i++) {
-      await new Promise(r => setTimeout(r, i === 0 ? 0 : PHONEME_GAP));
       if (!stillCurrent()) return;
-      this.playPhoneme(phonemes[i]);
+      const duration = await this.playPhoneme(phonemes[i]);
+      if (i < phonemes.length - 1 || word) {
+        await new Promise(r => setTimeout(r, Math.max(420, 1000 * duration + (word && i === phonemes.length - 1 ? 150 : 70))));
+      }
     }
-    if (!word) return;
-    await new Promise(r => setTimeout(r, PHONEME_GAP + 200));
-    if (stillCurrent()) this.playWord(word);
+    if (word && stillCurrent()) this.playWord(word);
   }
 
   // ── SFX shortcuts ────────────────────────────────────────────
@@ -517,6 +526,8 @@ class AudioManager {
     this.muted = !this.muted;
     localStorage.setItem('samurice_muted', this.muted);
     if (this.muted) {
+      for (const source of this._phonemeSources || []) source.stop();
+      this._pickupPhonemeAt = 0;
       if (window.speechSynthesis) speechSynthesis.cancel();
       this.stopMusic();
     }
@@ -771,5 +782,6 @@ class MusicPlayer {
 //    stomp.mp3     — stomping a minion
 //
 // The game automatically tries the file first,
-// then falls back to browser TTS / synthesized tones.
+// Whole words fall back to browser speech; SFX can fall back to tones.
+// Individual speech sounds never fall back to letter names.
 // ─────────────────────────────────────────────────────────────

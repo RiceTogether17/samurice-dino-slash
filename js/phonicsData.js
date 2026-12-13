@@ -536,11 +536,19 @@ PHONICS_DATA.soundOf = function (w, i) {
 
 // In a consonant blend each consonant still earns a sound. Digraphs
 // (including sh, th, ch and ck) are deliberately kept as one tile.
-const _CLUSTERS = new Set(['bl','cl','fl','gl','pl','sl','cr','dr','fr','gr','tr','st','sn','sp','sw','mp','nd','nt','spr','shr','thr']);
-function _splitClusters(tiles) {
-  return tiles.flatMap(t => !_CLUSTERS.has(t) ? [t]
-    : t === 'shr' || t === 'thr' ? [t.slice(0, 2), 'r'] : t.split(''));
+const _CLUSTERS = new Set([
+  'bl','cl','fl','gl','pl','sl','br','cr','dr','fr','gr','pr','tr','tw',
+  'sc','sk','sm','sn','sp','st','sw','nd','nt','mp','lt','lk','lp','ft',
+  'nk','scr','spl','spr','str','shr','thr',
+]);
+function _clusterSpelling(tile) {
+  if (!_CLUSTERS.has(tile)) return null;
+  return tile === 'shr' || tile === 'thr' ? [tile.slice(0, 2), 'r'] : tile.split('');
 }
+PHONICS_DATA.blendSoundKeys = function(tile) {
+  // The n in /ŋk/ is not the /n/ of net. The written tile is still n.
+  return tile === 'nk' ? ['ng', 'k'] : _clusterSpelling(tile);
+};
 
 const _CHUNK_WORDS = new Set(_WORLD_STAGES[6]
   .filter(s => s.activities.includes('syllable-split') || s.activities.includes('compound-split'))
@@ -560,10 +568,15 @@ function _campaignWord(w, word, activities) {
   if ((w.id === 3 || w.id === 5 || w.id === 6)
       && (activities.includes('blend') || activities.includes('segment-it'))
       && !word.sight && !word.sounds) {
-    const ph = _splitClusters(word.phonemes);
-    // Only monosyllabic original spellings belong to the phoneme lessons;
-    // multi-letter syllable chunks (e.g. “bot”) stay whole.
-    if (ph.length !== word.phonemes.length) lesson.phonemes = ph;
+    // Multi-letter syllable chunks (e.g. “bot”) stay whole. Monosyllabic
+    // blend lessons expand clusters for one tap per sound.
+    if (!lesson.chunkWord && word.phonemes.some(tile => _CLUSTERS.has(tile))) {
+      lesson.phonemes = word.phonemes.flatMap(tile => _clusterSpelling(tile) || [tile]);
+      if (word.phonemes.includes('nk')) {
+        const keys = PHONICS_DATA.soundsOf(word);
+        lesson.sounds = word.phonemes.flatMap((tile, i) => PHONICS_DATA.blendSoundKeys(tile) || [keys[i]]);
+      }
+    }
   }
   return lesson;
 }
@@ -1018,7 +1031,7 @@ PHONICS_DATA.getRunnerCoinTiles = function (w) {
   return w.phonemes.map((phoneme, phIdx) => {
     const label = vowel < 0 ? phoneme : phIdx === vowel ? phoneme + '_e'
       : phIdx === vowel + 1 ? phoneme[0] : phoneme;
-    return { phoneme, label, sound: sounds[phIdx] || phoneme, phIdx };
+    return { phoneme, label, sound: sounds[phIdx] || phoneme, phIdx, chunk: Boolean(w.chunkWord) };
   });
 };
 

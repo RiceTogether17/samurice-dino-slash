@@ -647,11 +647,67 @@ const STAGE_LAYOUTS = {
     .done(),
 };
 
-// Give each practice course a quiet, flat clearing for its final choice.
-for (const [id, layout] of Object.entries(STAGE_LAYOUTS)) {
-  if (layout.soundFork || Number(id) % 5 === 0) continue; // no rerun of teaching at the boss gate
-  layout.soundGate = { x: layout.flag + 130 };
-  layout.flag += 470;
-  layout.length += 470;
+// Optional replay trails over real obstacles rather than a quiz at the
+// finish. Each anchor is a late crossing or patrol, after the stage has
+// already let the player learn its main move. The existing route stays.
+// [start of obstacle, width, optional phonics cue]
+const REPLAY_TRAILS = {
+  6: [3510, 640, ['cat', 'cat', 'cap', 'Blend the sounds', 'blend']],
+  7: [5070, 390, ['net', 'n · e · t', 'n · e · d', 'Separate the sounds']],
+  8: [4290, 430, ['sit', 'sit', 'sip', 'Blend the sounds', 'blend']],
+  9: [6970, 260, ['dog', 'd · o · g', 'd · o · t', 'Separate the sounds']],
+  // The dojo already has its own high posts, raft and secret room.
+  11: [3864, 220, ['clap', 'cl', 'cr', 'Beginning blend']],
+  12: [5128, 240, ['jump', 'm · p', 'n · d', 'Ending blend']],
+  13: [3364, 660, ['ship', 'sh', 'ch', 'Beginning sound']],
+  14: [5840, 430, ['stamp', 'stamp', 'stand', 'Blend the sounds', 'blend']],
+  15: [4768, 640],
+  16: [3230, 410, ['cake', 'a-e', 'i-e', 'Vowel spelling']],
+  17: [4860, 410, ['hope', 'o-e', 'i-e', 'Vowel spelling']],
+  18: [5690, 410, ['rain', 'ai', 'ay', 'Vowel spelling']],
+  19: [6544, 240, ['light', 'igh', 'oa', 'Vowel spelling']],
+  20: [6510, 430],
+  21: [3700, 640, ['said', 'said', 'was', 'Match the word']],
+  22: [2920, 680, ['some', 'some', 'come', 'Match the word']],
+  23: [4920, 680, ['ball', 'call', 'ring', 'Rhymes with']],
+  24: [5270, 430, ['hand', 'n · d', 'm · p', 'Ending blend']],
+  25: [4964, 700],
+  26: [2380, 640, ['robot', '2 beats', '3 beats', 'Count the beats']],
+  27: [5914, 680, ['cupcake', 'cup + cake', 'cup + cap', 'Find the two words']],
+  28: [5064, 720, ['volcano', '3 beats', '2 beats', 'Count the beats']],
+  29: [5240, 260, ['crash', 'crash', 'crab', 'Blend the sounds', 'blend']],
+  30: [4864, 700],
+};
+// A last deliberate hop after the lift's landing in 3-2. Without it a
+// player could hold right and let the lift, spring and gap rescue carry
+// them through the entire stage once the old mandatory gate was removed.
+STAGE_LAYOUTS[12].terrain.push({ x: STAGE_LAYOUTS[12].flag - 155, w: 205, up: 104 });
+
+const TRAIL_SHAPES = {
+  2: { heights: [106, 148, 121], widths: [168, 151, 168], style: 'rice' },
+  3: { heights: [135, 191, 153], widths: [168, 140, 155], style: 'dojo' },
+  4: { heights: [120, 162, 137], widths: [168, 146, 151], style: 'dojo', fragile: true },
+  5: { heights: [112, 152, 123], widths: [170, 156, 164], style: 'dojo', icy: true },
+  6: { heights: [141, 190, 150, 178], widths: [166, 133, 145, 140], style: 'dojo', fragile: true },
+};
+for (const [raw, [obstacle, span, cue]] of Object.entries(REPLAY_TRAILS)) {
+  const id = Number(raw), layout = STAGE_LAYOUTS[id];
+  const shape = TRAIL_SHAPES[Math.ceil(id / 5)];
+  const from = obstacle - 174, last = obstacle + span - 30;
+  const number = Math.max(3, Math.ceil((last - from) / 227) + 1);
+  const platforms = Array.from({ length: number }, (_, i) => {
+    const j = i % shape.heights.length;
+    return { x: Math.round(from + (last - from) * i / (number - 1)), w: shape.widths[j],
+      up: shape.heights[j], style: shape.style, trailStep: i,
+      fragile: !!shape.fragile && i > 0 && i < number - 1,
+      icy: !!shape.icy && i > 0 };
+  });
+  const tail = platforms.at(-1);
+  layout.platforms = [...(layout.platforms || []), ...platforms];
+  layout.soundFork = {
+    trail: true, x0: from - 175, x1: from - 140, x: tail.x + 38,
+    from, to: tail.x + tail.w, up: platforms[0].up, revealUp: tail.up,
+    ...(cue ? { cueWord: cue[0], upper: cue[1], lower: cue[2], prompt: cue[3], cueMode: cue[4] } : {}),
+  };
 }
 window.STAGE_LAYOUTS = STAGE_LAYOUTS;
