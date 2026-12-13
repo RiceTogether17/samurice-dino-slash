@@ -62,6 +62,13 @@ JOBS = {
     'dilophosaurus-hurt.webp': ('assets/dinosaurs/dilophosaurus-hurt.webp', 'sprite', (768, 768)),
     **{f'{word}.webp': (f'assets/words/{word}.webp', 'wordcard', (256, 256)) for word in WORD_CARDS},
     # Dino Dash
+    'dash-sound-lantern.webp': ('assets/dash/dash-sound-lantern.webp', 'sprite', (128, 192)),
+    'dash-riku-ptero-1.webp': ('assets/dash/dash-riku-ptero-1.webp', 'dashframe', (320, 320)),
+    'dash-riku-ptero-2.webp': ('assets/dash/dash-riku-ptero-2.webp', 'dashframe', (320, 320)),
+    'velociraptor-flap.webp': ('assets/dash/velociraptor-flap.webp', 'dashframe', (320, 320)),
+    'stegosaurus-flap.webp': ('assets/dash/stegosaurus-flap.webp', 'dashframe', (320, 320)),
+    'triceratops-flap.webp': ('assets/dash/triceratops-flap.webp', 'dashframe', (320, 320)),
+    'trex-flap.webp': ('assets/dash/trex-flap.webp', 'dashframe', (320, 320)),
     'dash-bamboo-body.webp': ('assets/dash/dash-bamboo-body.webp', 'vstrip', 128),
     'dash-bamboo-cap.webp':  ('assets/dash/dash-bamboo-cap.webp', 'sprite', (160, 160)),
     'dash-bamboo-bar.webp':  ('assets/dash/dash-bamboo-bar.webp', 'bar', 96),
@@ -208,6 +215,11 @@ def main(src):
         elif kind == 'wordcard':
             art = trim(im.convert('RGBA'))
             art.thumbnail((232, 232), Image.Resampling.LANCZOS)
+            card = Image.new('RGBA', size)
+            card.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
+            save(card, out)
+        elif kind == 'dashframe':
+            art = fit(trim(im), (296, 296))
             card = Image.new('RGBA', size)
             card.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
             save(card, out)

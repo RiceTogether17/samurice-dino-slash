@@ -342,20 +342,25 @@ class ProgressTracker {
 
   recordDinoDashRun(score, mode = 'classic') {
     const dd = this._dinoDash();
-    const m = mode === 'daily' ? 'daily' : 'classic';
+    const m = ['daily', 'sound'].includes(mode) ? mode : 'classic';
     score = Math.max(0, Math.round(score || 0));
     const isBest = score > (dd.best[m] || 0);
     if (isBest) dd.best[m] = score;
     if (score > 0) {
       dd.runs.push({ score, mode: m, at: new Date().toISOString().slice(0, 10) });
       dd.runs.sort((a, b) => b.score - a.score);
-      dd.runs.length = Math.min(dd.runs.length, RECORD_BOOK_SIZE * 2);
+      const counts = new Map();
+      dd.runs = dd.runs.filter(r => {
+        const count = (counts.get(r.mode) || 0) + 1;
+        counts.set(r.mode, count);
+        return count <= RECORD_BOOK_SIZE;
+      });
     }
     this._save();
     return isBest;
   }
 
-  getDinoDashBest(mode = 'classic') { return this._dinoDash().best[mode === 'daily' ? 'daily' : 'classic'] || 0; }
+  getDinoDashBest(mode = 'classic') { return this._dinoDash().best[['daily', 'sound'].includes(mode) ? mode : 'classic'] || 0; }
 
   /**
    * One-time repair of saves from before the split: move Dino Dash games

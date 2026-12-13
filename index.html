@@ -350,22 +350,24 @@
         <button type="button" id="flappyBackBtn" class="fd-btn fd-back" aria-label="Back to main menu">✕</button>
         <button type="button" id="flappyFsBtn" class="fd-btn fd-fs game-fs-btn" aria-label="Toggle fullscreen">⛶</button>
         <button type="button" id="flappyPauseBtn" class="fd-btn fd-pause" aria-label="Pause Dino Dash" hidden>⏸</button>
+        <button type="button" id="dashHearSound" class="fd-btn fd-hear" aria-label="Hear the target sound again" hidden>👂</button>
         <div class="fd-overlay" id="dashOverlay">
             <section class="fd-panel" id="dashStart" aria-labelledby="dashTitle">
                 <div class="fd-intro">
-                    <img id="dashPreview" src="assets/dinosaurs/velociraptor.webp" alt="">
+                    <img id="dashPreview" src="assets/dash/dash-riku-ptero-1.webp" alt="">
                     <div><p class="fd-eyebrow">Bamboo flight school</p><h2 id="dashTitle">Dino Dash</h2></div>
                 </div>
                 <p class="fd-help">Tap the playfield or press Space to flap. Flap near a bamboo bar to cut through it.</p>
-                <div id="skinPicker" class="fd-skin-picker" role="group" aria-label="Choose your dinosaur">
-                    <button type="button" id="prevSkin" class="fd-skin-arrow" aria-label="Previous dinosaur">◀</button>
-                    <span id="skinName" class="fd-skin-name" aria-live="polite">Velociraptor</span>
-                    <button type="button" id="nextSkin" class="fd-skin-arrow" aria-label="Next dinosaur">▶</button>
+                <div id="skinPicker" class="fd-skin-picker" role="group" aria-label="Choose your flyer">
+                    <button type="button" id="prevSkin" class="fd-skin-arrow" aria-label="Previous flyer">◀</button>
+                    <span id="skinName" class="fd-skin-name" aria-live="polite">Riku &amp; Ptero</span>
+                    <button type="button" id="nextSkin" class="fd-skin-arrow" aria-label="Next flyer">▶</button>
                 </div>
                 <div id="modeButtons" class="fd-mode-row" role="group" aria-label="Flight mode">
                     <button type="button" id="modeBtnPractice" class="fd-mode-btn" aria-pressed="false">Practice</button>
                     <button type="button" id="modeBtnClassic" class="fd-mode-btn fd-active" aria-pressed="true">Classic</button>
                     <button type="button" id="modeBtnDaily" class="fd-mode-btn" aria-pressed="false">Daily</button>
+                    <button type="button" id="modeBtnSound" class="fd-mode-btn" aria-pressed="false">Sound Flight</button>
                 </div>
                 <p id="dashModeHint" class="fd-hint" aria-live="polite">Fly for your best score.</p>
                 <button type="button" id="dashStartBtn" class="fd-primary">Start flight</button>
