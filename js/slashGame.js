@@ -238,15 +238,16 @@ function tintedSprite(img, filter) {
   return c;
 }
 
-const CRITICAL_SPRITE_KEYS = new Set([
-  // Keep startup gate intentionally small so players can begin quickly.
-  // Non-critical stage content continues loading in the background.
-  'riku-idle', 'riku-walk-1', 'riku-walk-2', 'riku-walk-3', 'riku-walk-4',
-  'riku-run', 'riku-jump', 'riku-jump-1', 'riku-hurt',
-  'dino-minion', 'flying-enemy', 'tile-dojo', 'tile-rice',
-  // Stage 1 first-play assets
-  'phonics-coin', 'stage-1-rice-paddy', 'stage-1-rex', 'trex-attack', 'trex-hurt', 'stage-1-tri',
-]);
+const CRITICAL_SPRITE_KEYS = ['riku-idle', 'phonics-coin'];
+const RUNNER_COMMON_SPRITES = [
+  'riku-walk-1', 'riku-walk-2', 'riku-walk-3', 'riku-walk-4', 'riku-run',
+  'riku-jump', 'riku-jump-1', 'riku-hurt', 'riku-strike', 'riku-victory',
+  'checkpoint-flag', 'spring-pad', 'goal-banner', 'dino-minion', 'flying-enemy',
+  'shell-dino', 'shell-dino-shell', 'spiny-dino', 'bomb-minion', 'tile-dojo', 'tile-rice',
+  'platform-bamboo', 'platform-stone', 'platform-cracked', 'raft', 'water-strip', 'lava-strip',
+  'torii-gate', 'gate-sign', 'giri', 'bamboo-wall', 'bamboo-fallen', 'riceball-step',
+  'dojo-wall', 'question-block', 'question-block-used',
+];
 
 // Sprite sheets for animated canvas entities. These are optional and gracefully
 // fall back to existing per-frame sprites if files are missing.
@@ -375,7 +376,7 @@ class SlashGame {
     // making the title screen wait for a font.
     document.fonts?.load('700 16px Andika').catch(() => {});
     this._loadSprites();
-    if (this.audio.preloadAllGameAudio) this.audio.preloadAllGameAudio(); // background only
+
     // RAF loop
     this._loop = this._loop.bind(this);
     this._rafId = requestAnimationFrame(this._loop);
@@ -419,80 +420,94 @@ class SlashGame {
   }
   // ── Sprite loading ───────────────────────────────────────────
   _loadSprites() {
-    const entries      = Object.entries(SLASH_SPRITES);
-    const sheetEntries = Object.entries(SLASH_SPRITE_SHEETS);
-    // PHASE 6: track total across sprites + sheets for progress bar
-    this._loadProgress.total  = entries.length + sheetEntries.length;
-    this._loadProgress.loaded = 0;
-    const _tick = () => { this._loadProgress.loaded++; };
-
-    let criticalLoaded = 0;
-    const criticalTotal = entries.reduce((n, [key]) => n + (CRITICAL_SPRITE_KEYS.has(key) ? 1 : 0), 0);
-    this._spritesReady = criticalTotal === 0;
-    const tintJobs = bossTintJobs();
-    entries.forEach(([key, url]) => {
+    this._spriteJobs = new Map();
+    this._spriteTints = bossTintJobs();
+    const sheets = Object.entries(SLASH_SPRITE_SHEETS);
+    this._loadProgress = { total: CRITICAL_SPRITE_KEYS.length + sheets.length, loaded: 0 };
+    const tick = () => { this._loadProgress.loaded++; };
+    this._spritesReady = false;
+    Promise.all(CRITICAL_SPRITE_KEYS.map(key => this._requestSprite(key, 'high').then(tick)))
+      .then(() => { this._spritesReady = true; });
+    this._sheetsReady = sheets.length === 0;
+    for (const [id, meta] of sheets) {
       const img = new Image();
-      // Riku is left of centre in this frame because the blade extends right.
-      // Both renderers align the body, not the centre of the entire cutout.
-      if (key === 'riku-strike') img.gameAnchorX = 0.31;
-      const done = () => {
-        _tick();
-        if (CRITICAL_SPRITE_KEYS.has(key)) {
-          criticalLoaded++;
-          if (criticalLoaded >= criticalTotal) this._spritesReady = true;
-        }
+      const settle = image => {
+        this.spriteSheets[id] = { ...meta, image, placeholder: image !== img };
+        tick();
+        this._sheetsReady = Object.keys(this.spriteSheets).length === sheets.length;
       };
-
-      // Retry failed image loads a couple of times (with cache-busting) so
-      // transient CDN/network hiccups don't permanently lock gameplay actors
-      // (bosses, minions, attack poses) into procedural fallback art.
-      let attempts = 0;
-      const maxAttempts = 3;
-      const loadAttempt = () => {
-        attempts++;
-        img.src = attempts === 1 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${Date.now()}-${attempts}`;
-      };
-
-      const tints = tintJobs.get(key);
-      img.onload = () => {
-        if (tints) for (const t of tints) this.sprites[`${key}~${t}`] = tintedSprite(img, BOSS_TINTS[t]);
-        done();
-      };
-      img.onerror = () => {
-        if (attempts < maxAttempts) {
-          loadAttempt();
-          return;
-        }
-        // Keep engine resilient if a specific asset is truly unavailable.
-        if (key === 'minion-dino' && this.sprites['dino-minion']) this.sprites[key] = this.sprites['dino-minion'];
-        if (key === 'dino-minion' && this.sprites['minion-dino']) this.sprites[key] = this.sprites['minion-dino'];
-        if (key === 'riku-run' && this.sprites['riku-idle']) this.sprites[key] = this.sprites['riku-idle'];
-        done();
-      };
-
-      loadAttempt();
-      this.sprites[key] = img;
-    });
-
-    // Load optional sprite sheets. Missing files are replaced by generated
-    // placeholder sheets so animation code can run without runtime branching.
-    let loadedSheets = 0;
-    this._sheetsReady = sheetEntries.length === 0;
-    const onSheetDone = () => {
-      _tick();
-      loadedSheets++;
-      if (loadedSheets >= sheetEntries.length) this._sheetsReady = true;
-    };
-    sheetEntries.forEach(([id, meta]) => {
-      const img = new Image();
-      img.onload = () => { this.spriteSheets[id] = { ...meta, image: img, placeholder: false }; onSheetDone(); };
-      img.onerror = () => {
-        const ph = this._buildSheetPlaceholder(meta.frameW, meta.frameH, id);
-        this.spriteSheets[id] = { ...meta, image: ph, placeholder: true };
-        onSheetDone();
-      };
+      img.onload = () => settle(img);
+      img.onerror = () => settle(this._buildSheetPlaceholder(meta.frameW, meta.frameH, id));
       img.src = meta.url;
+    }
+  }
+
+  _requestSprite(key, priority = 'low') {
+    const url = SLASH_SPRITES[key];
+    if (!url) return Promise.resolve();
+    const existing = this._spriteJobs.get(key);
+    if (existing) {
+      if (priority === 'high' && this.sprites[key]) this.sprites[key].fetchPriority = 'high';
+      return existing;
+    }
+    const img = new Image();
+    this.sprites[key] = img; // share this reference before image load
+    img.fetchPriority = priority;
+    img.decoding = 'async';
+    if (key === 'riku-strike') img.gameAnchorX = 0.31;
+    const job = new Promise(resolve => {
+      let attempts = 0;
+      const attempt = () => {
+        attempts++;
+        img.src = attempts === 1 ? url : `${url}?retry=${attempts}`;
+      };
+      img.onload = () => {
+        const tints = this._spriteTints.get(key);
+        if (tints) for (const tint of tints) this.sprites[`${key}~${tint}`] = tintedSprite(img, BOSS_TINTS[tint]);
+        resolve(img);
+      };
+      img.onerror = () => {
+        if (attempts < 2) attempt();
+        else resolve(null); // presentation is optional; renderer retains its old fallback
+      };
+      attempt();
     });
+    this._spriteJobs.set(key, job);
+    return job;
+  }
+
+  _requestArt(keys, priority) {
+    for (const key of keys) this._requestSprite(key, priority);
+  }
+
+  _prepareStageArt(stage) {
+    if (!stage) return;
+    const k = stage.world;
+    this._requestArt([stage.bg, `ground-w${k}`, `mini-w${k}`], 'high');
+    this._requestArt(RUNNER_COMMON_SPRITES);
+    this._requestArt([stage.arenaBg, ...PHONICS_DATA.stageList.filter(s => s.world === k)
+      .map(s => s.bossFile.split('~')[0])]);
+    // Pose keys follow the on-disk species name, not the stage alias.
+    const bossKey = stage.bossFile.split('~')[0];
+    const species = SLASH_SPRITES[bossKey]?.match(/\/([^/.]+)\.webp$/)?.[1];
+    if (species) this._requestArt([`${species}-attack`, `${species}-hurt`]);
+    const worn = this.progress.getEquipped?.() || {};
+    this._requestArt([worn.sword && 'item-' + worn.sword, worn.hat && 'item-' + worn.hat, worn.comp && 'item-' + worn.comp].filter(Boolean));
+  }
+
+  _prepareMenuArt(mode) {
+    const menu = {
+      'mode-select': ['bonus-training'],
+      'review-done': ['arena-1'],
+      'endless-gameover': ['arena-1'],
+      'daily': ['arena-2'],
+      'stage-select': ['secret-scroll'],
+      'achievements': ['victory-golden-harvest', 'medal-locked', 'medal-unlocked'],
+      'leaderboard': ['arena-5'],
+      'shop': ['bonus-training', ...Object.keys(SLASH_SPRITES).filter(k => k.startsWith('item-'))],
+      'stage-win': ['victory-golden-harvest', 'riku-victory'],
+    };
+    this._requestArt(menu[mode] || []);
   }
 
   // Procedural fallback sheet to keep game playable when sprite sheets are absent.
@@ -988,6 +1003,8 @@ class SlashGame {
       if (this.progress.isUnlocked(ids[i])) sel = i;
     }
     this._menuSel = sel;
+    const first = PHONICS_DATA.getStage(world.startId);
+    if (first) this._requestArt([first.bg, first.bossFile.split('~')[0]]);
     this._stateEntryFade = 1.0;
     this.state = 'stage-select';
     this.audio?.sfxSlash?.();
@@ -1010,6 +1027,7 @@ class SlashGame {
     this.audio.preloadStage(id);
     const stage = PHONICS_DATA.getStage(id);
     this._worldSel = stage.world - 1;
+    this._prepareStageArt(stage);
     this._bossCheckpoint = null;
     this._stageRetried = false;
     this._lastRunnerScore = 0;
@@ -1426,6 +1444,7 @@ class SlashGame {
   }
   // ── RUNNER PHASE ─────────────────────────────────────────────
   _startRunner() {
+    this._prepareStageArt(PHONICS_DATA.getStage(this.stageId));
     if (this.runner) { this.runner.destroy(); this.runner = null; }
     if (this.battle) { this.battle.destroy(); this.battle = null; }
     this.overlay.classList.remove('active');
@@ -1474,6 +1493,7 @@ class SlashGame {
   }
   // ── BATTLE PHASE ─────────────────────────────────────────────
   _startBattle(collectedPhonemes) {
+    this._prepareStageArt(PHONICS_DATA.getStage(this.stageId));
     if (this.runner) { this.runner.destroy(); this.runner = null; }
     this.audio.stopMusic();
     this._stateEntryFade = 0.8;
@@ -1544,6 +1564,7 @@ class SlashGame {
     // The arena and the boss come from the furthest stage in the queue, so a
     // review looks like the hardest place the child has actually been.
     const home = queue.reduce((a, b) => (b.stage.id > a.stage.id ? b : a)).stage;
+    this._prepareStageArt(home);
     // Every mechanic the queue's own stages use, so a word is reviewed with
     // the verb it was taught with.
     const activities = [...new Set(queue.flatMap(q => q.stage.activities || []))];
@@ -1840,6 +1861,10 @@ class SlashGame {
     // visibility, none of which the renderer can do anything about.
     // Block all states until sprites + sheets + audio preload are ready.
     if (!this._spritesReady || !this._sheetsReady || !this._audioReady) { this._drawLoading(); return; }
+    if (this._lastArtState !== this.state) {
+      this._lastArtState = this.state;
+      this._prepareMenuArt(this.state);
+    }
     // Tick achievement popup
     this._tickAchievementPopup();
     this._syncShellMusic();
@@ -2254,7 +2279,7 @@ class SlashGame {
 
     // ── Nintendo 3-2-1 GO! countdown before gameplay ─────────
     if (this._runnerCountdownAge >= 0) {
-      this._runnerCountdownAge++;
+      this._runnerCountdownAge += Math.max(1, (this._frameDtSec || 1 / 60) * 60);
       this.runner.draw();                            // static first frame
       this._drawRunnerCountdown(this._runnerCountdownAge);
       if (this._runnerCountdownAge >= 185) this._runnerCountdownAge = -1;
@@ -2823,7 +2848,7 @@ class SlashGame {
     ctx.clearRect(0, 0, W, H);
     // Same painted-and-scrimmed treatment as the title screen, so pressing
     // PLAY does not drop the player from a painted scene into a flat gradient.
-    UI.scene(ctx, this.sprites['arena-3'], W, H, this._sceneHolders.modeSelect, 'modeselect');
+    UI.scene(ctx, this.sprites['bonus-training'], W, H, this._sceneHolders.modeSelect, 'modeselect');
 
     const afterHeading = UI.heading(ctx, 'CHOOSE YOUR ADVENTURE', W, 16);
     // Left, not right: the fullscreen and close buttons are DOM elements
@@ -2912,6 +2937,9 @@ class SlashGame {
   }
   // ── ENDLESS RUNNER ────────────────────────────────────────────
   _startEndlessRunner() {
+    // Endless can rotate through each background; it requests these only on entry.
+    this._requestArt([...RUNNER_COMMON_SPRITES, 'endless-spikes', 'endless-gate',
+      ...PHONICS_DATA.WORLDS.map(w => w.bg)]);
     // Show controls; hide left/right for endless mode (auto-run)
     const rc = document.getElementById('runnerControls');
     if (rc) rc.classList.remove('hidden');
