@@ -110,7 +110,7 @@
                 <span class="mc-title-sub">Dino Slash</span>
             </h1>
         </div>
-        <img src="assets/sprites/riku-idle.webp" class="mc-mascot" alt="Riku the Samurice" onerror="this.style.display='none'">
+        <img src="assets/sprites/riku-title.webp" class="mc-mascot" alt="Riku the Samurice" onerror="this.onerror=null;this.src='assets/sprites/riku-idle.webp'">
     </div>
 
     <p class="mc-journey-note">6 worlds &nbsp; / &nbsp; 30 adventures &nbsp; / &nbsp; Learn at your pace</p>
@@ -592,35 +592,22 @@ document.addEventListener('DOMContentLoaded', function() {
     _updateRewardsDot();
     _closeRewards();
   });
-  document.getElementById('slashFsBtn')?.addEventListener('click', () => toggleFullscreen('slashWrapper'));
+  document.getElementById('slashFsBtn')?.addEventListener('click', () => Input.toggleFullscreen());
   document.getElementById('slashPauseBtn')?.addEventListener('click', () => _slashPause());
   // Flappy game controls
   document.getElementById('flappyBackBtn')?.addEventListener('click', () => {
     exitFlappy();
     if (window._engagementEngine) window._engagementEngine.refresh();
   });
-  document.getElementById('flappyFsBtn')?.addEventListener('click', () => toggleFullscreen('flappyWrapper'));
+  document.getElementById('flappyFsBtn')?.addEventListener('click', () => Input.toggleFullscreen());
 });
 
-// ── Fullscreen toggle — targets the active game wrapper ────────
-// Falls back to document.documentElement if wrapper not found.
-function toggleFullscreen(wrapperId) {
-  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-  if (!fsEl) {
-    const target = (wrapperId && document.getElementById(wrapperId))
-                   || document.documentElement;
-    const req = target.requestFullscreen || target.webkitRequestFullscreen;
-    if (req) Promise.resolve(req.call(target)).catch(() => {});
-  } else {
-    const exit = document.exitFullscreen || document.webkitExitFullscreen;
-    if (exit) Promise.resolve(exit.call(document)).catch(() => {});
-  }
-}
 function _syncFsIcons() {
   const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
   document.querySelectorAll('.game-fs-btn').forEach(btn => {
     btn.textContent = inFs ? '⊡' : '⛶';
     btn.title = inFs ? 'Exit fullscreen' : 'Fullscreen';
+    btn.setAttribute('aria-pressed', String(inFs));
   });
 }
 document.addEventListener('fullscreenchange', _syncFsIcons);

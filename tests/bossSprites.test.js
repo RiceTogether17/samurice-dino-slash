@@ -132,8 +132,30 @@ test('art carrying letters is never mirrored', () => {
     path.join(ROOT, 'tools/normalise-facing.js'), 'utf8');
   assert.ok(facing.FACINGS.has('right-text'),
     'the never-mirror category must exist');
-  assert.ok(!facing.NEEDS_FLIP.has('glyph-goblin'),
-    'glyph-goblin holds ABC blocks and must not be flipped');
+  for (const key of ['glyph-goblin', 'pteranodon-hurt']) {
+    assert.strictEqual(facing.FACING[key], 'left-text', key + ' is already left-facing');
+    assert.ok(!facing.NEEDS_FLIP.has(key), key + ' carries upright lettering');
+  }
   assert.ok(/letter reversal|reverses the B/i.test(src),
     'the reason must stay written down, or someone will "fix" the facing');
+});
+
+test('the arena draws the lettered guardian upright without a horizontal reflection', () => {
+  const { loadScript } = require('./helpers/loadScript.js');
+  const { CombatEngine } = loadScript('js/combat/combatEngine.js');
+  const actor = Object.create(CombatEngine.prototype);
+  const sprite = { complete: true, naturalWidth: 538, naturalHeight: 640 };
+  Object.assign(actor, { W: 390, _age: 0, _contentBox: () => ({ cx: .5, h: 1, bottom: 1 }) });
+  let draws = 0;
+  const ctx = {
+    save() {}, restore() {}, translate() {}, beginPath() {}, ellipse() {}, fill() {},
+    scale(x) { assert.ok(x > 0, 'lettered art may not be reflected'); },
+    drawImage(img, _x, _y, w, h) {
+      assert.strictEqual(img, sprite);
+      assert.ok(w > 0 && h > 0);
+      draws++;
+    },
+  };
+  actor._drawFighter(ctx, { x: 290, y: 520, size: 120 }, sprite, 0);
+  assert.strictEqual(draws, 1);
 });

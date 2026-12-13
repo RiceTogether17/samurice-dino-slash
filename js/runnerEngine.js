@@ -20,6 +20,24 @@
 // that has not loaded (or is not in the set) falls back to the shapes.
 function artReady(img) { return !!(img && img.complete !== false && img.naturalWidth > 0); }
 
+// The approved sprite frames share a bottom registration line. Never
+// transform these sprites with a negative X scale: Riku’s writing is art.
+function drawRikuFrame(ctx, sprites, key, direction, cx, feet, size, maxWidth) {
+  const left = direction < 0;
+  const chosen = left ? [key + '-left', 'riku-idle-left', 'riku-idle']
+    : [key, 'riku-idle'];
+  const img = chosen.map(k => sprites?.[k]).find(artReady);
+  if (!img) return false;
+  const blade = img.naturalWidth === 560 && img.naturalHeight === 319;
+  const ref = blade ? 240 : 370;
+  const scale = Math.min(size / ref, (blade ? maxWidth * 2.5 : maxWidth) / img.naturalWidth);
+  const anchorX = blade ? (img.gameAnchorX ?? (left ? 0.67 : 0.33)) : 0.5;
+  const bottom = blade ? 307 : 552;
+  ctx.drawImage(img, cx - img.naturalWidth * scale * anchorX, feet - bottom * scale,
+    img.naturalWidth * scale, img.naturalHeight * scale);
+  return true;
+}
+
 // Where the walking surface sits in each strip, as a share of its height
 // (measured from the files: the first row the art fills edge to edge).
 // `ground` is per world, 1 to 6.
@@ -149,6 +167,7 @@ class RunnerPlayer {
     this.sheetAnimator = new SpriteAnimator(sheetMeta?.rikuSheet);
     this._frame  = 0;
     this._runCycle = 0;
+    this._hurtPose = 0;
     this._facing = 1;   // 1=right, -1=left
     this._slashFrames   = 0;  // >0 while the sword swing plays
     this._slashCooldown = 0;
@@ -316,6 +335,7 @@ class RunnerPlayer {
   update(groundY, platforms) {
     if (this.boostFrames > 0) this.boostFrames--;
     if (this.invincible > 0)  this.invincible--;
+    if (this._hurtPose > 0) this._hurtPose--;
     if (this._landSquash > 0) this._landSquash--;
     if (this._powerUpTimer > 0) this._powerUpTimer--;
     if (this._powerUpTimer === 0 && ['chili','rice-rocket','rhyme-cape','glyph-boots'].includes(this.powerUp)) { this.powerUp = null; }
@@ -428,6 +448,7 @@ class RunnerPlayer {
     this.hp--;
     this.damageTaken = (this.damageTaken || 0) + 1;
     this.invincible = 80;
+    this._hurtPose = 16;
     if (audio) audio.sfxHurt();
     return true;
   }
@@ -454,87 +475,31 @@ class RunnerPlayer {
     return { x: b.x + inset, y: b.y + inset, w: b.w - inset * 2, h: b.h - inset * 2 };
   }
 
-  // Draw Riku — idle when still, walk cycle when moving, jump sprite in air
+  _poseKey() {
+    if (this._hurtPose > 0) return 'riku-hurt';
+    if (this._slashFrames > 0) {
+      const age = R_SLASH_FRAMES - this._slashFrames;
+      return age < 3 ? 'riku-windup' : age < 12 ? 'riku-strike' : 'riku-recover';
+    }
+    if (!this.onGround) return this.vy < -0.75 * this.k ? 'riku-jump-1' : 'riku-fall';
+    if (this._landSquash > 6) return 'riku-land';
+    if (Math.abs(this.vx) < 0.5) return 'riku-idle';
+    if (this.boostFrames > 0 && this._runCycle % 2 === 0) return 'riku-run';
+    return `riku-walk-${this._runCycle + 1}`;
+  }
+
   draw(ctx, sprites) {
-    const x = this.screenX || 0;
+    const dx = this.screenX || 0;
     const y = this.y;
-
-    // State-based sprite selection
-    let sp;
-    if (!this.onGround) {
-      sp = sprites && sprites['riku-jump-1'];
-    } else if (Math.abs(this.vx) < 0.5) {
-      sp = sprites && sprites['riku-idle'];
-    } else {
-      sp = sprites && sprites[`riku-walk-${this._runCycle + 1}`];
-    }
-    // Fallback chain: never show undefined
-    if (!sp || !sp.complete || !sp.naturalWidth) {
-      sp = (sprites && (sprites['riku-idle'] || sprites['riku-run'])) || null;
-    }
-
     ctx.save();
-
-    // Invincibility: red glow, Riku stays fully opaque
+    // Invincibility: red glow, Riku stays fully opaque.
     if (this.invincible > 0 && Math.floor(this.invincible / 6) % 2 === 0) {
       ctx.shadowColor = '#FF4444';
-      ctx.shadowBlur  = 22;
+      ctx.shadowBlur = 22;
     }
-
-    // Back-step instead of mirroring the lettering on Riku's headband.
-    // The direction of movement and of the separate slash effect is unchanged.
-    const dx = x;
-
-    // Always draw at full opacity
     ctx.globalAlpha = 1;
-
-    const strike = sprites?.['riku-strike'];
-    const swingAge = R_SLASH_FRAMES - this._slashFrames;
-    if (this._facing === 1 && swingAge >= 3 && swingAge <= 11 && strike?.complete && strike.naturalWidth > 0) {
-      // A trimmed sprite: align the feet and body to the normal player
-      // position. The blade can extend beyond the body without moving it.
-      const dh = this.h * 0.71;
-      const dw = dh * strike.naturalWidth / strike.naturalHeight;
-      ctx.drawImage(strike, dx + this.w / 2 - dw * (strike.gameAnchorX ?? 0.31), y + this.h - dh, dw, dh);
-    } else if (sp && sp.complete && sp.naturalWidth > 0) {
-      const walking = this.onGround && Math.abs(this.vx) >= 0.5;
-      // Squash-and-stretch only while walking
-      const sqX = walking ? 1 + Math.sin(this._runCycle * Math.PI / 2) * 0.04 : 1.0;
-      const sqY = walking ? 1 - Math.sin(this._runCycle * Math.PI / 2) * 0.04 : 1.0;
-
-      // Per-state normalisation so all three sprites render the character at the
-      // same visual size.  Walk sprite (1024×1536) is the reference — character
-      // fills ~80% w × ~89% h of its frame.  Idle and Jump sprites are square
-      // (1024×1024) with different fill ratios, so we scale the draw rect to
-      // compensate:
-      //   Idle  (1024×1024): char ~87% w × ~91% h  → normW=0.920w, normH=0.978h
-      //   Jump  (1024×1024): char ~87% w × ~82% h  → normW=0.920w, normH=1.085h
-      //   Walk  (1024×1536): char ~80% w × ~89% h  → reference (this.w × this.h)
-      let normW, normH;
-      if (!this.onGround) {
-        normW = this.w * 0.920;
-        normH = this.h * 1.085;
-      } else if (!walking) {
-        normW = this.w * 0.920;
-        normH = this.h * 0.978;
-      } else {
-        normW = this.w;
-        normH = this.h;
-      }
-      // Landing squash-and-stretch: flattens on impact, bounces back
-      const landAmt = this._landSquash > 0 ? Math.sin((this._landSquash / 10) * Math.PI) * 0.18 : 0;
-      const dw = normW * sqX * (1 + landAmt);
-      const dh = normH * sqY * (1 - landAmt * 0.85);
-      // Centre horizontally; anchor at feet (sprite bottom = y + this.h)
-      const stateName = this._slashFrames > 0 && this._facing === 1 ? 'slash'
-        : !this.onGround ? 'jump' : (Math.abs(this.vx) < 0.5 ? 'idle' : (this.boostFrames > 0 ? 'slash' : 'run'));
-      const usedSheet = this.sheetAnimator.draw(ctx, stateName, dx + (this.w - dw) / 2, y + (this.h - dh), dw, dh, this._frame, 10);
-      // The art has transparent space under Riku's feet (measured: idle 29%,
-      // walk 25%, jump 15.5% of the frame). Without this he hovered ~40px
-      // over the ground — harmless on a flat floor, misleading at a gap's edge.
-      const footPad = !this.onGround ? 0.155 : (walking ? 0.25 : 0.291);
-      if (!usedSheet) ctx.drawImage(sp, dx + (this.w - dw) / 2, y + (this.h - dh) + dh * footPad, dw, dh);
-    } else {
+    if (!drawRikuFrame(ctx, sprites, this._poseKey(), this._facing, dx + this.w / 2,
+      y + this.h, this.h * (this.onGround ? 0.63 : 0.71), this.w * 1.02)) {
       this._drawFallback(ctx, dx, y);
     }
 
@@ -3252,7 +3217,7 @@ class RunnerEngine {
       this._checkpointWorldX = Math.round(old._checkpointWorldX * s);
     }
     const op = old.player, p = this.player;
-    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', 'facing', 'damageTaken']) {
+    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', '_facing', '_hurtPose', '_runCycle', 'damageTaken']) {
       if (k in op) p[k] = op[k];
     }
     // Stand Riku on solid ground at the same point of the journey; if that
@@ -4558,21 +4523,9 @@ class EndlessPlayer {
 
     if (blink) { ctx.globalAlpha = 0.45; }
 
-    // Try sprite images (with fallback to procedural drawing)
-    let usedSprite = false;
-    if (sprites) {
-      let key = 'riku-idle';
-      if (!this.onGround) key = 'riku-jump-1';
-      else if (Math.floor(age / 8) % 4 === 0) key = 'riku-walk-1';
-      else if (Math.floor(age / 8) % 4 === 1) key = 'riku-walk-2';
-      else if (Math.floor(age / 8) % 4 === 2) key = 'riku-walk-3';
-      else key = 'riku-walk-4';
-      const img = sprites[key];
-      if (img && img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, 0, 0, this.w, this.h);
-        usedSprite = true;
-      }
-    }
+    const key = !this.onGround ? (this.vy < -.75 ? 'riku-jump-1' : 'riku-fall')
+      : this._landSquash > 5 ? 'riku-land' : `riku-walk-${Math.floor(age / 8) % 4 + 1}`;
+    const usedSprite = drawRikuFrame(ctx, sprites, key, 1, this.w / 2, this.h, this.h * .9, this.w * 1.18);
 
     if (!usedSprite) {
       // Procedural Riku drawing — cute samurai rice ball

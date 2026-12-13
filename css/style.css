@@ -2754,6 +2754,12 @@ button, [role="button"], a, input, .mc-btn, .dpad-btn {
   text-align: center;
 }
 
+/* A transparent coach strip must not catch the rune or pause-menu tap.
+   Keep its real controls interactive without an invisible hit layer. */
+.battle-overlay.active:has(.cb-strip) { pointer-events: none; }
+.battle-overlay .cb-btn,
+.battle-overlay .cb-listen-menu { pointer-events: auto; }
+
 /* ── Combat control strip ─────────────────────────────────────
    The fight itself is on the canvas. These two stay real DOM buttons
    because they are the controls a struggling reader reaches for, and the

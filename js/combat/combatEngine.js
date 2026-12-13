@@ -286,6 +286,8 @@
       this.canvas.addEventListener('pointerdown', this._down);
       this.canvas.addEventListener('pointermove', this._move, { passive: false });
       window.addEventListener('pointerup', this._up);
+      this._cancel = () => this.cancelPointer();
+      window.addEventListener('pointercancel', this._cancel);
       document.addEventListener('keydown', this._key);
     }
 
@@ -1009,10 +1011,14 @@
      * the damage numbers taught.
      */
     _resolveRikuSpriteKey() {
+      if (this.state === 'boss-defeated' && this.sprites['riku-victory']?.naturalWidth) return 'riku-victory';
       if (this._rikuHurtHold > 0 && this.sprites['riku-hurt']) return 'riku-hurt';
       if (this._rikuSwingHold > 0) {
         const strike = this.sprites['riku-strike'];
-        if (strike?.complete && strike.naturalWidth > 0) return 'riku-strike';
+        if (strike?.complete && strike.naturalWidth > 0) {
+          return this._rikuSwingHold <= 5 && this.sprites['riku-recover']?.naturalWidth
+            ? 'riku-recover' : 'riku-strike';
+        }
         if (this.sprites['riku-run']) return 'riku-run';
       }
       return 'riku-idle';
@@ -1487,7 +1493,11 @@
       return this._attempts ? Math.round((this._hits / this._attempts) * 100) : 100;
     }
 
-    _togglePause() { this._paused = !this._paused; }
+    cancelPointer() { this._drag = null; this._trail = []; }
+    _togglePause() {
+      this.cancelPointer();
+      this._paused = !this._paused;
+    }
     _stopBlendTimer() { /* no timers to stop: pacing is frame-driven */ }
 
     destroy() {
@@ -1495,6 +1505,7 @@
       this.canvas.removeEventListener('pointerdown', this._down);
       this.canvas.removeEventListener('pointermove', this._move);
       window.removeEventListener('pointerup', this._up);
+      window.removeEventListener('pointercancel', this._cancel);
       document.removeEventListener('keydown', this._key);
       if (this.overlay) this.overlay.innerHTML = '';
     }
