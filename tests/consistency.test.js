@@ -135,25 +135,62 @@ test('a caught coin says its sound, not its letters (cake: c · long a · k)', (
   assert.equal(cake, 'c long_a k');
 });
 
-test('World 1 practice uses forks; later practice stages keep their gates', () => {
-  const { RunnerEngine, makeSoundGateQuestion } = load(null);
+test('campaign routes never halt the run and their cues match the stage words', () => {
+  const { RunnerEngine } = load(null);
   for (const s of PHONICS_DATA.stageList) {
-    const e = new RunnerEngine(canvas, s, {}, null, 390, 844, {}, null);
-    if (s.id <= 4) { assert.ok(e.soundFork); assert.equal(e.soundGate, null); continue; }
-    assert.equal(e.soundFork, null);
-    if (s.isBoss) { assert.equal(e.soundGate, null); continue; }
-    assert.ok(e.soundGate, 'stage ' + s.id);
-    assert.equal(e.soundGate.skill, s.activities[0]);
-    assert.notEqual(e.soundGate.labels[0], e.soundGate.labels[1]);
-    assert.ok(e.soundGate.x < e.flag.worldX);
-    assert.ok(makeSoundGateQuestion(s, PHONICS_DATA));
+    const r = new RunnerEngine(canvas, s, {}, null, 390, 844, {}, null);
+    assert.equal(r.soundGate, null, 'no forced question in stage ' + s.id);
+    if (s.id === 5 || s.id === 10) continue; // already have a replay route
+    const trail = r.soundFork;
+    assert.ok(trail && trail.from < trail.to && trail.to < r.flag.worldX, 'stage ' + s.id);
+    if (!s.isBoss) {
+      assert.ok(s.words.some(word => word.word === trail.cueWord));
+      assert.notEqual(trail.upper, trail.lower);
+    } else assert.equal(trail.cueWord, undefined);
+  }
+});
+
+test('later-world trails survive rotation over a pit without losing the perch', () => {
+  const { RunnerEngine } = load(null);
+  for (const id of [6, 13, 18, 21, 30]) {
+    const old = new RunnerEngine(canvas, stage(id), {}, null, 390, 844, {}, null);
+    const ledge = old.platforms.find(q => q.trailStep === 2);
+    const p = old.player;
+    p.worldX = ledge.worldX + ledge.w / 2 - p.w / 2;
+    p.y = ledge.worldY - p.h;
+    p._standingOn = ledge;
+    p.onGround = true;
+    const next = new RunnerEngine(canvas, stage(id), {}, null, 844, 390, {}, null);
+    next.adoptRun(old);
+    assert.equal(next.player._standingOn.trailStep, 2);
+    assert.equal(next.player.y + next.player.h, next.player._standingOn.worldY);
+  }
+});
+
+test('only landing on the last high perch records the shortcut', () => {
+  const { RunnerEngine } = load(null);
+  for (const id of [6, 13, 18, 21, 28, 30]) {
+    let secrets = 0;
+    const e = new RunnerEngine(canvas, stage(id), {}, null, 844, 390, {}, { recordSecret() { secrets++; } });
+    const { player:p, soundFork:f } = e;
+    const first = e.platforms.find(q => q.trailStep === 0);
+    const last = e.platforms.filter(q => q.trailStep != null).at(-1);
+    p.worldX = first.worldX; p._standingOn = first;
+    e._updateSoundFork(); assert.equal(secrets, 0);
+    p.worldX = f.x - p.w / 2 + 5; p._standingOn = null;
+    e._updateSoundFork(); assert.equal(secrets, 0);
+    p._standingOn = last;
+    e._updateSoundFork(); e._updateSoundFork();
+    assert.equal(secrets, 1);
+    assert.equal(f.choice, 'upper');
   }
 });
 
 test('the wrong gate sends Riku back without taking a heart', () => {
-  const { RunnerEngine } = load(null);
+  const { RunnerEngine, makeSoundGateQuestion } = load(null);
   const e = new RunnerEngine(canvas, stage(6), {}, null, 390, 844, {}, null);
-  const q = e.soundGate, hp = e.player.hp;
+  const q = e.soundGate = { ...makeSoundGateQuestion(e.stage, PHONICS_DATA), x: 2900, state: 'approach', misses: 0 };
+  const hp = e.player.hp;
   e.player.worldX = q.x - e.player.w / 2;
   e.keys.right = true;
   e._updateSoundGate();
@@ -270,10 +307,11 @@ test('World 1 last-sound, rhyme and middle-sound trails can be crossed without a
   }
 });
 
-test('paddy braking improves stopping distance without retuning the jump arc', () => {
+test('campaign braking improves stopping distance without retuning the jump arc', () => {
   const { RunnerEngine } = load(null);
   const one = new RunnerEngine(canvas, stage(1), {}, null, 900, 520, {}, null).player;
   const two = new RunnerEngine(canvas, stage(6), {}, null, 900, 520, {}, null).player;
+  two.trailControls = false;
   for (const p of [one, two]) { p.onGround = true; p.vx = 7; p.applyInput({}, 1e6); }
   assert.ok(one.vx < two.vx);
   for (const p of [one, two]) { p.onGround = true; p.vx = 0; p.jump(); p.applyInput({ right: true }, 1e6); }

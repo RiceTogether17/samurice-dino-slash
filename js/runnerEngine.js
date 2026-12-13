@@ -240,10 +240,10 @@ class RunnerPlayer {
   applyInput(keys, levelW) {
     const chiliBoost = (this.powerUp === 'chili' || this.powerUp === 'rice-rocket') ? 1.35 : 1;
     const boost = (this.boostFrames > 0 ? 1.5 : 1) * chiliBoost;
-    // Keep jump reach, top speed and air steering intact. In Rice Paddy,
+    // Keep jump reach, top speed and air steering intact. On the campaign trails,
     // brake sooner on the ground so stopping on a small step is deliberate.
-    const groundedPaddy = this.paddyControls && this.onGround && !this._onIcyPlatform;
-    const turn = groundedPaddy && ((keys.right && this.vx < 0) || (keys.left && this.vx > 0)) ? 1.32 : 1;
+    const groundedTrail = this.trailControls && this.onGround && !this._onIcyPlatform;
+    const turn = groundedTrail && ((keys.right && this.vx < 0) || (keys.left && this.vx > 0)) ? 1.32 : 1;
     if (keys.right) {
       this.vx = Math.min(this.vx + R_ACCEL * turn * this.k * boost, R_MAX_SPD * this.k * boost);
       this._facing = 1;
@@ -252,7 +252,7 @@ class RunnerPlayer {
       this._facing = -1;
     } else {
       // Friction — icy platforms (World 5) barely slow you down
-      this.vx *= this._onIcyPlatform ? 0.965 : groundedPaddy ? 0.69 : R_FRICTION;
+      this.vx *= this._onIcyPlatform ? 0.965 : groundedTrail ? 0.69 : R_FRICTION;
       if (Math.abs(this.vx) < 0.2) this.vx = 0;
     }
     const prevX = this.worldX;
@@ -2416,7 +2416,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   // physics all scale with height, so scaling the layout too makes a stage
   // play the same on every screen.
   const k = canvasH / 520;
-  const SCALED = new Set(['x', 'w', 'up', 'from', 'to', 'on', 'flag', 'checkpoint', 'length', 'x0', 'x1']);
+  const SCALED = new Set(['x', 'w', 'up', 'from', 'to', 'on', 'flag', 'checkpoint', 'length', 'x0', 'x1', 'revealUp']);
   const scale = v => (Array.isArray(v) ? v.map(scale)
     : v && typeof v === 'object'
       ? Object.fromEntries(Object.entries(v).map(([key, val]) =>
@@ -2455,6 +2455,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     if (p.felled) { plat.felled = true; plat.hidden = true; plat.broken = true; }
     plat.fragile = !!p.fragile;
     plat.icy = !!p.icy;
+    if (p.trailStep != null) plat.trailStep = p.trailStep;
     items.platforms.push(plat);
   }
   for (const r of layout.rafts || []) {
@@ -2613,7 +2614,7 @@ class RunnerEngine {
 
     this.player    = new RunnerPlayer(this.groundY, W, H, sprites, this.spriteSheets);
     this.player.pits = this.pits;
-    this.player.paddyControls = stageData.world === 1;
+    this.player.trailControls = !!stageData.world && stageData.id >= 1 && stageData.id <= 30;
     this.terrain = level.terrain || [];
     this.player.terrain = this.terrain;
     this._equippedEffects = this.progress?.getEquippedEffects?.() || {};
@@ -3236,6 +3237,18 @@ class RunnerEngine {
     // Stand Riku on solid ground at the same point of the journey; if that
     // point is over a gap, back up to the ground before it.
     let x = Math.round(op.worldX * s);
+    const sameTrailStep = op._standingOn?.trailStep;
+    if (sameTrailStep != null) {
+      const step = this.platforms.find(q => q.trailStep === sameTrailStep);
+      if (step) {
+        this.camOffset = Math.max(0, Math.min(x - this.W * R_PLAYER_SCR, this.levelW - this.W));
+        this._setDown(x);
+        p.y = step.worldY - p.h;
+        p._standingOn = step;
+        p._onIcyPlatform = !!step.icy;
+        return;
+      }
+    }
     this.camOffset = Math.max(0, Math.min(x - Math.round(this.W * R_PLAYER_SCR), this.levelW - this.W));
     for (let guard = 0; guard <= this.pits.length; guard++) {
       const hit = this.pits.find(q => x < q.x + q.w && x + p.w > q.x);
@@ -3565,6 +3578,8 @@ class RunnerEngine {
   _onCoinCollect(coin) {
     if (this.audio) this.audio.sfxCoin();
     if (coin.sight) this.audio?.playWord(coin.word);
+    else if (coin.chunk) this.audio?.playWord(coin.phoneme);
+    else if (this.audio?.playPickupPhoneme) this.audio.playPickupPhoneme(coin.sound || coin.phoneme);
     else this.audio?.playPhoneme(coin.sound || coin.phoneme);
     this.collectedPhonemes.push({ phoneme: coin.phoneme, wordId: coin.wordId, phIdx: coin.phIdx });
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
@@ -4180,7 +4195,7 @@ class RunnerEngine {
     const pct = Math.max(0, Math.min(1, p.worldX / this.flag.worldX));
     const where = `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`;
     const toGo = pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`;
-    const quietRun = this.stage.world === 1;
+    const quietRun = !!this.stage.world;
     const status = this._relaxedMode && this.checkpoint?.activated
       ? 'Checkpoint saved' : `${this.lives} ${this.lives === 1 ? 'life' : 'lives'}`;
     const marker = (x, y, w, h) => {
@@ -6075,7 +6090,7 @@ Object.assign(RunnerEngine.prototype, {
   _gateWidth() { return Math.min(this.W * 0.28, 112 * this.player.k); },
   _forkClue() {
     const f = this.soundFork, p = this.player;
-    if (!f) return null;
+    if (!f?.cueWord) return null;
     const x = p.worldX + p.w / 2;
     if (x >= f.x1 - 30 * p.k && x <= f.to) return 'choice';
     if (x >= f.x0 - 50 * p.k && x < f.x1 - 70 * p.k) return 'model';
@@ -6085,7 +6100,13 @@ Object.assign(RunnerEngine.prototype, {
     if (!kind || this._paused || !this.audio) return;
     const f = this.soundFork, seq = ++this._gateAudioSeq;
     if (kind === 'choice') {
-      this.audio.playWord?.(f.cueWord);
+      if (f.cueMode !== 'blend') this.audio.playWord?.(f.cueWord);
+      else {
+        const word = this.stage.words.find(w => w.word === f.cueWord);
+        const sounds = word ? PHONICS_DATA.soundsOf(word) : [];
+        if (sounds.length) this.audio.playBlendSequence?.(sounds, null,
+          () => this._gateAudioSeq === seq && !this.done && !this._paused);
+      }
       return;
     }
     this.audio.playWord?.(f.modelWord);
@@ -6099,17 +6120,18 @@ Object.assign(RunnerEngine.prototype, {
     const f = this.soundFork, p = this.player;
     if (!f) return;
     const x = p.worldX + p.w / 2;
-    if (!f.modelHeard && x >= f.x0) {
+    if (f.modelWord && !f.modelHeard && x >= f.x0) {
       f.modelHeard = true;
       this._speakForkCue('model');
     }
-    if (!f.clueHeard && x >= f.x1) {
+    if (f.cueWord && !f.clueHeard && x >= f.x1) {
       f.clueHeard = true;
       this._speakForkCue('choice');
     }
-    const onLedge = p.onGround && p._standingOn?.worldX === f.from;
+    const onLedge = p.onGround && (f.trail
+      ? p._standingOn?.trailStep != null : p._standingOn?.worldX === f.from);
     if (x >= f.x && x <= f.to && onLedge && !f.revealed) {
-      f.choice ||= 'upper';
+      f.choice = 'upper';
       f.revealed = true;
       f.revealAt = this._age;
       this.secretFound = true;
@@ -6147,7 +6169,8 @@ Object.assign(RunnerEngine.prototype, {
     if (!f) return;
     const board = (worldX, baseY, label, word = null, elevated = false) => {
       const x = worldX - this.camOffset, size = Math.min(60, 44 * k);
-      const w = word ? size * 2 : Math.max(size, Math.min(95, label.length * 13)), h = size * .95;
+      if (!label) return;
+      const w = word ? size * 2 : Math.max(size, Math.min(135, label.length * 11 + 18)), h = size * .95;
       if (x + w < 0 || x - w > this.W) return;
       const y = baseY - ((elevated ? 19 * k : this.player.h * .54) + h * .5);
       ctx.save();
@@ -6162,7 +6185,7 @@ Object.assign(RunnerEngine.prototype, {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `700 ${Math.max(17, size*.56)}px Andika, system-ui`;
       ctx.fillStyle = '#2f2018';
-      ctx.fillText(label, x + (word ? size*.43 : 0), y);
+      ctx.fillText(label, x + (word ? size*.43 : 0), y, w - (word ? size * .75 : 10));
       ctx.restore();
     };
     if (f.prompt && Math.abs(f.x1 - this.camOffset - this.W * .5) <= this.W * .52) {
@@ -6175,18 +6198,38 @@ Object.assign(RunnerEngine.prototype, {
       ctx.textAlign = 'center'; ctx.fillText(f.prompt, px, py);
       ctx.restore();
     }
-    board(f.x0 + 72*k, this.groundY, f.modelPair ? f.modelPair : f.modelSound, f.modelWord);
-    board(f.x1, this.groundY, '👂', f.cueWord);
+    if (f.modelWord) board(f.x0 + 72*k, this.groundY, f.modelPair || f.modelSound, f.modelWord);
+    if (f.cueWord) {
+      if (f.trail) {
+        const word = this.stage.words.find(w => w.word === f.cueWord);
+        const cue = f.cueMode === 'blend' && word
+          ? PHONICS_DATA.getRunnerCoinTiles(word).map(t => t.label).join(' · ') : f.cueWord;
+        board(f.x1, this.groundY, cue);
+      } else board(f.x1, this.groundY, '👂', f.cueWord);
+    }
     // Put the direction boards just before the ledge, not halfway over
     // it: at phone width the child sees both letters before jump time.
-    board(f.from - 49*k, this.groundY - f.up, f.upper, null, true);
-    board(f.from - 49*k, this.groundY, f.lower);
+    board(f.from - 49*k, this.groundY - f.up, f.upper || '↑', null, true);
+    board(f.from - 49*k, this.groundY, f.lower || '→');
     // A small nook at the end of the upper path; no currency or power
     // advantage. The sprout wakes even when Reduced Motion skips the pop.
-    const sx = f.to - 115*k - this.camOffset, base = this.groundY - f.up;
+    const sx = (f.trail ? f.x + 22*k : f.to - 115*k) - this.camOffset;
+    const base = this.groundY - (f.revealUp || f.up);
     if (sx < -60*k || sx > this.W + 60*k) return;
     ctx.save();
     ctx.translate(sx, base);
+    if (f.trail) {
+      ctx.strokeStyle = '#5b3c24'; ctx.lineWidth = Math.max(2, 3*k);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -48*k); ctx.stroke();
+      ctx.fillStyle = f.revealed ? '#8ad66a' : '#f1c15e';
+      ctx.beginPath(); ctx.moveTo(0, -47*k); ctx.lineTo(27*k, -38*k); ctx.lineTo(0, -27*k); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      if (f.revealed) {
+        ctx.fillStyle = '#173820'; ctx.font = `700 ${Math.max(12, 15*k)}px Andika, system-ui`;
+        ctx.fillText('✓', 3*k, -33*k);
+      }
+      ctx.restore(); return;
+    }
     ctx.fillStyle = '#2f5236';
     ctx.beginPath(); ctx.roundRect(-43*k, -49*k, 86*k, 49*k, [24*k,24*k,5*k,5*k]); ctx.fill();
     if (f.revealed) {

@@ -128,13 +128,14 @@ function serve(root) {
     if (forest) {
       await page.evaluate(mark => {
         const g = _slashGameInstance, r = g.runner, p = r.player, f = r.soundFork;
-        if (!f) throw new Error('Select a World 1 practice stage for the route preview.');
-        const x = mark === 'reveal' ? f.to - 192 * p.k
+        if (!f) throw new Error('Select a campaign stage with a replay trail.');
+        const x = mark === 'reveal' ? (f.trail ? f.x + 15 * p.k : f.to - 192 * p.k)
           : mark === 'challenge' ? 2050 * p.k : f.from - 108 * p.k;
         r.camOffset = Math.max(0, x - r.W * .28);
         r._setDown(x - p.w / 2);
         if (mark === 'reveal') {
-          const ledge = r.platforms.find(q => q.worldX === f.from);
+          const ledge = f.trail ? r.platforms.filter(q => q.trailStep != null).at(-1)
+            : r.platforms.find(q => q.worldX === f.from);
           p._standingOn = ledge;
           p.y = ledge.worldY - p.h;
           r.update(1 / 60);

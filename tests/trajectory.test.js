@@ -191,3 +191,22 @@ test('every raft\'s trip touches both banks within a real jump', () => {
   }
   assert.ok(rafts > 0);
 });
+
+test('the new replay trails are reachable without a power-up or a word boost', () => {
+  for (const [id, L] of Object.entries(STAGE_LAYOUTS)) {
+    const trail = (L.platforms || []).filter(p => p.trailStep != null)
+      .sort((a, b) => a.trailStep - b.trailStep);
+    if (!trail.length) continue;
+    const first = trail[0];
+    assert.ok(!L.pits.some(p => first.x - 100 >= p.x && first.x - 100 < p.x + p.w),
+      `stage ${id}: a safe takeoff before the first perch`);
+    assert.ok(first.up <= APEX * 0.78, `stage ${id}: first perch within a normal jump`);
+    for (let i = 1; i < trail.length; i++) {
+      const prev = trail[i - 1], next = trail[i];
+      const gap = next.x - prev.x - prev.w;
+      const reach = reachAt(JUMP, next.up - prev.up);
+      assert.ok(reach !== null && gap <= reach * 0.8, `stage ${id}: perch ${i} is reachable without a boost`);
+    }
+    assert.ok(L.soundFork.to < L.flag, `stage ${id}: rejoins before the finish`);
+  }
+});

@@ -40,6 +40,9 @@
   /** Frames the hurt and swing poses are held — long enough to actually see. */
   const HURT_POSE_FRAMES = 34;
   const SWING_POSE_FRAMES = 16;
+  const STORM_FRAMES = 40;      // presentation only; does not delay the next action
+  const STORM_WINDUP = 9;
+  const STORM_RECOVER = 24;
   const CHIP_DAMAGE = 8;        // what a second miss costs the player
   const BOSS_PHASE_2 = 0.55;
   const BOSS_PHASE_3 = 0.25;
@@ -491,13 +494,13 @@
       this._charge = 0;
       const dmg = Math.round(this.bossMaxHp * 0.16) + this._streak * 6;
       this.score += dmg * 4;
-      this._specialFx = 40;
+      this._specialFx = STORM_FRAMES;
       const usableDamage = this._lessonBlocks ? Math.min(dmg, Math.max(0, this.bossHp - 1)) : dmg;
-      if (usableDamage > 0) this._hit('boss', usableDamage, { crit: true });
+      if (usableDamage > 0) this._hit('boss', usableDamage, { crit: true, storm: true });
       // In a review block a charged special also restores a little health:
       // collecting sounds is still useful without skipping a required skill.
       if (this._lessonBlocks) this.rikuHp = Math.min(this.rikuMaxHp, this.rikuHp + 12);
-      this._showBanner(this._lessonBlocks ? 'RICE STORM! KEEP GOING!' : 'RICE STORM!', '#FF7043');
+      this._showBanner('RICE STORM!', '#FFE5A2', 'storm');
       this.audio?.sfxStarPower?.();
       this.audio?.sfxBossHit?.();
       if (this.bossHp <= 0) this._endRound(true);
@@ -529,11 +532,11 @@
 
       if (who === 'boss') {
         this.bossHp = Math.max(0, this.bossHp - amount);
-        this._bossFlash = 1;
+        this._bossFlash = opts.storm ? 0 : 1;
         // Riku swings when the boss takes damage — landing a hit gets a
         // picture, not just a number leaving the other guy.
         if (this._rikuHurtHold <= 0) this._rikuSwingHold = SWING_POSE_FRAMES;
-        this._bossKnock = 10 + weight * 22;
+        this._bossKnock = opts.storm && root.REDUCED_MOTION ? 0 : 10 + weight * 22;
         this._bossShake = 12 + weight * 20;
       } else {
         this.rikuHp = Math.max(0, this.rikuHp - amount);
@@ -547,7 +550,8 @@
       // Hit-stop: the frames where nothing moves are what make an impact
       // feel like it landed. Kept short so play never feels sluggish.
       this._freeze = Math.max(this._freeze, Math.round(3 + weight * 7));
-      this._flash = Math.max(this._flash, 0.18 + weight * 0.35);
+      // Rice Storm has a local blade and impact cue; no white arena flash.
+      if (!opts.storm) this._flash = Math.max(this._flash, 0.18 + weight * 0.35);
 
       const spot = who === 'boss' ? L.boss : L.riku;
       this._floaters.push({
@@ -562,11 +566,11 @@
         tone: who === 'boss' ? 'dmg' : 'hurt',
         crit: !!opts.crit,
       });
-      if (!root.REDUCED_MOTION) this._burst({ x: spot.x, y: spot.y - spot.size * 0.5 });
+      if (!opts.storm && !root.REDUCED_MOTION) this._burst({ x: spot.x, y: spot.y - spot.size * 0.5 });
     }
 
-    _showBanner(text, color) {
-      this._banner = { text, color, age: 0, life: 70 };
+    _showBanner(text, color, style = null) {
+      this._banner = { text, color, style, age: 0, life: 70 };
     }
 
     /** Shatter shards where a sound was cut. Density follows the quality tier. */
@@ -813,6 +817,8 @@
       const ctx = this.ctx;
       const L = this._layout();
       this._drawArena(ctx, L);
+      // Below the answer runes: a charged hit never obscures a sound choice.
+      if (this._specialFx > 0) this._drawSpecial(ctx, L);
       if (this.state === 'duel' && this._round && this._pattern) {
         this._pattern.draw(this._round, ctx,
           { ...L, relaxed: this.relaxed, phase: this._bossPhase, age: this._age });
@@ -821,7 +827,6 @@
       if (this.state === 'boss-defeated') this._drawVictory(ctx, L);
       this._drawShards(ctx);
       this._drawSlashes(ctx);
-      if (this._specialFx > 0) this._drawSpecial(ctx, L);
       this._drawFloaters(ctx);
       this._drawHud(ctx, L);
       this._drawCharge(ctx, L);
@@ -1013,6 +1018,12 @@
     _resolveRikuSpriteKey() {
       if (this.state === 'boss-defeated' && this.sprites['riku-victory']?.naturalWidth) return 'riku-victory';
       if (this._rikuHurtHold > 0 && this.sprites['riku-hurt']) return 'riku-hurt';
+      if (this._specialFx > 0) {
+        const frame = STORM_FRAMES - this._specialFx;
+        const pose = root.REDUCED_MOTION || (frame >= STORM_WINDUP && frame < STORM_RECOVER)
+          ? 'riku-strike' : frame < STORM_WINDUP ? 'riku-windup' : 'riku-recover';
+        if (this.sprites[pose]?.complete && this.sprites[pose].naturalWidth > 0) return pose;
+      }
       if (this._rikuSwingHold > 0) {
         const strike = this.sprites['riku-strike'];
         if (strike?.complete && strike.naturalWidth > 0) {
@@ -1071,17 +1082,68 @@
     }
 
     _drawSpecial(ctx, L) {
-      const t = 1 - this._specialFx / 40;
-      ctx.save();
-      ctx.globalAlpha = (1 - t) * 0.9;
-      ctx.strokeStyle = '#FFD54F';
-      ctx.lineWidth = 10 * (1 - t) + 2;
-      for (let i = 0; i < 5; i++) {
-        const y = L.field.y + L.field.h * (i / 4);
+      const age = STORM_FRAMES - this._specialFx;
+      const calm = !!root.REDUCED_MOTION;
+      const low = !!root.LOW_FX;
+      const scale = Math.max(0.55, Math.min(1.6, L.riku.size / 112));
+      const near = L.riku.x + L.riku.size * 0.25;
+      const far = L.boss.x - L.boss.size * 0.13;
+      const y = L.floorY - L.riku.size * 0.44;
+      const impactY = L.floorY - L.boss.size * 0.46;
+      // Draw a handful of almond-shaped grains. Deterministic positions keep
+      // the motion continuous without new particles, textures, or randomness.
+      const grain = (x, yy, size, angle) => {
         ctx.beginPath();
-        ctx.moveTo(L.riku.x, y - 40 + t * 60);
-        ctx.lineTo(L.boss.x, y + 40 - t * 60);
+        ctx.ellipse(x, yy, size * scale, size * scale * 0.38, angle, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      ctx.save();
+      if (age < STORM_WINDUP && !calm) {
+        const charge = age / STORM_WINDUP;
+        const radius = (1.9 - 0.8 * charge) * 22 * scale;
+        ctx.globalAlpha = 0.58 + 0.22 * charge;
+        ctx.strokeStyle = '#302222';
+        ctx.lineWidth = 5 * scale;
+        ctx.beginPath();
+        ctx.ellipse(near, y, radius, radius * 0.68, -0.42, -0.4, 4.8);
         ctx.stroke();
+        ctx.fillStyle = '#FFF2C0';
+        for (let i = 0; i < (low ? 5 : 10); i++) {
+          const angle = i * 2.4 + charge * 1.35;
+          grain(near + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.7, 3.7, angle);
+        }
+      } else {
+        const travel = calm ? 1 : Math.min(1, (age - STORM_WINDUP) / 13);
+        const fade = 1 - Math.max(0, (age - STORM_RECOVER) / (STORM_FRAMES - STORM_RECOVER));
+        const tipX = near + (far - near) * (1 - (1 - travel) ** 2);
+        const tipY = y + (impactY - y) * travel;
+        // A tapered ink edge with a gold brush stroke, from sword to boss.
+        const sweep = (lift, width, colour, alpha) => {
+          const reach = tipX - near;
+          ctx.globalAlpha = alpha * fade;
+          ctx.fillStyle = colour;
+          ctx.beginPath();
+          ctx.moveTo(near, y + width * 0.38);
+          ctx.bezierCurveTo(near + reach * 0.22, y - lift * 0.77,
+                           near + reach * 0.72, tipY - lift, tipX, tipY);
+          ctx.bezierCurveTo(near + reach * 0.70, tipY - lift + width * 1.2,
+                           near + reach * 0.21, y - lift * 0.77 + width, near, y + width * 0.38);
+          ctx.fill();
+        };
+        sweep(53 * scale, 20 * scale, '#382522', 0.82);
+        sweep(49 * scale, 12 * scale, '#F3AC47', 0.97);
+        sweep(47 * scale, 4 * scale, '#FFF0B0', 0.9);
+        if (!calm && !low) sweep(-24 * scale, 7 * scale, '#F6C477', 0.55);
+        if (travel >= 0.80) {
+          const outward = calm ? 0 : Math.max(0, (age - 19) / 21);
+          ctx.globalAlpha = fade * (0.88 - outward * 0.35);
+          ctx.fillStyle = '#FFF1C7';
+          for (let i = 0; i < (calm || low ? 5 : 12); i++) {
+            const angle = Math.PI + i * 2.4;
+            const radius = (14 + (i % 4) * 6 + outward * (32 + i * 3)) * scale;
+            grain(far + Math.cos(angle) * radius, impactY + Math.sin(angle) * radius * 0.67, 3.7, angle);
+          }
+        }
       }
       ctx.restore();
     }
@@ -1122,6 +1184,30 @@
       const t = b.age / b.life;
       const pop = t < 0.2 ? t / 0.2 : 1;
       ctx.save();
+      if (b.style === 'storm') {
+        ctx.globalAlpha = Math.min(1, t * 14 + 0.42, (1 - t) * 2.7);
+        const y = Math.min(L.floorY - 0.79 * L.riku.size, L.field.y + L.field.h + 27);
+        ctx.translate(L.W / 2, y);
+        const w = Math.min(171, L.W * 0.46), h = 13;
+        ctx.fillStyle = '#302623';
+        ctx.strokeStyle = '#D79D55';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2 + 8, -h);
+        ctx.lineTo(w / 2, -h);
+        ctx.lineTo(w / 2 - 8, h);
+        ctx.lineTo(-w / 2, h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '900 17px "Nunito", system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = b.color;
+        ctx.fillText(b.text, 0, 1);
+        ctx.restore();
+        return;
+      }
       ctx.globalAlpha = Math.min(1, (1 - t) * 2.2);
       ctx.translate(L.W / 2, L.field.y + L.field.h + 40);
       ctx.scale(0.75 + pop * 0.35, 0.75 + pop * 0.35);
