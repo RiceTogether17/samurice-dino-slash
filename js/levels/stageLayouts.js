@@ -605,4 +605,11 @@ const STAGE_LAYOUTS = {
     .done(),
 };
 
+// Give each practice course a quiet, flat clearing for its final choice.
+for (const [id, layout] of Object.entries(STAGE_LAYOUTS)) {
+  if (Number(id) % 5 === 0) continue; // no rerun of teaching at the boss gate
+  layout.soundGate = { x: layout.flag + 130 };
+  layout.flag += 470;
+  layout.length += 470;
+}
 window.STAGE_LAYOUTS = STAGE_LAYOUTS;

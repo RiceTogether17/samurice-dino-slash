@@ -62,6 +62,10 @@ const SLASH_SPRITES = {
   'question-block-used': 'assets/scenery/question-block-used.webp',
   'goal-banner': 'assets/scenery/goal-banner.webp',
   'torii-gate': 'assets/scenery/torii-gate.webp',
+  'gate-sign': 'assets/scenery/gate-sign.webp',
+  'secret-scroll': 'assets/items/secret-scroll.webp',
+  'endless-spikes': 'assets/scenery/endless-spikes.webp',
+  'endless-gate': 'assets/scenery/endless-gate.webp',
   'bamboo-wall': 'assets/scenery/bamboo-wall.webp',
   'bamboo-fallen': 'assets/scenery/bamboo-fallen.webp',
   'riceball-step': 'assets/scenery/riceball-step.webp',
@@ -1408,6 +1412,8 @@ class SlashGame {
     if (el) el.classList.remove('hidden');
   }
   _hideDpad() {
+    const hear = document.getElementById("hearRunnerGate");
+    if (hear) hear.hidden = true;
     const el = document.getElementById('runnerControls');
     if (el) el.classList.add('hidden');
   }
@@ -2167,7 +2173,13 @@ class SlashGame {
       ctx.fillStyle = summary.unlocked ? stage.accentColor : '#56606C';
       ctx.beginPath(); ctx.roundRect(r.x + 12, cy - 17, 34, 34, 10); ctx.fill();
       UI.text(ctx, stage.isBoss ? '★' : String(i + 1).padStart(2, '0'), r.x + 29, cy, 30, 15, '#101921', 'center');
-      const tx = r.x + 58, tw = r.w - 148;
+      const secret = this.progress.hasSecret?.(id);
+      if (secret) {
+        const art = this.sprites['secret-scroll'], x = r.x + 48, y = cy - 11;
+        if (art?.complete && art.naturalWidth) ctx.drawImage(art, x, y, 22, 22);
+        else UI.text(ctx, '📜', x + 11, cy, 22, 15, UI.THEME.gold, 'center');
+      }
+      const tx = r.x + (secret ? 75 : 58), tw = r.w - (secret ? 165 : 148);
       UI.text(ctx, stage.name, tx, cy - (rowH >= 52 ? 10 : 6), tw, 15, UI.THEME.rice);
       const previous = PHONICS_DATA.getStage(id - 1);
       const subtitle = summary.unlocked
@@ -2261,6 +2273,9 @@ class SlashGame {
       const speedFeel = Math.min(1, Math.abs(this.runner.player?.vx || 0) / 7);
       this.audio.setMusicIntensity?.(Math.max(urgency, speedFeel * 0.8));
     }
+    const gate = this.runner.soundGate, hear = document.getElementById('hearRunnerGate');
+    if (hear) hear.hidden = this.runner.done || this.runner._paused || !gate || !['hold', 'pick', 'bounce'].includes(gate.state);
+    if (hear && !hear.onclick) hear.onclick = () => this.runner?._gateSpeak();
     if (!this.runner.done) return;
     if (this.runner.outcome === 'flag') {
       this._captureBossCheckpoint();

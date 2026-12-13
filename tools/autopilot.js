@@ -205,6 +205,16 @@ function playStage([stage, policy, seed, maxFrames]) {
         }
       }
     }
+    const gate = r.soundGate;
+    r.keys.left = false;
+    if (gate && ['sighted', 'clumsy', 'rhythm'].includes(policy)) {
+      if (gate.state === 'hold' || gate.state === 'bounce') r.keys.right = false;
+      if (gate.state === 'pick') {
+        const attempt = policy === 'rhythm' && gate.misses === 0 ? seed % 2 : gate.correct;
+        r.keys.left = attempt === 0;
+        r.keys.right = attempt === 1;
+      }
+    }
     r.update(1 / 60);
     f++;
   }

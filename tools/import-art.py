@@ -83,6 +83,10 @@ JOBS = {
     'water-strip.webp':      ('assets/scenery/water-strip.webp', 'hstrip', 320),
     'lava-strip.webp':       ('assets/scenery/lava-strip.webp', 'hstrip', 320),
     # Objects
+    'gate-sign.webp': ('assets/scenery/gate-sign.webp', 'sprite', (240, 160)),
+    'secret-scroll.webp': ('assets/items/secret-scroll.webp', 'sprite', (96, 96)),
+    'endless-spikes.webp': ('assets/scenery/endless-spikes.webp', 'hstrip', 92),
+    'endless-gate.webp': ('assets/scenery/endless-gate.webp', 'sprite', (240, 240)),
     'question-block.webp':      ('assets/scenery/question-block.webp', 'sprite', (192, 192)),
     'question-block-used.webp': ('assets/scenery/question-block-used.webp', 'sprite', (192, 192)),
     'goal-banner.webp':      ('assets/scenery/goal-banner.webp', 'sprite', (384, 384)),

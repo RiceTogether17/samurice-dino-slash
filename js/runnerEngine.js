@@ -2383,6 +2383,69 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 // same item lists the generator returns, then places the stage's
 // words into the layout's word slots.
 // ─────────────────────────────────────────────────────────────
+// The same stage skill is practised once more without awarding mastery.
+function makeSoundGateQuestion(stage, data) {
+  const words = stage.words, skill = stage.activities?.[0];
+  if (!words?.length) return null;
+  const ordered = words.slice(stage.id % words.length).concat(words.slice(0, stage.id % words.length));
+  const display = text => String(text).replaceAll('_', '-');
+  const choices = (target, answer, wrong, prompt, voice, hint, sounds = []) => {
+    if (!answer || !wrong || answer === wrong) return null;
+    const correct = stage.id % 2;
+    return { target: target.word, labels: correct ? [wrong, answer] : [answer, wrong],
+      correct, prompt, voice, hint, sounds, skill };
+  };
+  const index = (len, s) => s === 'first' ? 0 : s === 'last' ? len - 1 : Math.floor(len / 2);
+  const rime = word => word.slice(Math.max(0, word.search(/[aeiou]/)));
+  for (const word of ordered) {
+    const another = ordered.find(w => w.word !== word.word);
+    if (!another) continue;
+    if (['first', 'middle', 'last'].includes(skill)) {
+      const place = w => {
+        const tiles = data.getRunnerCoinTiles(w);
+        return tiles[index(tiles.length, skill)];
+      };
+      const tile = place(word);
+      const other = ordered.find(w => place(w)?.label !== tile?.label && place(w)?.sound !== tile?.sound);
+      if (tile && other) return choices(word, display(tile.label), display(place(other).label),
+        `Find the ${skill} sound.`, `What is the ${skill} sound in ${word.word}?`,
+        `Say it slowly. Listen to the ${skill} sound.`);
+    } else if (skill === 'rhyme') {
+      const yes = ordered.find(w => w !== word && rime(w.word) === rime(word.word));
+      const no = ordered.find(w => rime(w.word) !== rime(word.word));
+      if (yes && no) return choices(yes, yes.word, no.word, 'Which word rhymes?',
+        `Which word rhymes with ${word.word}?`, 'Say both words. Listen to the ends.');
+    } else if (skill === 'vowel-pattern') {
+      const spelling = word.vowelPattern?.text;
+      if (!spelling) continue;
+      const no = ordered.find(w => w.vowelPattern?.text && w.vowelPattern.text !== spelling);
+      const alternative = no?.vowelPattern.text || (spelling === 'a_e' ? 'i_e' : 'a_e');
+      return choices(word, display(spelling), display(alternative),
+        `Find the vowel spelling in ${word.word}.`, `Which letters make the vowel sound in ${word.word}?`,
+        'Look for the letters that work together in the word.');
+    } else if (skill === 'syllable-split') {
+      const beats = word.phonemes.length;
+      return choices(word, `${beats} syllables`, `${beats === 2 ? 3 : 2} syllables`,
+        'Count the syllables.', `How many syllables in ${word.word}?`, 'Clap once for each beat you hear.');
+    } else if (skill === 'compound-split') {
+      return choices(word, word.phonemes.join(' + '), another.phonemes.join(' + '),
+        'Find the two smaller words.', `Which two smaller words make ${word.word}?`,
+        'Listen for a whole word at the start and another at the end.');
+    } else if (skill === 'segment-it') {
+      const tiles = w => data.getRunnerCoinTiles(w).map(t => display(t.label)).join(' · ');
+      return choices(word, tiles(word), tiles(another), 'Find the separate sounds.',
+        `Which sign shows the sounds in ${word.word}?`, 'Say the word slowly, one sound at a time.');
+    } else if (skill === 'sight-word') {
+      return choices(word, word.word, another.word, 'Find the word Giri says.',
+        `Which gate says ${word.word}?`, 'Look closely at the whole word.');
+    } else {
+      return choices(word, word.word, another.word, 'Blend the sounds.',
+        '', 'Say the sounds together, without stopping.', data.soundsOf(word));
+    }
+  }
+  return null;
+}
+
 function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   const groundY = canvasH - groundHeight(canvasH);
   // Layouts are written at a 520px-tall screen. Riku, the dinos and the
@@ -2408,7 +2471,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     springs: [], checkpoint: null,
     shellDinos: [], spinyDinos: [], bombMinions: [],
     pits: (layout.pits || []).map(p => ({ ...p })),
-    terrain: (layout.terrain || []).map(t => ({ ...t })),
+    terrain: (layout.terrain || []).map((t, layoutId) => ({ ...t, layoutId })),
     // Thorny branches hanging from above: pass under them by NOT jumping.
     thorns: (layout.thorns || []).map(t => ({ up: 0, ...t })),
   };
@@ -2494,6 +2557,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   }
   if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, sp('checkpoint-flag'));
   items.flag = new EndFlag(layout.flag, groundY);
+  items.soundGate = !stageData.isBoss ? layout.soundGate : null;
   items.totalWidth = layout.length;
   items.secret = layout.secret ? { ...layout.secret } : null;
   items.chambers = (layout.chambers || []).map(c => ({ ...c }));
@@ -2560,6 +2624,11 @@ class RunnerEngine {
     this._bossGate        = !!level.bossGate;          // boss arrives in-world
     this._giriOn          = !!level.giri && (typeof Settings === 'undefined' || Settings.giri());
     this._bambooPush      = 0;
+    this._cutBambooIds = new Set();
+    const challenge = level.soundGate && typeof PHONICS_DATA !== 'undefined'
+      && makeSoundGateQuestion(stageData, PHONICS_DATA);
+    this.soundGate = challenge ? { ...challenge, x: level.soundGate.x, state: 'approach', misses: 0 } : null;
+    this._gateAudioSeq = 0;
     this._checkpointWorldX = null;  // set when checkpoint is activated
     this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
@@ -2715,6 +2784,7 @@ class RunnerEngine {
     document.removeEventListener('keyup',   this._ku);
     if (this._dpadAbort) { this._dpadAbort.abort(); this._dpadAbort = null; }
     if (this._swipeAbort) { this._swipeAbort.abort(); this._swipeAbort = null; }
+    this._gateAudioSeq++;
   }
 
   // ── Update ───────────────────────────────────────────────────
@@ -2736,9 +2806,12 @@ class RunnerEngine {
     else if (this._stompComboTimer === 0) { this._stompCombo = 0; this._stompComboTimer = -1; }
 
     this.player.applyInput(this.keys, this.levelW);
+    this._updateSoundGate();
 
     const pinX = Math.round(this.W * R_PLAYER_SCR);
-    this.camOffset = Math.max(0, Math.min(this.player.worldX - pinX, this.levelW - this.W));
+    const centred = this.soundGate && ['hold', 'pick', 'bounce'].includes(this.soundGate.state);
+    const desired = centred ? this.soundGate.x - this.W / 2 : this.player.worldX - pinX;
+    this.camOffset = Math.max(0, Math.min(desired, this.levelW - this.W));
     this.player.screenX = this.player.worldX - this.camOffset;
 
     const spd = Math.abs(this.player.vx);
@@ -2748,7 +2821,7 @@ class RunnerEngine {
 
     // Timer
     this._timeTick++;
-    if (!this._relaxedMode) {
+    if (!this._relaxedMode && !centred) {
       if (this._timeTick >= 60) { this._timeTick = 0; this.timeLeft--; }
       if (this.timeLeft <= 0) { this._end('timeout'); return; }
     }
@@ -3078,7 +3151,7 @@ class RunnerEngine {
 
     // Flag
     this.flag.updateScreen(this.camOffset);
-    if (this.flag.check(this.player)) {
+    if ((!this.soundGate || this.soundGate.state === 'solved') && this.flag.check(this.player)) {
       if (this._bossGate) {
         // The arrival owns the screen: no stale tip or Giri line over it.
         this._gateIntro = { age: 0 }; this.player.vx *= 0.5; this._tip = null; this._giri = null;
@@ -3143,7 +3216,23 @@ class RunnerEngine {
   adoptRun(old) {
     const s = this.H / old._builtH;
     for (const k of ['score', 'lives', 'timeLeft', 'pitFalls', 'secretFound',
-                     '_age', '_timeTick', '_paused', '_bambooPush']) this[k] = old[k];
+                     '_age', '_timeTick', '_paused', '_bambooPush', 'bambooCut', 'timberFelled']) this[k] = old[k];
+    this._cutBambooIds = new Set(old._cutBambooIds);
+    for (const t of [...this.terrain]) {
+      if (!t.bamboo) continue;
+      if (this._cutBambooIds.has(t.layoutId)) {
+        if (t.fells) this._fell(t, true);
+        else this.terrain.splice(this.terrain.indexOf(t), 1);
+      } else {
+        const previous = old.terrain.find(o => o.layoutId === t.layoutId);
+        if (previous?._felling != null) t._felling = previous._felling;
+      }
+    }
+    if (this.soundGate && old.soundGate) {
+      this.soundGate.misses = old.soundGate.misses;
+      this.soundGate.state = old.soundGate.state === 'solved' ? 'solved'
+        : old.soundGate.state === 'approach' ? 'approach' : 'hold';
+    }
     this.collectedPhonemes = old.collectedPhonemes.slice();
     this.collectedCoinIds  = new Set(old.collectedCoinIds);
     this.completedWords    = old.completedWords.slice();
@@ -3175,6 +3264,8 @@ class RunnerEngine {
       if (!hit) break;
       x = hit.x - p.w - 30;
     }
+    const g = this.soundGate;
+    if (g?.state === 'hold') x = g.x - p.w / 2;
     this._setDown(Math.max(0, x));
   }
 
@@ -3251,6 +3342,7 @@ class RunnerEngine {
       if (!t.bamboo || !meets(r, { x: t.x, y: this.groundY - t.up, w: t.w, h: t.up })) continue;
       if (t.fells) { this._startFell(t); continue; }
       this.terrain.splice(i, 1);           // the same array the player walks on
+      if (t.layoutId != null) this._cutBambooIds.add(t.layoutId);
       (this._fallenBamboo ||= []).push({ ...t, age: 0 });
       this._screenShake = Math.max(this._screenShake, 8);
       this.bambooCut = (this.bambooCut || 0) + 1;
@@ -3609,7 +3701,8 @@ class RunnerEngine {
     // Flying enemies
     for (let i = 0; i < this.flyingEnemies.length; i++) this.flyingEnemies[i].draw(ctx);
 
-    // Flag
+    // Flag and one low-pressure phonics decision.
+    this._drawSoundGate(ctx);
     if (this.flag.sx < this.W + 100 && this.flag.sx > -100) {
       if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY, this.sprites, this.player.k || 1);
     }
@@ -5748,6 +5841,13 @@ class EndlessRunnerEngine {
 
   _drawSpike(ctx, s, zone) {
     const { screenX, y, w, h } = s;
+    const art = this.sprites?.['endless-spikes'];
+    if (artReady(art)) {
+      // Repeat whole seam-matched tiles; use the same spike footprint.
+      const tiles = Math.max(1, Math.round(w / (h * art.naturalWidth / art.naturalHeight)));
+      for (let i = 0; i < tiles; i++) ctx.drawImage(art, screenX + i * w / tiles, y, w / tiles, h);
+      return;
+    }
     ctx.fillStyle = '#666';
     const numSpikes = Math.ceil(w / 14);
     const sw = w / numSpikes;
@@ -5771,6 +5871,11 @@ class EndlessRunnerEngine {
 
   _drawGate(ctx, g) {
     const { screenX, y, w, h } = g;
+    const art = this.sprites?.['endless-gate'];
+    if (artReady(art)) {
+      ctx.drawImage(art, screenX, y, w, h);
+      return;
+    }
     const t = this._age;
     // Gate pillar left and right
     ctx.fillStyle = '#228822';
@@ -5985,6 +6090,121 @@ const R_GATE_INTRO  = 170;   // frames of the boss's arrival before the fight
 const R_GIRI_SHOW   = 260;   // frames a Giri line stays up
 
 Object.assign(RunnerEngine.prototype, {
+  _gateWidth() { return Math.min(this.W * 0.28, 112 * this.player.k); },
+  _gateSpeak() {
+    const gate = this.soundGate;
+    if (!gate || !this.audio || this._paused) return;
+    const seq = ++this._gateAudioSeq;
+    if (gate.sounds.length) {
+      gate.sounds.forEach((sound, i) => setTimeout(() => {
+        if (this._gateAudioSeq === seq && !this.done && !this._paused) this.audio.playPhoneme?.(sound);
+      }, i * 460));
+    } else this.audio.speak?.(gate.voice);
+  },
+  _gatePlace(center) {
+    const p = this.player;
+    p.worldX = center - p.w / 2;
+    p.y = this.groundY - p.h;
+    p.vx = p.vy = 0;
+    p.onGround = true;
+    p._standingOn = p._inPit = null;
+    p._holdingJump = false;
+  },
+  _updateSoundGate() {
+    const gate = this.soundGate;
+    if (!gate || gate.state === 'solved') return;
+    const p = this.player, center = p.worldX + p.w / 2;
+    if (gate.state === 'approach') {
+      if (center < gate.x) return;
+      gate.state = 'hold';
+      this._gatePlace(gate.x);
+      this._gateSpeak();
+      return;
+    }
+    if (gate.state === 'bounce') {
+      const step = Math.max(0, --gate.bounce / 11);
+      this._gatePlace(gate.x + this._gateWidth() * gate.bounceSide * step * step);
+      if (step === 0) gate.state = 'hold';
+      return;
+    }
+    if (gate.state === 'hold') {
+      this._gatePlace(gate.x);
+      if (!this.keys.left && !this.keys.right) gate.state = 'pick';
+      return;
+    }
+    const distance = center - gate.x;
+    if (Math.abs(distance) < this._gateWidth()) return;
+    const answer = distance < 0 ? 0 : 1;
+    if (answer !== gate.correct) {
+      gate.misses++;
+      gate.bounce = 11;
+      gate.bounceSide = distance < 0 ? -1 : 1;
+      gate.state = 'bounce';
+      this._gateAudioSeq++;
+      this.audio?.speak?.(gate.hint);
+      this._gatePlace(gate.x + this._gateWidth() * gate.bounceSide);
+      return;
+    }
+    gate.state = 'solved';
+    this._gateAudioSeq++;
+    this.audio?.sfxCheckpoint?.();
+    if (this.progress && typeof window !== 'undefined') {
+      window.Review?.shared().grade(gate.target, gate.misses === 0, { stage: this.stage.id, maxBox: 2 });
+    }
+  },
+  _drawSoundGate(ctx) {
+    const gate = this.soundGate;
+    if (!gate) return;
+    const cx = gate.x - this.camOffset;
+    if (cx < -this.W * .5 || cx > this.W * 1.5) return;
+    const gap = this._gateWidth(), w = gap * 1.3, h = w * 1.04, y = this.groundY - h;
+    const torii = this.sprites?.['torii-gate'], sign = this.sprites?.['gate-sign'];
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    gate.labels.forEach((label, i) => {
+      const x = cx + (i === 0 ? -gap : gap);
+      ctx.save();
+      if (gate.state === 'solved' && i === gate.correct) {
+        ctx.shadowColor = '#f9e491'; ctx.shadowBlur = 18;
+      }
+      if (artReady(torii)) ctx.drawImage(torii, x - w / 2, y, w, h);
+      else {
+        ctx.fillStyle = '#ae3d31';
+        ctx.fillRect(x - w * .36, y, w * .12, h);
+        ctx.fillRect(x + w * .24, y, w * .12, h);
+        ctx.fillRect(x - w * .5, y, w, h * .16);
+        ctx.fillRect(x - w * .4, y + h * .22, w * .8, h * .1);
+      }
+      ctx.restore();
+      const sy = y + h * .25, sh = Math.max(32, h * .38);
+      if (artReady(sign)) ctx.drawImage(sign, x - w * .42, sy, w * .84, sh);
+      else {
+        ctx.fillStyle = '#f9dda3';
+        ctx.beginPath(); ctx.roundRect(x - w * .42, sy, w * .84, sh, 5); ctx.fill();
+      }
+      ctx.fillStyle = '#301a12'; ctx.font = `700 ${Math.min(22, Math.max(13, w * .2))}px Andika, sans-serif`;
+      ctx.fillText(label, x, sy + sh * .61, w * .73);
+    });
+    if (['hold', 'pick', 'bounce'].includes(gate.state)) {
+      const gy = Math.max(this.H * .25, y - Math.min(76, this.H * .15));
+      const giri = this.sprites?.giri;
+      if (artReady(giri)) {
+        const s = Math.min(70, w * .69);
+        ctx.drawImage(giri, cx - s / 2, gy - s - 12, s, s);
+      }
+      const label = gate.misses ? gate.hint : gate.prompt;
+      const width = Math.min(this.W - 24, 530);
+      ctx.fillStyle = '#382817f4';
+      ctx.beginPath(); ctx.roundRect(cx - width / 2, gy, width, 49, 10); ctx.fill();
+      ctx.fillStyle = '#fff6da';
+      ctx.font = '700 16px Andika, system-ui';
+      ctx.fillText(label, cx, gy + 15, width - 18);
+      ctx.font = '700 12px system-ui';
+      ctx.fillText('Walk left or right through a gate', cx, gy + 35, width - 18);
+    }
+    ctx.restore();
+  },
+
   // Cut: the stalk stays a wall while it topples, so Riku cannot walk into
   // the gap before the bridge is there.
   _startFell(t) {
@@ -5996,7 +6216,7 @@ Object.assign(RunnerEngine.prototype, {
     this.audio?.sfxGroundPound?.();
   },
 
-  _fell(t) {
+  _fell(t, restoring = false) {
     const i = this.terrain.indexOf(t);
     if (i >= 0) this.terrain.splice(i, 1);
     // The bridge is the hidden platform that starts at the stalk's foot.
@@ -6004,6 +6224,8 @@ Object.assign(RunnerEngine.prototype, {
       .filter(q => q.felled && q.hidden && q.worldX >= t.x - t.w && q.worldX <= t.x + t.w * 2)
       .sort((a, b) => Math.abs(a.worldX - t.x) - Math.abs(b.worldX - t.x))[0];
     if (bridge) { bridge.hidden = false; bridge.broken = false; }
+    if (t.layoutId != null) this._cutBambooIds.add(t.layoutId);
+    if (restoring) return;
     this.timberFelled = (this.timberFelled || 0) + 1;
     this._screenShake = Math.max(this._screenShake, 16);
     for (let n = 0; n < 8 && bridge; n++) {

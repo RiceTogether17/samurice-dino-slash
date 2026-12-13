@@ -15,7 +15,7 @@ function load(stored) {
   const sb = loadScript('js/core/settings.js', { capture: ['Settings'] });
   if (stored != null) sb.localStorage.setItem('samurice_relaxed', stored);
   const eng = loadScript('js/runnerEngine.js', {
-    capture: ['RunnerEngine', 'EndlessRunnerEngine', 'R_GROUND_H'],
+    capture: ['RunnerEngine', 'EndlessRunnerEngine', 'R_GROUND_H', 'makeSoundGateQuestion'],
     STAGE_LAYOUTS, ArrayOps, Input, PHONICS_DATA, Settings: sb.Settings,
     document: { addEventListener: noop, removeEventListener: noop, createElement: () => ({ getContext: () => ({}) }) },
     AbortController: class { constructor() { this.signal = {}; } abort() {} },
@@ -133,4 +133,57 @@ test('a caught coin says its sound, not its letters (cake: c · long a · k)', (
   const e = new RunnerEngine(canvas, stage(16), {}, null, 900, 520, {}, null);
   const cake = e.coins.filter(c => c.word === 'cake').map(c => c.sound).join(' ');
   assert.equal(cake, 'c long_a k');
+});
+
+test('all 24 practice courses have one curriculum-matched sound gate', () => {
+  const { RunnerEngine, makeSoundGateQuestion } = load(null);
+  for (const s of PHONICS_DATA.stageList) {
+    const e = new RunnerEngine(canvas, s, {}, null, 390, 844, {}, null);
+    if (s.isBoss) { assert.equal(e.soundGate, null); continue; }
+    assert.ok(e.soundGate, 'stage ' + s.id);
+    assert.equal(e.soundGate.skill, s.activities[0]);
+    assert.notEqual(e.soundGate.labels[0], e.soundGate.labels[1]);
+    assert.ok(e.soundGate.x < e.flag.worldX);
+    assert.ok(makeSoundGateQuestion(s, PHONICS_DATA));
+  }
+});
+
+test('the wrong gate sends Riku back without taking a heart', () => {
+  const { RunnerEngine } = load(null);
+  const e = new RunnerEngine(canvas, stage(1), {}, null, 390, 844, {}, null);
+  const q = e.soundGate, hp = e.player.hp;
+  e.player.worldX = q.x - e.player.w / 2;
+  e.keys.right = true;
+  e._updateSoundGate();
+  assert.equal(q.state, 'hold');
+  e._updateSoundGate();
+  assert.equal(q.state, 'hold', 'holding right from the run does not choose');
+  e.keys.right = false;
+  e._updateSoundGate();
+  assert.equal(q.state, 'pick');
+  e.player.worldX += (q.correct ? -1 : 1) * (e._gateWidth() + 4);
+  e._updateSoundGate();
+  assert.equal(q.state, 'bounce');
+  assert.equal(q.misses, 1);
+  assert.equal(e.player.hp, hp);
+  for (let i = 0; i < 12; i++) e._updateSoundGate();
+  e.player.worldX += (q.correct ? 1 : -1) * (e._gateWidth() + 4);
+  e._updateSoundGate();
+  assert.equal(q.state, 'solved');
+});
+
+test('rotation keeps cut bamboo cleared and its timber bridge restored', () => {
+  const { RunnerEngine } = load(null);
+  const old = new RunnerEngine(canvas, stage(10), {}, null, 390, 844, {}, null);
+  const timber = old.terrain.find(t => t.bamboo && t.fells);
+  const wall = old.terrain.find(t => t.bamboo && !t.fells);
+  assert.ok(timber && wall);
+  old._fell(timber);
+  old._cutBambooIds.add(wall.layoutId);
+  old.terrain.splice(old.terrain.indexOf(wall), 1);
+  const next = new RunnerEngine(canvas, stage(10), {}, null, 844, 390, {}, null);
+  next.adoptRun(old);
+  assert.ok(!next.terrain.some(t => [timber.layoutId, wall.layoutId].includes(t.layoutId)));
+  assert.ok(next.platforms.some(p => p.felled && !p.hidden && !p.broken));
+  assert.equal(next.timberFelled, old.timberFelled);
 });

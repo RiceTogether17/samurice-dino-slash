@@ -3367,3 +3367,11 @@ body { background: #101b25; }
 .campaign-words button .word-picture[hidden] { display: none; }
 .ebe-hint { --word-picture-size: clamp(38px, 8dvh, 66px); }
 .pd-shaky-word { --word-picture-size: 24px; display: inline-flex; align-items: center; gap: 4px; }
+
+.runner-hear-gate {
+    position: absolute; top: 77px; left: 12px; z-index: 10;
+    min-height: 44px; border: 1px solid #d9b878; border-radius: 9px;
+    padding: 5px 11px; color: #fff3d0; background: #34261a;
+    font: 700 13px system-ui, sans-serif; cursor: pointer;
+}
+.runner-hear-gate[hidden] { display: none; }

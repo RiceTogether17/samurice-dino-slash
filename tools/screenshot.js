@@ -124,6 +124,17 @@ function serve(root) {
       g.stageId = s; g._startRunner();
       g._runnerCountdownAge = -1;   // skip the 3-2-1 intro (lives on the game)
     }, stage);
+    if (args.includes('--sound-gate')) {
+      await page.evaluate(() => {
+        const g = _slashGameInstance, r = g.runner, p = r.player;
+        const centre = r.soundGate?.x ?? r.flag.worldX - p.w * .85;
+        p.worldX = centre - p.w / 2;
+        r.camOffset = Math.max(0, Math.min(centre - r.W / 2, r.levelW - r.W));
+        p.screenX = p.worldX - r.camOffset;
+        r.update(1 / 60);
+        g._simulate = () => {};
+      });
+    }
     const coinWord = get('--coin-word', null);
     if (coinWord) {
       // Frame the real collectibles in place without playing past them.
