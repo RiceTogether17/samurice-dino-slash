@@ -128,7 +128,7 @@ function serve(root) {
     if (forest) {
       await page.evaluate(mark => {
         const g = _slashGameInstance, r = g.runner, p = r.player, f = r.soundFork;
-        if (!f) throw new Error('Select Stage 1 for the forest preview.');
+        if (!f) throw new Error('Select a World 1 practice stage for the route preview.');
         const x = mark === 'reveal' ? f.to - 192 * p.k
           : mark === 'challenge' ? 2050 * p.k : f.from - 108 * p.k;
         r.camOffset = Math.max(0, x - r.W * .28);

@@ -240,15 +240,19 @@ class RunnerPlayer {
   applyInput(keys, levelW) {
     const chiliBoost = (this.powerUp === 'chili' || this.powerUp === 'rice-rocket') ? 1.35 : 1;
     const boost = (this.boostFrames > 0 ? 1.5 : 1) * chiliBoost;
+    // Keep jump reach, top speed and air steering intact. In Rice Paddy,
+    // brake sooner on the ground so stopping on a small step is deliberate.
+    const groundedPaddy = this.paddyControls && this.onGround && !this._onIcyPlatform;
+    const turn = groundedPaddy && ((keys.right && this.vx < 0) || (keys.left && this.vx > 0)) ? 1.32 : 1;
     if (keys.right) {
-      this.vx = Math.min(this.vx + R_ACCEL * this.k * boost, R_MAX_SPD * this.k * boost);
+      this.vx = Math.min(this.vx + R_ACCEL * turn * this.k * boost, R_MAX_SPD * this.k * boost);
       this._facing = 1;
     } else if (keys.left) {
-      this.vx = Math.max(this.vx - R_ACCEL * this.k * boost, -R_MAX_SPD * this.k * boost);
+      this.vx = Math.max(this.vx - R_ACCEL * turn * this.k * boost, -R_MAX_SPD * this.k * boost);
       this._facing = -1;
     } else {
       // Friction — icy platforms (World 5) barely slow you down
-      this.vx *= this._onIcyPlatform ? 0.965 : R_FRICTION;
+      this.vx *= this._onIcyPlatform ? 0.965 : groundedPaddy ? 0.69 : R_FRICTION;
       if (Math.abs(this.vx) < 0.2) this.vx = 0;
     }
     const prevX = this.worldX;
@@ -2609,6 +2613,7 @@ class RunnerEngine {
 
     this.player    = new RunnerPlayer(this.groundY, W, H, sprites, this.spriteSheets);
     this.player.pits = this.pits;
+    this.player.paddyControls = stageData.world === 1;
     this.terrain = level.terrain || [];
     this.player.terrain = this.terrain;
     this._equippedEffects = this.progress?.getEquippedEffects?.() || {};
@@ -4175,6 +4180,7 @@ class RunnerEngine {
     const pct = Math.max(0, Math.min(1, p.worldX / this.flag.worldX));
     const where = `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`;
     const toGo = pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`;
+    const quietRun = this.stage.world === 1;
     const status = this._relaxedMode && this.checkpoint?.activated
       ? 'Checkpoint saved' : `${this.lives} ${this.lives === 1 ? 'life' : 'lives'}`;
     const marker = (x, y, w, h) => {
@@ -4193,8 +4199,8 @@ class RunnerEngine {
       UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 20, span * 0.3, 11, UI.THEME.gold, 'right');
       UI.text(ctx, where, mid, 20, span * 0.38, 11, UI.THEME.rice, 'center');
       UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 37, span * 0.3, 10, UI.THEME.muted);
-      UI.text(ctx, toGo, mid, 37, span * 0.36, 10, UI.THEME.rice, 'center');
-      UI.text(ctx, `${this.score.toLocaleString()} pts · ${status}`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
+      if (!quietRun || pct >= 0.95) UI.text(ctx, toGo, mid, 37, span * 0.36, 10, UI.THEME.rice, 'center');
+      UI.text(ctx, quietRun ? status : `${this.score.toLocaleString()} pts · ${status}`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
       ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, 46, W - 28, 3);
       ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, 46, (W - 28) * pct, 3);
       marker(14, 46, W - 28, 3);
@@ -4204,14 +4210,14 @@ class RunnerEngine {
       UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
       UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
       UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
-      UI.text(ctx, `${this.score.toLocaleString()} pts · ${status}`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
+      UI.text(ctx, quietRun ? status : `${this.score.toLocaleString()} pts · ${status}`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
       // Distance to the flag is independent of optional sound collection.
       UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
       ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
       ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
       marker(12, 65, W - 24, 4);
       UI.text(ctx, where, 14, 84, W * 0.48, 11, UI.THEME.rice);
-      UI.text(ctx, toGo, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
+      if (!quietRun || pct >= 0.95) UI.text(ctx, toGo, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
     }
     if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, this._hudBottom() + 8, { size: 11 });
     ctx.restore();
@@ -6084,7 +6090,9 @@ Object.assign(RunnerEngine.prototype, {
     }
     this.audio.playWord?.(f.modelWord);
     setTimeout(() => {
-      if (this._gateAudioSeq === seq && !this.done && !this._paused) this.audio.playPhoneme?.(f.modelSound);
+      if (this._gateAudioSeq !== seq || this.done || this._paused) return;
+      if (f.modelPair) this.audio.playWord?.(f.modelPair);
+      else this.audio.playPhoneme?.(f.modelSound);
     }, 460);
   },
   _updateSoundFork() {
@@ -6107,8 +6115,8 @@ Object.assign(RunnerEngine.prototype, {
       this.secretFound = true;
       this.progress?.recordSecret?.(this.stage.id);
       this.audio?.sfxCheckpoint?.();
-      // The child might have jumped out of curiosity. Let the guardian,
-      // not a route choice, be the evidence for first-sound progress.
+      // A player may jump out of curiosity. The route is not evidence
+      // of phonics mastery; the arena still assesses the same skills.
     } else if (x >= f.to && !f.choice) {
       f.choice = 'ground';
     }
@@ -6139,9 +6147,9 @@ Object.assign(RunnerEngine.prototype, {
     if (!f) return;
     const board = (worldX, baseY, label, word = null, elevated = false) => {
       const x = worldX - this.camOffset, size = Math.min(60, 44 * k);
-      const w = word ? size * 2 : size, h = size * .95;
+      const w = word ? size * 2 : Math.max(size, Math.min(95, label.length * 13)), h = size * .95;
       if (x + w < 0 || x - w > this.W) return;
-      const y = baseY - (this.player.h * .54 + h * .5);
+      const y = baseY - ((elevated ? 19 * k : this.player.h * .54) + h * .5);
       ctx.save();
       if (!elevated) {
         ctx.fillStyle = '#725139'; ctx.fillRect(x - 2, y + h/2, 4, baseY - y - h/2);
@@ -6149,7 +6157,7 @@ Object.assign(RunnerEngine.prototype, {
       ctx.fillStyle = '#fff2c8'; ctx.strokeStyle = '#5b3c24'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(x - w/2, y - h/2, w, h, 8); ctx.fill(); ctx.stroke();
       if (word && typeof WordPictures !== 'undefined') {
-        WordPictures.draw(ctx, word, word === f.modelWord ? '☀️' : '🐶', x - size*.4, y, size*.75);
+        WordPictures.draw(ctx, word, ({sun:'☀️',dog:'🐶',cat:'🐱',bus:'🚌',man:'👨',kit:'🧰',van:'🚐'})[word] || '🔊', x - size*.4, y, size*.75);
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `700 ${Math.max(17, size*.56)}px Andika, system-ui`;
@@ -6157,7 +6165,17 @@ Object.assign(RunnerEngine.prototype, {
       ctx.fillText(label, x + (word ? size*.43 : 0), y);
       ctx.restore();
     };
-    board(f.x0 + 72*k, this.groundY, f.modelSound, f.modelWord);
+    if (f.prompt && Math.abs(f.x1 - this.camOffset - this.W * .5) <= this.W * .52) {
+      ctx.save();
+      const px = Math.max(57, Math.min(this.W - 57, f.x1 - this.camOffset));
+      const py = this.groundY - this.player.h * .54 - 45*k;
+      ctx.fillStyle = '#292116';
+      ctx.beginPath(); ctx.roundRect(px - 53, py - 15, 106, 20, 6); ctx.fill();
+      ctx.font = '700 12px Andika, system-ui'; ctx.fillStyle = '#fff2c8';
+      ctx.textAlign = 'center'; ctx.fillText(f.prompt, px, py);
+      ctx.restore();
+    }
+    board(f.x0 + 72*k, this.groundY, f.modelPair ? f.modelPair : f.modelSound, f.modelWord);
     board(f.x1, this.groundY, '👂', f.cueWord);
     // Put the direction boards just before the ledge, not halfway over
     // it: at phone width the child sees both letters before jump time.
@@ -6178,7 +6196,7 @@ Object.assign(RunnerEngine.prototype, {
       const t = Math.min(1, (this._age - f.revealAt) / 26);
       const appear = reduced ? 1 : Math.max(.4, 1 - Math.pow(1 - t, 2) + Math.sin(t * Math.PI) * .2);
       ctx.scale(appear, appear);
-      const art = this.sprites?.['sound-sprout'];
+      const art = this.sprites?.[f.decor || 'sound-sprout'];
       if (artReady(art)) {
         const h = 57*k, w = h * art.naturalWidth / art.naturalHeight;
         ctx.drawImage(art, -w/2, -h, w, h);
