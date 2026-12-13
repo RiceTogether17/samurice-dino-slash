@@ -59,6 +59,8 @@ function check(name, ok, detail = '') {
 
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
   check('page loads', true);
+  check('desktop home does not show the phone landscape tip',
+    !await page.locator('#mc-landscape-tip').isVisible());
 
   // Use the actual home-screen launcher and controls on a narrow touch device.
   // A headless native-fullscreen window cannot be resized by Playwright's
@@ -114,6 +116,15 @@ function check(name, ok, detail = '') {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   phone.on('pageerror', e => pageErrors.push(String(e)));
   await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+  const landscapeTip = phone.locator('#mc-landscape-tip');
+  const touch = await phone.context().newCDPSession(phone);
+  check('the portrait phone tip is directly below Play',
+    await landscapeTip.isVisible() && await landscapeTip.evaluate(tip => tip.previousElementSibling.id === 'launchSlashBtn'));
+  await turn(touch, 844, 390, true);
+  await landscapeTip.waitFor({ state: 'hidden' });
+  check('the phone tip hides when turned sideways', !await landscapeTip.isVisible());
+  await turn(touch, 390, 844, true);
+  await landscapeTip.waitFor({ state: 'visible' });
   await phone.locator('#launchSlashBtn').tap();
   await phone.waitForFunction(() => _slashGameInstance?.state === 'runner'
     && _slashGameInstance._runnerCountdownAge < 0);
@@ -121,7 +132,6 @@ function check(name, ok, detail = '') {
     await phone.getByRole('dialog').count() === 0);
   await phone.locator('#slashFsBtn').tap();
   await phone.waitForFunction(() => document.fullscreenElement === document.documentElement);
-  const touch = await phone.context().newCDPSession(phone);
   const holdRight = async () => {
     const b = await phone.locator('#dpadRight').boundingBox();
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });

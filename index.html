@@ -26,6 +26,27 @@
     <noscript><link rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap"></noscript>
     <link rel="stylesheet" href="css/style.css">
+    <!-- Keep this small title-screen hint with the network-first HTML so a
+         cached stylesheet cannot show it in the wrong orientation. -->
+    <style>
+        .mc-landscape-tip { display: none; }
+        @media (orientation: portrait) and (max-width: 767px) and (pointer: coarse) {
+            #modeChooser .mc-play-btn { margin-inline: auto; }
+            .mc-landscape-tip {
+                display: block;
+                max-width: 100%;
+                width: fit-content;
+                margin: 10px auto 0;
+                padding: 4px 9px;
+                border-radius: 7px;
+                background: rgba(16, 27, 37, .82);
+                color: #fff6e3;
+                font-size: .78rem;
+                line-height: 1.4;
+                text-align: center;
+            }
+        }
+    </style>
     <!-- Phase 9: PWA manifest -->
     <link rel="manifest" href="manifest.json">
     <!-- ctx.roundRect polyfill for older browsers -->
@@ -121,6 +142,7 @@
             <span class="mc-play-name">PLAY</span>
             <span class="mc-play-sub">Start the quest</span>
         </button>
+        <p class="mc-landscape-tip" id="mc-landscape-tip">Turn your phone sideways to see more of the level.</p>
         <div class="mc-cta-links">
             <button class="mc-modes-link" id="mc-modes-link" type="button">More modes</button>
             <button class="mc-modes-link" id="forestHelpBtn" type="button">Stage 1 help</button>
