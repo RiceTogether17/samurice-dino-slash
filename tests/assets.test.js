@@ -103,3 +103,22 @@ test('the service worker precaches the core scripts it depends on', () => {
   assert.deepStrictEqual(missing, [],
     `scripts loaded by index.html but absent from the precache list: ${missing.join(', ')}`);
 });
+
+test('the installed game and home-screen shortcuts use the sheet-accurate Riku icons', async () => {
+  const sharp = require('sharp');
+  const read = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
+  const manifest = JSON.parse(read('manifest.json'));
+  const sw = read('sw.js'), html = read('index.html');
+  for (const icon of manifest.icons) {
+    assert.ok(icon.src.startsWith('assets/icons/riku-'));
+    assert.ok(sw.includes(icon.src));
+    const {width,height,format,hasAlpha} = await sharp(path.join(ROOT,icon.src)).metadata();
+    assert.strictEqual(`${width}x${height}`,icon.sizes);
+    assert.strictEqual(format,'png');
+    assert.strictEqual(hasAlpha,false);
+  }
+  for (const name of ['riku-favicon-32.png','riku-touch-180.png']) {
+    assert.ok(html.includes(name) && sw.includes(name));
+  }
+  assert.ok(manifest.icons.some(icon => icon.purpose === 'maskable' && icon.src.endsWith('riku-maskable-512.png')));
+});

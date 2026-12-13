@@ -10,9 +10,9 @@
     <meta name="description" content="Samurice Dino Slash — Phonics runner where you slash dinosaurs with the power of words!">
     <title>⚔️ Samurice Dino Slash</title>
     <!-- App icons / logo -->
-    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
-    <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
-    <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/riku-favicon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/riku-icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icons/riku-touch-180.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Non-blocking web font. A plain stylesheet link to a third-party host
@@ -121,7 +121,10 @@
             <span class="mc-play-name">PLAY</span>
             <span class="mc-play-sub">Start the quest</span>
         </button>
-        <button class="mc-modes-link" id="mc-modes-link" type="button">More modes</button>
+        <div class="mc-cta-links">
+            <button class="mc-modes-link" id="mc-modes-link" type="button">More modes</button>
+            <button class="mc-modes-link" id="forestHelpBtn" type="button">Stage 1 help</button>
+        </div>
     </div>
 
     <!-- ── Secondary row: Dino Dash · Rewards · Progress ── -->
@@ -579,6 +582,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('launchSlashBtn')?.addEventListener('click',
     () => launchSlashGame({ straightToPlay: true }));
   document.getElementById('mc-modes-link')?.addEventListener('click', () => launchSlashGame());
+  document.getElementById('forestHelpBtn')?.addEventListener('click', () => launchSlashGame({ stage: 1 }));
 
   // A shared ?s=<stage> link opens that stage without touching a menu.
   const _deep = typeof _slashDeepLink === 'function' ? _slashDeepLink() : null;
@@ -637,7 +641,7 @@ function _slashPause() {
 
 <!-- Phase 9: PWA install banner (hidden until beforeinstallprompt fires) -->
 <div id="pwa-install-banner" aria-live="polite" role="complementary">
-  <img src="assets/icons/icon-192.png" class="pwa-logo" alt="" aria-hidden="true">
+  <img src="assets/icons/riku-icon-192.png" class="pwa-logo" alt="" aria-hidden="true">
   <div class="pwa-text">
     <strong>Play offline!</strong>
     <small>Add Samurice Dino Slash to your home screen</small>

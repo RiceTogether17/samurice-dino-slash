@@ -3381,3 +3381,5 @@ body { background: #101b25; }
     font: 700 13px system-ui, sans-serif; cursor: pointer;
 }
 .runner-hear-gate[hidden] { display: none; }
+
+.mc-cta-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; }

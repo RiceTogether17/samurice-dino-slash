@@ -135,10 +135,12 @@ test('a caught coin says its sound, not its letters (cake: c · long a · k)', (
   assert.equal(cake, 'c long_a k');
 });
 
-test('all 24 practice courses have one curriculum-matched sound gate', () => {
+test('the forest uses a fork and all 23 other practice stages keep their gates', () => {
   const { RunnerEngine, makeSoundGateQuestion } = load(null);
   for (const s of PHONICS_DATA.stageList) {
     const e = new RunnerEngine(canvas, s, {}, null, 390, 844, {}, null);
+    if (s.id === 1) { assert.ok(e.soundFork); assert.equal(e.soundGate, null); continue; }
+    assert.equal(e.soundFork, null);
     if (s.isBoss) { assert.equal(e.soundGate, null); continue; }
     assert.ok(e.soundGate, 'stage ' + s.id);
     assert.equal(e.soundGate.skill, s.activities[0]);
@@ -150,7 +152,7 @@ test('all 24 practice courses have one curriculum-matched sound gate', () => {
 
 test('the wrong gate sends Riku back without taking a heart', () => {
   const { RunnerEngine } = load(null);
-  const e = new RunnerEngine(canvas, stage(1), {}, null, 390, 844, {}, null);
+  const e = new RunnerEngine(canvas, stage(2), {}, null, 390, 844, {}, null);
   const q = e.soundGate, hp = e.player.hp;
   e.player.worldX = q.x - e.player.w / 2;
   e.keys.right = true;
@@ -186,4 +188,55 @@ test('rotation keeps cut bamboo cleared and its timber bridge restored', () => {
   assert.ok(!next.terrain.some(t => [timber.layoutId, wall.layoutId].includes(t.layoutId)));
   assert.ok(next.platforms.some(p => p.felled && !p.hidden && !p.broken));
   assert.equal(next.timberFelled, old.timberFelled);
+});
+
+test('both forest routes stay playable, with no grade or gated progress', () => {
+  const { RunnerEngine } = load(null);
+  for (const [w,h] of [[390,844],[844,390],[900,520],[740,360]]) {
+    for (const desired of ['upper','ground']) {
+      let secrets = 0;
+      const e = new RunnerEngine(canvas, stage(1), {}, null, w, h, {},
+        { recordSecret(id) { assert.equal(id, 1); secrets++; } });
+      const {soundFork:f,player:p} = e;
+      assert.equal(e.soundGate, null);
+      const hp = p.hp;
+      // Begin on the real floor before the fork. Use the actual movement
+      // and platform physics, not a mock of the route-selection helper.
+      e._setDown(f.from - p.w / 2 - 115 * p.k);
+      let jumped = false, held = 0;
+      for (let i = 0; i < 380 && p.worldX < f.to + 80 * p.k; i++) {
+        e.keys.right = true;
+        if (desired === 'upper' && !jumped && p.onGround) {
+          p.jump(); jumped = true; held = 20;
+        }
+        if (held > 0 && --held === 0) p.releaseJump();
+        e.update();
+      }
+      assert.equal(f.choice, desired,`${w}×${h} ${desired}`);
+      assert.equal(f.revealed, desired === 'upper');
+      assert.equal(secrets, desired === 'upper' ? 1 : 0);
+      assert.equal(p.hp, hp);
+      assert.equal(e.pitFalls, 0);
+      assert.ok(p.worldX >= f.to);
+      assert.ok(!e.done); // both continue onwards, not to a penalty screen
+    }
+  }
+});
+
+test('the forest keeps its route, reveal and upper footing through rotation', () => {
+  const { RunnerEngine } = load(null);
+  const e = new RunnerEngine(canvas, stage(1), {}, null, 390, 844, {}, null);
+  const {player:p,soundFork:f} = e;
+  const ledge = e.platforms.find(q => q.worldX === f.from);
+  p._standingOn = ledge;
+  p.y = ledge.worldY - p.h;
+  p.worldX = f.x - p.w / 2 + 4;
+  e._updateSoundFork();
+  assert.equal(f.choice, 'upper');
+  const next = new RunnerEngine(canvas, stage(1), {}, null, 844, 390, {}, null);
+  next.adoptRun(e);
+  assert.ok(next.soundFork.revealed && next.secretFound);
+  assert.equal(next.soundFork.choice, 'upper');
+  assert.equal(next.player._standingOn.worldX, next.soundFork.from);
+  assert.equal(next.player.y + next.player.h, next.player._standingOn.worldY);
 });

@@ -2523,6 +2523,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, sp('checkpoint-flag'));
   items.flag = new EndFlag(layout.flag, groundY);
   items.soundGate = !stageData.isBoss ? layout.soundGate : null;
+  items.soundFork = layout.soundFork ?? null;
   items.totalWidth = layout.length;
   items.secret = layout.secret ? { ...layout.secret } : null;
   items.chambers = (layout.chambers || []).map(c => ({ ...c }));
@@ -2594,6 +2595,10 @@ class RunnerEngine {
       && makeSoundGateQuestion(stageData, PHONICS_DATA);
     this.soundGate = challenge ? { ...challenge, x: level.soundGate.x, state: 'approach', misses: 0 } : null;
     this._gateAudioSeq = 0;
+    this.soundFork = level.soundFork ? {
+      ...level.soundFork, modelHeard: false, clueHeard: false, choice: null,
+      revealed: false, revealAt: 0,
+    } : null;
     this._checkpointWorldX = null;  // set when checkpoint is activated
     this._startWorldX = null;       // set once the player exists
     this.coins            = level.coins;
@@ -2773,7 +2778,9 @@ class RunnerEngine {
     this.player.applyInput(this.keys, this.levelW);
     this._updateSoundGate();
 
-    const pinX = Math.round(this.W * R_PLAYER_SCR);
+    // On an upright phone, keep more of the opening choice ahead of Riku.
+    const pin = this.soundFork && this.W < this.H ? .16 : R_PLAYER_SCR;
+    const pinX = Math.round(this.W * pin);
     const centred = this.soundGate && ['hold', 'pick', 'bounce'].includes(this.soundGate.state);
     const desired = centred ? this.soundGate.x - this.W / 2 : this.player.worldX - pinX;
     this.camOffset = Math.max(0, Math.min(desired, this.levelW - this.W));
@@ -2809,6 +2816,7 @@ class RunnerEngine {
     const allPlat = [...this.platforms, ...this.movingPlatforms];
     const visPlat = allPlat.filter(p => p.isVisible(this.W));
     this.player.update(this.groundY, visPlat);
+    this._updateSoundFork();
 
     // ── Dust particles ────────────────────────────────────────
     const pFeet = this.player.y + this.player.h;
@@ -3198,6 +3206,11 @@ class RunnerEngine {
       this.soundGate.state = old.soundGate.state === 'solved' ? 'solved'
         : old.soundGate.state === 'approach' ? 'approach' : 'hold';
     }
+    if (this.soundFork && old.soundFork) {
+      for (const key of ['modelHeard', 'clueHeard', 'choice', 'revealed', 'revealAt']) {
+        this.soundFork[key] = old.soundFork[key];
+      }
+    }
     this.collectedPhonemes = old.collectedPhonemes.slice();
     this.collectedCoinIds  = new Set(old.collectedCoinIds);
     this.completedWords    = old.completedWords.slice();
@@ -3232,6 +3245,11 @@ class RunnerEngine {
     const g = this.soundGate;
     if (g?.state === 'hold') x = g.x - p.w / 2;
     this._setDown(Math.max(0, x));
+    const f = this.soundFork, wasOn = old.player._standingOn, center = p.worldX + p.w / 2;
+    if (f && wasOn?.worldX === old.soundFork?.from && center >= f.from && center < f.to) {
+      const stable = this.platforms.find(q => q.worldX === f.from);
+      if (stable) { p.y = stable.worldY - p.h; p._standingOn = stable; }
+    }
   }
 
   _setDown(worldX) {
@@ -3668,6 +3686,7 @@ class RunnerEngine {
 
     // Flag and one low-pressure phonics decision.
     this._drawSoundGate(ctx);
+    this._drawSoundFork(ctx);
     if (this.flag.sx < this.W + 100 && this.flag.sx > -100) {
       if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY, this.sprites, this.player.k || 1);
     }
@@ -3690,6 +3709,7 @@ class RunnerEngine {
     }
 
     // Player (on top of everything)
+    if (this.soundFork) this._drawForestFooting(ctx);
     this.player.draw(ctx, this.sprites);
     this._drawSlashArc(ctx);
 
@@ -3830,6 +3850,13 @@ class RunnerEngine {
           if (this.stage.journey) {
             g.globalAlpha = 0.09;
             g.fillStyle = this.stage.journey.light;
+            g.fillRect(0, 0, tw, th);
+          }
+          // Stage 1 scenery is intentionally quieter than the ground,
+          // ledges and cue boards. The wash only affects the backdrop.
+          if (this.soundFork) {
+            g.globalAlpha = .2;
+            g.fillStyle = '#eaf3e5';
             g.fillRect(0, 0, tw, th);
           }
           return c;
@@ -6044,6 +6071,132 @@ const R_GIRI_SHOW   = 260;   // frames a Giri line stays up
 
 Object.assign(RunnerEngine.prototype, {
   _gateWidth() { return Math.min(this.W * 0.28, 112 * this.player.k); },
+  _forkClue() {
+    const f = this.soundFork, p = this.player;
+    if (!f) return null;
+    const x = p.worldX + p.w / 2;
+    if (x >= f.x1 - 30 * p.k && x <= f.to) return 'choice';
+    if (x >= f.x0 - 50 * p.k && x < f.x1 - 70 * p.k) return 'model';
+    return null;
+  },
+  _speakForkCue(kind = this._forkClue()) {
+    if (!kind || this._paused || !this.audio) return;
+    const f = this.soundFork, seq = ++this._gateAudioSeq;
+    if (kind === 'choice') {
+      this.audio.playWord?.(f.cueWord);
+      return;
+    }
+    this.audio.playWord?.(f.modelWord);
+    setTimeout(() => {
+      if (this._gateAudioSeq === seq && !this.done && !this._paused) this.audio.playPhoneme?.(f.modelSound);
+    }, 460);
+  },
+  _updateSoundFork() {
+    const f = this.soundFork, p = this.player;
+    if (!f) return;
+    const x = p.worldX + p.w / 2;
+    if (!f.modelHeard && x >= f.x0) {
+      f.modelHeard = true;
+      this._speakForkCue('model');
+    }
+    if (!f.clueHeard && x >= f.x1) {
+      f.clueHeard = true;
+      this._speakForkCue('choice');
+    }
+    const onLedge = p.onGround && p._standingOn?.worldX === f.from;
+    if (x >= f.x && x <= f.to && onLedge && !f.revealed) {
+      f.choice ||= 'upper';
+      f.revealed = true;
+      f.revealAt = this._age;
+      this.secretFound = true;
+      this.progress?.recordSecret?.(this.stage.id);
+      this.audio?.sfxCheckpoint?.();
+      // The child might have jumped out of curiosity. Let the guardian,
+      // not a route choice, be the evidence for first-sound progress.
+    } else if (x >= f.to && !f.choice) {
+      f.choice = 'ground';
+    }
+  },
+  _drawForestFooting(ctx) {
+    const p = this.player, worldX = p.worldX + p.w/2, feet = p.y + p.h;
+    let floor = this.groundY;
+    for (const t of this.terrain) {
+      const y = this.groundY - t.up;
+      if (worldX >= t.x && worldX <= t.x + t.w && y >= feet - 2) floor = Math.min(y, floor);
+    }
+    for (const t of this.platforms) {
+      if (!t.broken && worldX >= t.worldX && worldX <= t.worldX + t.w && t.sy >= feet - 2) {
+        floor = Math.min(t.sy, floor);
+      }
+    }
+    const nearness = Math.max(0, 1 - Math.max(0, floor-feet) / (p.h * .9));
+    if (!nearness) return;
+    ctx.save();
+    ctx.fillStyle = `rgba(35,29,14,${.26 * nearness})`;
+    ctx.beginPath();
+    ctx.ellipse(p.screenX + p.w/2, floor + 1, p.w * (.22 + .08 * nearness), Math.max(2, p.k * 2), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+  _drawSoundFork(ctx) {
+    const f = this.soundFork, k = this.player.k;
+    if (!f) return;
+    const board = (worldX, baseY, label, word = null, elevated = false) => {
+      const x = worldX - this.camOffset, size = Math.min(60, 44 * k);
+      const w = word ? size * 2 : size, h = size * .95;
+      if (x + w < 0 || x - w > this.W) return;
+      const y = baseY - (this.player.h * .54 + h * .5);
+      ctx.save();
+      if (!elevated) {
+        ctx.fillStyle = '#725139'; ctx.fillRect(x - 2, y + h/2, 4, baseY - y - h/2);
+      }
+      ctx.fillStyle = '#fff2c8'; ctx.strokeStyle = '#5b3c24'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(x - w/2, y - h/2, w, h, 8); ctx.fill(); ctx.stroke();
+      if (word && typeof WordPictures !== 'undefined') {
+        WordPictures.draw(ctx, word, word === f.modelWord ? '☀️' : '🐶', x - size*.4, y, size*.75);
+      }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 ${Math.max(17, size*.56)}px Andika, system-ui`;
+      ctx.fillStyle = '#2f2018';
+      ctx.fillText(label, x + (word ? size*.43 : 0), y);
+      ctx.restore();
+    };
+    board(f.x0 + 72*k, this.groundY, f.modelSound, f.modelWord);
+    board(f.x1, this.groundY, '👂', f.cueWord);
+    // Put the direction boards just before the ledge, not halfway over
+    // it: at phone width the child sees both letters before jump time.
+    board(f.from - 49*k, this.groundY - f.up, f.upper, null, true);
+    board(f.from - 49*k, this.groundY, f.lower);
+    // A small nook at the end of the upper path; no currency or power
+    // advantage. The sprout wakes even when Reduced Motion skips the pop.
+    const sx = f.to - 115*k - this.camOffset, base = this.groundY - f.up;
+    if (sx < -60*k || sx > this.W + 60*k) return;
+    ctx.save();
+    ctx.translate(sx, base);
+    ctx.fillStyle = '#2f5236';
+    ctx.beginPath(); ctx.roundRect(-43*k, -49*k, 86*k, 49*k, [24*k,24*k,5*k,5*k]); ctx.fill();
+    if (f.revealed) {
+      ctx.fillStyle = '#fff0ac';
+      ctx.beginPath(); ctx.roundRect(-35*k, -42*k, 70*k, 42*k, [20*k,20*k,4*k,4*k]); ctx.fill();
+      const reduced = typeof window !== 'undefined' && window.REDUCED_MOTION;
+      const t = Math.min(1, (this._age - f.revealAt) / 26);
+      const appear = reduced ? 1 : Math.max(.4, 1 - Math.pow(1 - t, 2) + Math.sin(t * Math.PI) * .2);
+      ctx.scale(appear, appear);
+      const art = this.sprites?.['sound-sprout'];
+      if (artReady(art)) {
+        const h = 57*k, w = h * art.naturalWidth / art.naturalHeight;
+        ctx.drawImage(art, -w/2, -h, w, h);
+      } else {
+        ctx.fillStyle = '#87bc52';
+        ctx.beginPath(); ctx.ellipse(0,-19*k,18*k,15*k,0,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#304822';
+        ctx.beginPath(); ctx.ellipse(0,-40*k,14*k,5*k,-.5,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#2c3520';
+        for (const x of [-6,6]) { ctx.beginPath(); ctx.arc(x*k,-18*k,1.6*k,0,Math.PI*2); ctx.fill(); }
+      }
+    }
+    ctx.restore();
+  },
   _gateSpeak() {
     const gate = this.soundGate;
     if (!gate || !this.audio || this._paused) return;
