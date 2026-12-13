@@ -246,15 +246,32 @@ function course() {
 const STAGE_LAYOUTS = {
   // ── World 1 · Rice Paddy Valley · jump up ───────────────────
   // No gaps yet. The verbs are walk, jump up onto, drop down, stomp.
-  1: course()
-    .walk(600, true)
-    .terrace(70, 320, true)          // first jump: low and wide
-    .rest(400)
-    .stairs([60, 120], 220, true)    // two steps up, then a drop
-    .rest(300, { checkpoint: true })
-    .stomp(760, true)                // first dino, on open ground
-    .terrace(90, 360, true)
-    .done(),
+  1: {
+    // Safe first hop, then a choice of routes on the same stretch of land.
+    // Fork geometry uses the same authored units as the rest of the stage.
+    length: 4280, flag: 3780, checkpoint: 1980, pits: [],
+    soundFork: {
+      x0: 105, x1: 770, from: 920, x: 1180, to: 1515, up: 111,
+      modelWord: 'sun', modelSound: 's', cueWord: 'dog', upper: 'd', lower: 'm',
+    },
+    terrain: [
+      { x: 260, w: 295, up: 53 },  // safe, wide first hop
+      { x: 2090, w: 185, up: 76 }, { x: 2275, w: 150, up: 137 },
+      { x: 2425, w: 150, up: 82 }, // two tighter steps and a drop
+      { x: 3230, w: 180, up: 108 }, // taller final hop after the dino
+    ],
+    platforms: [{ x: 920, w: 595, up: 111, style: 'rice' }],
+    minions: [{ x: 2790, from: 2670, to: 3080 }],
+    // Keep all five campaign words and their coin IDs; the reward branch
+    // contains no exclusive coin, so either route can reach the same bonus.
+    words: [
+      [{ x: 155, up: 0 }, { x: 251, up: 66 }, { x: 407, up: 53 }],
+      [{ x: 1700, up: 0 }, { x: 1790, up: 0 }, { x: 1880, up: 0 }],
+      [{ x: 1940, up: 0 }, { x: 2020, up: 0 }, { x: 2155, up: 76 }],
+      [{ x: 2235, up: 76 }, { x: 2340, up: 137 }, { x: 2510, up: 82 }],
+      [{ x: 2605, up: 0 }, { x: 3105, up: 0 }, { x: 3330, up: 108 }],
+    ],
+  },
   2: course()
     .walk(500, true)
     .stairs([70, 140, 70], 200, true)
@@ -607,7 +624,7 @@ const STAGE_LAYOUTS = {
 
 // Give each practice course a quiet, flat clearing for its final choice.
 for (const [id, layout] of Object.entries(STAGE_LAYOUTS)) {
-  if (Number(id) % 5 === 0) continue; // no rerun of teaching at the boss gate
+  if (layout.soundFork || Number(id) % 5 === 0) continue; // no rerun of teaching at the boss gate
   layout.soundGate = { x: layout.flag + 130 };
   layout.flag += 470;
   layout.length += 470;

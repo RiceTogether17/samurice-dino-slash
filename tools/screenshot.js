@@ -124,6 +124,27 @@ function serve(root) {
       g.stageId = s; g._startRunner();
       g._runnerCountdownAge = -1;   // skip the 3-2-1 intro (lives on the game)
     }, stage);
+    const forest = get('--forest-mark', null);
+    if (forest) {
+      await page.evaluate(mark => {
+        const g = _slashGameInstance, r = g.runner, p = r.player, f = r.soundFork;
+        if (!f) throw new Error('Select Stage 1 for the forest preview.');
+        const x = mark === 'reveal' ? f.to - 192 * p.k
+          : mark === 'challenge' ? 2050 * p.k : f.from - 108 * p.k;
+        r.camOffset = Math.max(0, x - r.W * .28);
+        r._setDown(x - p.w / 2);
+        if (mark === 'reveal') {
+          const ledge = r.platforms.find(q => q.worldX === f.from);
+          p._standingOn = ledge;
+          p.y = ledge.worldY - p.h;
+          r.update(1 / 60);
+          r._age += 26;
+        } else {
+          r.update(1 / 60);
+        }
+        g._simulate = () => {};
+      }, forest);
+    }
     if (args.includes('--sound-gate')) {
       await page.evaluate(() => {
         const g = _slashGameInstance, r = g.runner, p = r.player;

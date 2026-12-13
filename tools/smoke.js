@@ -114,10 +114,11 @@ function check(name, ok, detail = '') {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   phone.on('pageerror', e => pageErrors.push(String(e)));
   await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
-  await phone.evaluate(() => window._progressTracker.markTutorialComplete());
   await phone.locator('#launchSlashBtn').tap();
-  await phone.getByRole('button', { name: 'Start run', exact: true }).tap();
-  await phone.evaluate(() => { _slashGameInstance._runnerCountdownAge = -1; });
+  await phone.waitForFunction(() => _slashGameInstance?.state === 'runner'
+    && _slashGameInstance._runnerCountdownAge < 0);
+  check('Play starts the forest without a modal, tutorial or countdown',
+    await phone.getByRole('dialog').count() === 0);
   await phone.locator('#slashFsBtn').tap();
   await phone.waitForFunction(() => document.fullscreenElement === document.documentElement);
   const touch = await phone.context().newCDPSession(phone);
@@ -183,6 +184,10 @@ function check(name, ok, detail = '') {
   await phone.locator('#slashExitBtn').tap();
   await phone.waitForFunction(() => !document.fullscreenElement);
   check('leaving a fullscreen game restores the title screen', await phone.locator('#launchSlashBtn').isVisible());
+  await phone.getByRole('button', { name: 'Stage 1 help', exact: true }).tap();
+  await phone.getByRole('button', { name: 'Watch tutorial', exact: true }).tap();
+  await phone.waitForFunction(() => _slashGameInstance?.state === 'onboarding');
+  check('Stage 1 help still offers the full tutorial', true);
   await phone.close();
 
   await page.evaluate(() => window.launchSlashGame());
@@ -203,6 +208,16 @@ function check(name, ok, detail = '') {
     return !!(await window.caches.match(new window.URL('assets/fonts/Andika-Regular.woff2', window.location.href)))
       && !!(await window.caches.match(new window.URL('assets/fonts/Andika-Bold.woff2', window.location.href)));
   }));
+  const manifestSession = await page.context().newCDPSession(page);
+  const appManifest = await manifestSession.send('Page.getAppManifest');
+  const appIcons = JSON.parse(appManifest.data).icons;
+  check('Chromium discovers the deadpan Riku install icons and caches them offline',
+    appIcons.length === 3 && appIcons.every(icon => icon.src.includes('/riku-'))
+    && await page.evaluate(async urls => {
+      await window.navigator.serviceWorker.ready;
+      return (await Promise.all(urls.map(url => window.caches.match(new window.URL(url, window.location.href)))))
+        .every(response => response?.ok);
+    }, appIcons.map(icon => icon.src)));
   check('core modules present', await page.evaluate(
     () => !!(window.SpriteCache && window.Quality && window.ArrayOps && window.UI)));
 

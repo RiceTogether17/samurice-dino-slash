@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 'use strict';
 
-const CACHE_VERSION = 'samurice-v49';
+const CACHE_VERSION = 'samurice-v50';
 const CACHE_NAME    = `${CACHE_VERSION}-static`;
 
 // Assets that should be pre-cached at install time (critical path).
@@ -51,11 +51,11 @@ const PRECACHE_URLS = [
   './assets/sprites/riku-strike.webp',
   './assets/sprites/riku-title.webp',
   './assets/sprites/phonics-coin.webp',
-  './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png',
-  './assets/icons/maskable-512.png',
-  './assets/icons/icon-180.png',
-  './assets/icons/favicon-32.png',
+  './assets/icons/riku-icon-192.png',
+  './assets/icons/riku-icon-512.png',
+  './assets/icons/riku-maskable-512.png',
+  './assets/icons/riku-touch-180.png',
+  './assets/icons/riku-favicon-32.png',
 ];
 
 // ── Install: pre-cache critical files ────────────────────────

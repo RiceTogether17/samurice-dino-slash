@@ -1067,6 +1067,10 @@ class SlashGame {
     this._runnerDamageTaken = 0;
     this._battleResults = null;
     this._tutorial = null;
+    if (id === 1 && opts.directPlay && !this._previewStage) {
+      this._beginCampaignRun();
+      return;
+    }
     this.state = 'stage-brief';
     this._showCampaignCard('ready');
   }
@@ -1140,12 +1144,12 @@ class SlashGame {
     show();
   }
 
-  _beginCampaignRun() {
+  _beginCampaignRun({ guided = false } = {}) {
     this._campaignCard.close();
     this.canvas.focus({ preventScroll: true });
     this._stageStartedAt = Date.now();
-    // Show full onboarding before first-ever play of stage 1.
-    if (this.stageId === 1 && this.progress.shouldShowTutorial()) {
+    // The full tutorial is still available when a child asks for help.
+    if (this.stageId === 1 && guided) {
       this._startOnboarding(() => {
         this._stageStartedAt = Date.now();
         this._startRunner();
@@ -1153,7 +1157,6 @@ class SlashGame {
       });
     } else {
       this._startRunner();
-      this._maybeStartTutorial();
     }
   }
 
@@ -1304,6 +1307,7 @@ class SlashGame {
       button('World map', () => this._leaveCampaignCard());
     } else {
       primary = button('Start run', () => this._startOrWarmUp(), true);
+      if (stage.id === 1) button('Watch tutorial', () => this._beginCampaignRun({ guided: true }));
       if (stage.id === 6) button('Letter sound warm-up', () => this._showLetterBridge());
       const mode = button('Relaxed mode', () => {
         Settings.setRelaxed(!Settings.relaxed());
@@ -1500,7 +1504,7 @@ class SlashGame {
     this.audio.startMusic(this.stageId);
     this.state = 'runner';
     // Nintendo 3-2-1 countdown — player needs a moment to orient
-    this._runnerCountdownAge = 0;
+    this._runnerCountdownAge = this.stageId === 1 ? -1 : 0;
   }
   /** Rebuild the current stage at the canvas's new size, keeping the run. */
   _rebuildRunner() {
@@ -2342,8 +2346,17 @@ class SlashGame {
       this.audio.setMusicIntensity?.(Math.max(urgency, speedFeel * 0.8));
     }
     const gate = this.runner.soundGate, hear = document.getElementById('hearRunnerGate');
-    if (hear) hear.hidden = this.runner.done || this.runner._paused || !gate || !['hold', 'pick', 'bounce'].includes(gate.state);
-    if (hear && !hear.onclick) hear.onclick = () => this.runner?._gateSpeak();
+    if (hear) {
+      const forkCue = this.runner._forkClue();
+      const gateCue = gate && ['hold', 'pick', 'bounce'].includes(gate.state);
+      hear.hidden = this.runner.done || this.runner._paused || !(forkCue || gateCue);
+      const label = forkCue ? 'Hear clue' : 'Hear Giri';
+      if (hear.textContent !== label) hear.textContent = label;
+      hear.onclick ||= () => {
+        if (this.runner?.soundFork) this.runner._speakForkCue();
+        else this.runner?._gateSpeak();
+      };
+    }
     if (!this.runner.done) return;
     if (this.runner.outcome === 'flag') {
       this._captureBossCheckpoint();
@@ -3818,7 +3831,7 @@ function launchSlashGame(opts = {}) {
       g._launchStage(wanted, { preview: true });
       return;
     }
-    g._launchStage(valid ? wanted : g.progress.nextStageId(total));
+    g._launchStage(valid ? wanted : g.progress.nextStageId(total), { directPlay: !!opts.straightToPlay });
   };
   go();
 }

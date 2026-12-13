@@ -32,7 +32,8 @@ test('authored stages place every word sound, after a safe start, before the fla
     const level = generateRunnerLevel(stage, H, {});
     const words = stage.words.slice(0, stage.journey.words);
     assert.equal(level.coins.length, words.reduce((n, w) => n + (w.sight ? 1 : w.phonemes.length), 0));
-    assert.ok(level.coins.every(c => c.worldX >= 800 && c.worldX < level.flag.worldX));
+    const safeRunway = id === 1 ? 140 : 800;
+    assert.ok(level.coins.every(c => c.worldX >= safeRunway && c.worldX < level.flag.worldX));
     assert.ok(level.checkpoint.worldX > 800 && level.checkpoint.worldX < level.flag.worldX);
     assert.ok(level.totalWidth > level.flag.worldX);
   }

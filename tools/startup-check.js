@@ -49,26 +49,33 @@ async function main() {
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => { window._tapAt = performance.now(); });
     await page.locator('#launchSlashBtn').tap();
-    await page.getByRole('button', { name: 'Start run', exact: true }).waitFor();
-    const cardMs = await page.evaluate(() => performance.now() - window._tapAt);
-    await page.getByRole('button', { name: 'Start run', exact: true }).tap();
-    // Follow the normal first-run path, using the tutorial's own Skip control.
-    await page.waitForFunction(() => _slashGameInstance?.state === 'runner'
-      || !!_slashGameInstance?._onboardingTutorial?._skipBtnRect);
-    const skip = await page.evaluate(() => {
-      const t = _slashGameInstance?._onboardingTutorial?._skipBtnRect;
-      if (!t) return null;
-      const r = document.getElementById('slashCanvas').getBoundingClientRect();
-      return [r.left + t.x + t.w / 2, r.top + t.y + t.h / 2];
+    const first = await page.waitForFunction(() => {
+      const g = _slashGameInstance;
+      if (g?.state === 'stage-brief' && g._campaignCard.open) return 'card';
+      if (g?.state === 'runner') return 'runner';
+      return false;
     });
-    if (skip) await page.touchscreen.tap(...skip);
+    let cardMs = null;
+    if (await first.jsonValue() === 'card') {
+      cardMs = await page.evaluate(() => performance.now() - window._tapAt);
+      await page.getByRole('button', { name: 'Start run', exact: true }).tap();
+      await page.waitForFunction(() => _slashGameInstance?.state === 'runner'
+        || !!_slashGameInstance?._onboardingTutorial?._skipBtnRect);
+      const skip = await page.evaluate(() => {
+        const t = _slashGameInstance?._onboardingTutorial?._skipBtnRect;
+        if (!t) return null;
+        const r = document.getElementById('slashCanvas').getBoundingClientRect();
+        return [r.left + t.x + t.w / 2, r.top + t.y + t.h / 2];
+      });
+      if (skip) await page.touchscreen.tap(...skip);
+    }
     await page.waitForFunction(() => _slashGameInstance?.state === 'runner'
       && _slashGameInstance._runnerCountdownAge < 0);
     const readyMs = await page.evaluate(() => performance.now() - window._tapAt);
     page.off('request', tally);
     const delayed = [...early].filter(p =>
       /\/dinosaurs\/(velociraptor|brachiosaurus|ankylosaurus|spinosaurus|dilophosaurus)|(?:arena-|ground-w)[2-6]\./.test(p));
-    console.log(JSON.stringify({ cardMs: Math.round(cardMs), readyMs: Math.round(readyMs),
+    console.log(JSON.stringify({ cardMs: cardMs === null ? null : Math.round(cardMs), readyMs: Math.round(readyMs),
       requests: early.size, laterWorldArtRequests: delayed }, null, 2));
     if (process.argv.includes('--gate') && (readyMs >= 5000 || delayed.length)) process.exitCode = 1;
   } finally {
