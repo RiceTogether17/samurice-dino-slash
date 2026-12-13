@@ -58,7 +58,6 @@ const SLASH_SPRITES = {
   'riku-title': 'assets/sprites/riku-title.webp',
   // ── Runner entities & tiles ──────────────────────────────
   'phonics-coin': 'assets/sprites/phonics-coin.webp',
-  'checkpoint-flag': 'assets/sprites/checkpoint-flag.webp',
   'flying-enemy': 'assets/sprites/flying-enemy.webp',
   'spring-pad': 'assets/sprites/spring-pad.webp',
   'tile-dojo': 'assets/sprites/tile-dojo.webp',
@@ -99,6 +98,7 @@ const SLASH_SPRITES = {
   'bomb-minion': 'assets/sprites/bomb-minion.webp',
   // ── Mini-bosses: unique named characters (worlds 1–2) ─────
   'sound-sprout': 'assets/dinosaurs/sound-sprout.webp',
+  'sound-sprout-guardian': 'assets/dinosaurs/sound-sprout-guardian.webp',
   'echo-imp': 'assets/dinosaurs/echo-imp.webp',
   'rhyme-sprite': 'assets/dinosaurs/rhyme-sprite.webp',
   'glyph-goblin': 'assets/dinosaurs/glyph-goblin.webp',
@@ -265,7 +265,7 @@ const RUNNER_COMMON_SPRITES = [
   'riku-land-left', 'riku-hurt-left', 'riku-windup-left', 'riku-strike-left',
   'riku-recover-left', 'riku-fall', 'riku-land', 'riku-windup',
   'riku-recover', 'riku-title',
-  'checkpoint-flag', 'spring-pad', 'goal-banner', 'dino-minion', 'flying-enemy',
+  'spring-pad', 'goal-banner', 'dino-minion', 'flying-enemy',
   'shell-dino', 'shell-dino-shell', 'spiny-dino', 'bomb-minion', 'tile-dojo', 'tile-rice',
   'platform-bamboo', 'platform-stone', 'platform-cracked', 'raft', 'water-strip', 'lava-strip',
   'torii-gate', 'gate-sign', 'giri', 'bamboo-wall', 'bamboo-fallen', 'riceball-step',

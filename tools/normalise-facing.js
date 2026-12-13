@@ -111,7 +111,8 @@ const FACING = {
   'pteranodon': 'left',      // was 'right' — disagreed with its own attack pose
   'reed-raptor': 'left',
   'rhyme-sprite': 'centred',
-  'sound-sprout': 'centred',
+  'sound-sprout': 'centred',  // runner encounter marker, not used in the arena
+  'sound-sprout-guardian': 'left',
   'spinosaurus-attack': 'left',
   'spinosaurus-hurt': 'left',
   'spinosaurus': 'left', // chibi idle / swipe / hurt reviewed together

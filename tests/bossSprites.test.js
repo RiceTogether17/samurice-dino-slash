@@ -159,3 +159,23 @@ test('the arena draws the lettered guardian upright without a horizontal reflect
   actor._drawFighter(ctx, { x: 290, y: 520, size: 120 }, sprite, 0);
   assert.strictEqual(draws, 1);
 });
+
+test('First Sound Forest uses the left-facing Sprout in the arena only', () => {
+  const { loadScript } = require('./helpers/loadScript.js');
+  const { PHONICS_DATA } = loadScript('js/phonicsData.js', { capture: ['PHONICS_DATA'] });
+  const forest = PHONICS_DATA.stageList.find(stage => stage.name === 'First Sound Forest');
+  assert.strictEqual(forest.bossFile, 'sound-sprout-guardian');
+  assert.strictEqual(facing.FACING[forest.bossFile], 'left');
+  assert.strictEqual(facing.FACING['sound-sprout'], 'centred');
+  const { CombatEngine } = loadScript('js/combat/combatEngine.js');
+  const actor = Object.create(CombatEngine.prototype);
+  const sprite = { complete: true, src: '/assets/dinosaurs/sound-sprout-guardian.webp' };
+  Object.assign(actor, {
+    sprites: { 'sound-sprout-guardian': sprite }, stage: forest, _age: 12,
+  });
+  for (const pose of ['idle', 'attack', 'hurt']) {
+    actor.state = pose === 'attack' ? 'duel' : 'challenge';
+    actor._bossShake = pose === 'hurt' ? 9 : 0;
+    assert.strictEqual(actor._resolveBossSpriteKey(), forest.bossFile, pose);
+  }
+});
