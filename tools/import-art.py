@@ -29,8 +29,46 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #         'hstrip'  repeats sideways; size = output height
 #         'vstrip'  repeats top to bottom; size = output width
 #         'paint'   opaque painting; size = output height
+WORD_CARDS = ("""sun map dog fan leg bug pig top net web cat bus hop bed can mud jet fox pen bag hat bat mat man pan wig dig big van kit yak jam
+wet him log bud zip run pet red ten hen tap rat sit cup pot win hot bit mop nut pin lip fix box crab flag frog ship chip fish duck nest
+hand gift pond shop shed bath chin stamp stump cake lake gate kite bike rose bone nose rain boat coat goat road moon seed leaf feet""").split()
+
 JOBS = {
+    # Runner assets preserve the legacy box and content footprint.
+    'dino-minion.webp': ('assets/sprites/dino-minion.webp', 'matchframe', ((427, 640), (37, 126, 390, 572))),
+    'spiny-dino.webp': ('assets/sprites/spiny-dino.webp', 'matchframe', ((512, 512), (0, 31, 483, 450))),
+    'shell-dino.webp': ('assets/sprites/shell-dino.webp', 'matchframe', ((512, 512), (18, 104, 478, 468))),
+    'shell-dino-shell.webp': ('assets/sprites/shell-dino-shell.webp', 'matchframe', ((512, 512), (54, 79, 458, 424))),
+    'flying-enemy.webp': ('assets/sprites/flying-enemy.webp', 'matchframe', ((640, 427), (25, 7, 630, 404))),
+    'bomb-minion.webp': ('assets/sprites/bomb-minion.webp', 'matchframe', ((512, 512), (65, 4, 497, 452))),
+    # Matched chibi boss sets, ready for the 768px rendering ceiling.
+    'trex.webp': ('assets/dinosaurs/trex.webp', 'sprite', (768, 768)),
+    'trex-attack.webp': ('assets/dinosaurs/trex-attack.webp', 'sprite', (768, 768)),
+    'trex-hurt.webp': ('assets/dinosaurs/trex-hurt.webp', 'sprite', (768, 768)),
+    'velociraptor.webp': ('assets/dinosaurs/velociraptor.webp', 'sprite', (768, 768)),
+    'velociraptor-attack.webp': ('assets/dinosaurs/velociraptor-attack.webp', 'sprite', (768, 768)),
+    'velociraptor-hurt.webp': ('assets/dinosaurs/velociraptor-hurt.webp', 'sprite', (768, 768)),
+    'brachiosaurus.webp': ('assets/dinosaurs/brachiosaurus.webp', 'sprite', (768, 768)),
+    'brachiosaurus-attack.webp': ('assets/dinosaurs/brachiosaurus-attack.webp', 'sprite', (768, 768)),
+    'brachiosaurus-hurt.webp': ('assets/dinosaurs/brachiosaurus-hurt.webp', 'sprite', (768, 768)),
+    'ankylosaurus.webp': ('assets/dinosaurs/ankylosaurus.webp', 'sprite', (768, 768)),
+    'ankylosaurus-attack.webp': ('assets/dinosaurs/ankylosaurus-attack.webp', 'sprite', (768, 768)),
+    'ankylosaurus-hurt.webp': ('assets/dinosaurs/ankylosaurus-hurt.webp', 'sprite', (768, 768)),
+    'spinosaurus.webp': ('assets/dinosaurs/spinosaurus.webp', 'sprite', (768, 768)),
+    'spinosaurus-attack.webp': ('assets/dinosaurs/spinosaurus-attack.webp', 'sprite', (768, 768)),
+    'spinosaurus-hurt.webp': ('assets/dinosaurs/spinosaurus-hurt.webp', 'sprite', (768, 768)),
+    'dilophosaurus.webp': ('assets/dinosaurs/dilophosaurus.webp', 'sprite', (768, 768)),
+    'dilophosaurus-attack.webp': ('assets/dinosaurs/dilophosaurus-attack.webp', 'sprite', (768, 768)),
+    'dilophosaurus-hurt.webp': ('assets/dinosaurs/dilophosaurus-hurt.webp', 'sprite', (768, 768)),
+    **{f'{word}.webp': (f'assets/words/{word}.webp', 'wordcard', (256, 256)) for word in WORD_CARDS},
     # Dino Dash
+    'dash-sound-lantern.webp': ('assets/dash/dash-sound-lantern.webp', 'sprite', (128, 192)),
+    'dash-riku-ptero-1.webp': ('assets/dash/dash-riku-ptero-1.webp', 'dashframe', (320, 320)),
+    'dash-riku-ptero-2.webp': ('assets/dash/dash-riku-ptero-2.webp', 'dashframe', (320, 320)),
+    'velociraptor-flap.webp': ('assets/dash/velociraptor-flap.webp', 'dashframe', (320, 320)),
+    'stegosaurus-flap.webp': ('assets/dash/stegosaurus-flap.webp', 'dashframe', (320, 320)),
+    'triceratops-flap.webp': ('assets/dash/triceratops-flap.webp', 'dashframe', (320, 320)),
+    'trex-flap.webp': ('assets/dash/trex-flap.webp', 'dashframe', (320, 320)),
     'dash-bamboo-body.webp': ('assets/dash/dash-bamboo-body.webp', 'vstrip', 128),
     'dash-bamboo-cap.webp':  ('assets/dash/dash-bamboo-cap.webp', 'sprite', (160, 160)),
     'dash-bamboo-bar.webp':  ('assets/dash/dash-bamboo-bar.webp', 'bar', 96),
@@ -45,6 +83,10 @@ JOBS = {
     'water-strip.webp':      ('assets/scenery/water-strip.webp', 'hstrip', 320),
     'lava-strip.webp':       ('assets/scenery/lava-strip.webp', 'hstrip', 320),
     # Objects
+    'gate-sign.webp': ('assets/scenery/gate-sign.webp', 'sprite', (240, 160)),
+    'secret-scroll.webp': ('assets/items/secret-scroll.webp', 'sprite', (96, 96)),
+    'endless-spikes.webp': ('assets/scenery/endless-spikes.webp', 'hstrip', 92),
+    'endless-gate.webp': ('assets/scenery/endless-gate.webp', 'sprite', (240, 240)),
     'question-block.webp':      ('assets/scenery/question-block.webp', 'sprite', (192, 192)),
     'question-block-used.webp': ('assets/scenery/question-block-used.webp', 'sprite', (192, 192)),
     'goal-banner.webp':      ('assets/scenery/goal-banner.webp', 'sprite', (384, 384)),
@@ -166,6 +208,25 @@ def main(src):
         im = im.convert('RGBA') if 'A' in im.getbands() else im.convert('RGB')
         if kind == 'sprite':
             save(fit(trim(im), size), out)
+        elif kind == 'matchframe':
+            frame, box = size
+            left, top, right, bottom = box
+            art = trim(im.convert('RGBA'))
+            art.thumbnail((right - left, bottom - top), Image.Resampling.LANCZOS)
+            card = Image.new('RGBA', frame)
+            card.paste(art, (left + (right - left - art.width) // 2, bottom - art.height))
+            save(card, out)
+        elif kind == 'wordcard':
+            art = trim(im.convert('RGBA'))
+            art.thumbnail((232, 232), Image.Resampling.LANCZOS)
+            card = Image.new('RGBA', size)
+            card.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
+            save(card, out)
+        elif kind == 'dashframe':
+            art = fit(trim(im), (296, 296))
+            card = Image.new('RGBA', size)
+            card.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
+            save(card, out)
         elif kind == 'fallen':
             # the cut end goes to the left: that end was the stump
             save(fit(trim(im), size).transpose(Image.Transpose.FLIP_LEFT_RIGHT), out)

@@ -72,14 +72,14 @@ const DIR = path.join(ROOT, 'assets', 'dinosaurs');
 const FACING = {
   'ankylosaurus-attack': 'left',
   'ankylosaurus-hurt': 'left',
-  'ankylosaurus': 'left',
+  'ankylosaurus': 'left', // chibi idle / swipe / hurt reviewed together
   'bamboo-bub': 'centred',
   'brachiosaurus-attack': 'left',
   'brachiosaurus-hurt': 'left',
-  'brachiosaurus': 'left',
+  'brachiosaurus': 'left', // chibi idle / swipe / hurt reviewed together
   'dilophosaurus-attack': 'left',
   'dilophosaurus-hurt': 'left',
-  'dilophosaurus': 'left',
+  'dilophosaurus': 'left', // chibi idle / swipe / hurt reviewed together
   'dojo-dino': 'centred',
   'echo-imp': 'left',        // was 'right' — the stage-2 boss, seen facing away in play
   // Faces away, and stays that way: it holds ABC blocks, and mirroring it
@@ -115,19 +115,19 @@ const FACING = {
   'sound-sprout': 'centred',
   'spinosaurus-attack': 'left',
   'spinosaurus-hurt': 'left',
-  'spinosaurus': 'left',
+  'spinosaurus': 'left', // chibi idle / swipe / hurt reviewed together
   'stegosaurus-attack': 'left',
   'stegosaurus-hurt': 'left',
   'stegosaurus': 'left',
   'trex-attack': 'left',
   'trex-hurt': 'left',
-  'trex': 'left',
+  'trex': 'left', // chibi idle / swipe / hurt reviewed together
   'triceratops-attack': 'left',
   'triceratops-hurt': 'left',
   'triceratops': 'left',
   'velociraptor-attack': 'left',
   'velociraptor-hurt': 'left',
-  'velociraptor': 'left',
+  'velociraptor': 'left', // chibi idle / swipe / hurt reviewed together
 };
 
 /** Valid table values. */

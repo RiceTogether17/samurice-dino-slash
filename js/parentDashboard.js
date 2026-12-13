@@ -253,11 +253,17 @@ class ParentDashboard {
       ${shaky.length ? `
         <p class="pd-review-sub">Words to read together:</p>
         <div class="pd-shaky">
-          ${shaky.slice(0, 12).map(w =>
-            `<span class="pd-shaky-word" title="missed ${w.missed} time${w.missed === 1 ? '' : 's'}">${w.word}</span>`
-          ).join('')}
         </div>` : ''}
     `;
+    const list = wrap.querySelector('.pd-shaky');
+    for (const w of shaky.slice(0, 12)) {
+      const chip = document.createElement('span');
+      chip.className = 'pd-shaky-word';
+      chip.title = `missed ${w.missed} time${w.missed === 1 ? '' : 's'}`;
+      chip.textContent = w.word;
+      WordPictures.insert(chip, w.word, WordPictures.fallbackFor(w.word));
+      list.append(chip);
+    }
   }
 
   // ── Classroom Code panel ─────────────────────────────────

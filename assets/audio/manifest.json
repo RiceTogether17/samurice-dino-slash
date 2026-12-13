@@ -49,13 +49,13 @@
     "phonemes/x.mp3",
     "phonemes/y.mp3",
     "phonemes/z.mp3",
-    "sfx/boost.wav",
-    "sfx/boss-hit.wav",
-    "sfx/coin.wav",
-    "sfx/jump.wav",
-    "sfx/riku-hurt.wav",
+    "sfx/boost.mp3",
+    "sfx/boss-hit.mp3",
+    "sfx/coin.mp3",
+    "sfx/jump.mp3",
+    "sfx/riku-hurt.mp3",
     "sfx/slash.mp3",
-    "sfx/stomp.wav",
-    "sfx/victory.wav"
+    "sfx/stomp.mp3",
+    "sfx/victory.mp3"
   ]
 }

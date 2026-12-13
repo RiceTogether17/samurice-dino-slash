@@ -6,7 +6,7 @@ const { loadScript } = require('./helpers/loadScript');
 const { FixedStep } = loadScript('js/core/fixedStep.js', { capture: ['FixedStep'] });
 const { Input } = loadScript('js/core/input.js', { capture: ['Input'] });
 const D = loadScript('js/game.js', {
-  capture: ['Player', 'Obstacle', 'FlappyGame', 'setDashScale', 'GAP_INITIAL', 'PIPE_INTERVAL_STEPS', 'GROUND_H', 'REF_H'],
+  capture: ['Player', 'Obstacle', 'FlappyGame', 'setDashScale', 'GAP_INITIAL', 'PIPE_INTERVAL_STEPS', 'GROUND_H', 'REF_H', 'bestKey', 'soundFlightBank'],
   FixedStep, Input,
   CanvasRenderingContext2D: { prototype: { roundRect() {} } },
   requestAnimationFrame: () => 0,
@@ -123,4 +123,76 @@ test('rotation preserves flight geometry, cut bars and score', () => {
   assert.equal(g.obstacles[0].bar.x, g.obstacles[0].x + g.obstacles[0].bar.dx);
   assert.equal(g.obstacles[0].bar.cut, true);
   assert.equal(g.score, 7);
+});
+
+test('Sound Flight starts with just the eight warm-up sounds, then adds learnt sounds', () => {
+  const { PHONICS_DATA } = loadScript('js/phonicsData.js', { capture: ['PHONICS_DATA'] });
+  const newcomer = D.soundFlightBank(null, PHONICS_DATA);
+  assert.deepEqual(Array.from(newcomer, x => x.letter), ['s', 'm', 't', 'a', 'e', 'i', 'o', 'u']);
+  const progress = { isUnlocked: () => true, getStage: id => id === 11 ? { stars: 1 } : {} };
+  const learner = D.soundFlightBank(progress, PHONICS_DATA);
+  const stageLetters = new Set(PHONICS_DATA.getStage(11).words.flatMap(w =>
+    PHONICS_DATA.getRunnerCoinTiles(w).map(t => t.label)));
+  assert.ok(learner.length > newcomer.length);
+  for (const entry of learner) {
+    assert.ok(newcomer.some(x => x.letter === entry.letter) || stageLetters.has(entry.letter), entry.letter);
+  }
+});
+
+test('every third Sound Flight pair has two separate, open paths and replays its sound', () => {
+  const g = bareGame();
+  g.mode = 'sound';
+  g._soundBank = [{ letter: 'm', sound: 'm', word: 'map' }, { letter: 's', sound: 's', word: 'sun' }];
+  for (let i = 1; i <= 6; i++) {
+    g._simSteps = D.PIPE_INTERVAL_STEPS * i;
+    g._spawnObstacle();
+  }
+  assert.deepEqual(Array.from(g.obstacles, o => !!o.soundGate), [false, false, true, false, false, true]);
+  const o = g.obstacles[2];
+  assert.ok(o.divider.h > 0);
+  o.x = g.player.x;
+  o.update(0);
+  for (const y of o.soundGate.centres) {
+    g.player.y = y - g.player.h / 2;
+    assert.equal(o.collidesWith(g.player), false, 'both lantern lanes are safe');
+  }
+  const calls = [];
+  g.audio.phoneme = s => calls.push(s);
+  g._checkSoundGates();
+  g._checkSoundGates();
+  g._replaySound();
+  const gate = o.soundGate;
+  assert.deepEqual(calls, [gate.entries[gate.correct].sound, gate.entries[gate.correct].sound]);
+});
+
+test('a correct lantern adds two points; a wrong lantern coaches without a crash', () => {
+  for (const correct of [true, false]) {
+    const g = bareGame();
+    g.mode = 'sound';
+    const gate = new D.Obstacle(0, 700, 300, 210);
+    gate.setSoundGaps(700, [{ letter: 'm', sound: 'm', word: 'map' }, { letter: 's', sound: 's', word: 'sun' }], 0);
+    gate.soundGate.choice = correct ? 0 : 1;
+    const calls = [];
+    g.audio.phoneme = s => calls.push(s);
+    g.obstacles = [gate];
+    g._checkScoring();
+    g._checkScoring();
+    assert.equal(g.score, correct ? 2 : 0);
+    assert.equal(g.state, 'playing');
+    assert.equal(gate.scored, true);
+    assert.deepEqual(calls, correct ? [] : ['m']);
+    if (!correct) assert.equal(g._tip.text, 'Listen: /m/ like map');
+  }
+  assert.equal(new Set(['classic', 'daily', 'sound'].map(D.bestKey)).size, 3);
+});
+
+test('Sound Flight lanterns and the centre bamboo scale after rotation', () => {
+  const g = bareGame();
+  const gate = new D.Obstacle(400, 700, 300, 210);
+  gate.setSoundGaps(700, [{ letter: 'm', sound: 'm', word: 'map' }, { letter: 's', sound: 's', word: 'sun' }], 1);
+  g.obstacles = [gate];
+  const lowerBefore = gate.soundGate.centres[1], dividerBefore = gate.divider.h;
+  g._scaleFlight(.5);
+  assert.equal(gate.soundGate.centres[1], lowerBefore / 2);
+  assert.equal(gate.divider.h, dividerBefore / 2);
 });

@@ -64,6 +64,36 @@ function serve(root) {
     return;
   }
 
+  if (args.includes('--dash')) {
+    await page.getByRole('button', { name: 'Dino Dash', exact: true }).click();
+    const makeGate = args.includes('--sound-gate') && await page.getByRole('button', { name: 'Sound Flight', exact: true }).count();
+    if (makeGate) {
+      await page.getByRole('button', { name: 'Sound Flight', exact: true }).click();
+      await page.getByRole('button', { name: 'Start flight' }).click();
+      await page.evaluate(() => {
+        const g = window._flappyGame;
+        g._pipeCount = 2;
+        g._simSteps = g._lastPipeStep + 120;
+        g._spawnObstacle();
+        const gate = g.obstacles.find(o => o.soundGate);
+        gate.x = g.W * 0.65;
+        gate.update(0);
+        g._heardGate = gate.soundGate;
+        g._syncSoundButton();
+        // Keep drawing the real flap and lane geometry without auto-crashing
+        // while the review assets finish loading.
+        g._update = () => {};
+      });
+    }
+    await page.waitForTimeout(750);
+    const out = path.join(outDir, `${label}.png`);
+    await page.screenshot({ path: out });
+    console.log(out);
+    await browser.close();
+    server.close();
+    return;
+  }
+
   await page.evaluate(() => window.launchSlashGame());
   await page.waitForFunction(
     () => typeof _slashGameInstance !== 'undefined' && _slashGameInstance
@@ -94,6 +124,17 @@ function serve(root) {
       g.stageId = s; g._startRunner();
       g._runnerCountdownAge = -1;   // skip the 3-2-1 intro (lives on the game)
     }, stage);
+    if (args.includes('--sound-gate')) {
+      await page.evaluate(() => {
+        const g = _slashGameInstance, r = g.runner, p = r.player;
+        const centre = r.soundGate?.x ?? r.flag.worldX - p.w * .85;
+        p.worldX = centre - p.w / 2;
+        r.camOffset = Math.max(0, Math.min(centre - r.W / 2, r.levelW - r.W));
+        p.screenX = p.worldX - r.camOffset;
+        r.update(1 / 60);
+        g._simulate = () => {};
+      });
+    }
     const coinWord = get('--coin-word', null);
     if (coinWord) {
       // Frame the real collectibles in place without playing past them.

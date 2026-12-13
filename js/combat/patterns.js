@@ -466,6 +466,7 @@
         x: 0, y: 0,
       }));
       return { word, phonemes, which, answerIdx, runes, cursor: 0, skill: which,
+               pictureCue: root.WordPictures?.listeningCue(this.id, which, ctx.stage?.world),
                guidedChoices, spin: 0.006 + (ctx.phase - 1) * 0.004 };
     },
 
@@ -591,6 +592,11 @@
       const cue = round.which === 'vowel-pattern' ? round.word.word
         : round.which === 'letter-sound' ? 'FIND THE LETTER' : round.which.toUpperCase() + ' SOUND';
       ctx.fillText(cue, cx, env.field.y - 12);
+      if (round.pictureCue) {
+        const size = Math.min(54, Math.max(30, env.H * 0.084));
+        const x = cx - ctx.measureText(cue).width / 2 - size / 2 - 8;
+        root.WordPictures.draw(ctx, round.word.word, round.word.hint, x, env.field.y - 19, size);
+      }
       ctx.restore();
     },
   };
@@ -628,6 +634,7 @@
         lane: i, t: -i * 0.22, alive: true, judged: false, wrongFx: 0, x: 0, y: 0,
       }));
       return { word, stones, cursor: 0, skill: 'rhyme',
+               pictureCue: root.WordPictures?.listeningCue(this.id, 'rhyme', ctx.stage?.world),
                calmChoices: !!(ctx.stage?.guidedSoundChoices || ctx.relaxed && (ctx.stage?.focusedLesson || ctx.stage?.lessonBlocks)),
                needed: stones.filter(s => s.rhymes).length, got: 0,
                speed: (0.0035 + (ctx.phase - 1) * 0.0012) };
@@ -736,13 +743,19 @@
       }
       // Target word anchor, so the thing being rhymed against stays visible.
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      const tw = ctx.measureText(round.word.word).width + 46;
+      ctx.font = '700 19px "Andika", system-ui';
+      const label = `rhymes with ${round.word.word}`;
+      const tw = ctx.measureText(label).width + 24;
       ctx.beginPath();
       ctx.roundRect(env.W / 2 - tw / 2, env.field.y - 46, tw, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#FFD54F';
-      ctx.font = '700 19px "Andika", system-ui';
-      ctx.fillText(`rhymes with ${round.word.word}`, env.W / 2, env.field.y - 29);
+      ctx.fillText(label, env.W / 2, env.field.y - 29);
+      if (round.pictureCue) {
+        const size = Math.min(54, Math.max(32, env.H * 0.085));
+        const x = env.W / 2 - tw / 2 - size / 2 - 6;
+        root.WordPictures.draw(ctx, round.word.word, round.word.hint, x, env.field.y - 29, size);
+      }
       ctx.restore();
     },
   };

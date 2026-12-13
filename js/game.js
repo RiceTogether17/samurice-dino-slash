@@ -25,7 +25,10 @@
 // ── RECORDS ──────────────────────────────────────────────────
 // One best per mode. 'dinoDashBest' is the key saves already use, so it
 // stays the Classic record.
-function bestKey(mode) { return mode === 'daily' ? 'dinoDashBestDaily' : 'dinoDashBest'; }
+const DASH_MODE_LABEL = { practice: 'Practice', classic: 'Classic', daily: 'Daily', sound: 'Sound Flight' };
+function bestKey(mode) {
+  return mode === 'daily' ? 'dinoDashBestDaily' : mode === 'sound' ? 'dinoDashBestSound' : 'dinoDashBest';
+}
 function readBest(mode) {
   try { return parseInt(localStorage.getItem(bestKey(mode)) || '0', 10) || 0; } catch { return 0; }
 }
@@ -74,6 +77,7 @@ const PIPE_INTERVAL_STEPS = Math.round(PIPE_INTERVAL / (1000 / 60));
 const SLASH_STEPS     = 10;   // how long a tap's claw swipe can cut
 const PRACTICE_SPEED = 2.15;
 const PRACTICE_GAP = 260;
+const SOUND_GAP = 198;
 const BAR_FROM_SCORE  = 3;    // bamboo bars start once the flapping is learnt
 
 // Every length above is tuned for a 700px-tall playfield. S scales them to
@@ -84,11 +88,39 @@ let S = 1;
 const px = v => v * S;
 function setDashScale(H) { S = H / REF_H; return S; }
 
+// Words already played in the campaign extend the eight warm-up sounds.
+function soundFlightBank(progress, data) {
+  if (!data) return [];
+  const bridge = data.letterBridge.map(({ sound, word }) => ({ letter: sound, sound, word }));
+  if (!progress?.isUnlocked?.(6)) return bridge;
+  const bank = new Map(bridge.map(entry => [entry.letter, entry]));
+  const digraphs = /^(sh|ch|th|wh|ph|ng|ck|qu|ee|oo|ai|ay|oa|ea|oi|oy|ow|ou|aw|au|ar|or|er|ir|ur)$/;
+  for (const stage of data.stageList) {
+    const result = progress.getStage(stage.id);
+    if (!result?.completedAt && !(result?.stars > 0)) continue;
+    for (const w of stage.words) {
+      for (const { label, sound } of data.getRunnerCoinTiles(w)) {
+        if (sound && (/^[a-z]$/.test(label) || digraphs.test(label)) && !bank.has(label)) {
+          bank.set(label, { letter: label, sound, word: w.word });
+        }
+      }
+    }
+  }
+  return [...bank.values()];
+}
+
+// Avoid pairs with the same sound (c/k/ck, for instance).
+function flightSoundFamily(entry) {
+  return ({ c: 'k', ck: 'k', ph: 'f', wh: 'w', qu: 'kw' })[entry.sound] || entry.sound;
+}
+
 const SKINS = [
-  { name: 'Velociraptor', file: 'assets/dinosaurs/velociraptor.webp'  },
-  { name: 'Stego',        file: 'assets/dinosaurs/stegosaurus.webp'  },
-  { name: 'Triceratops',  file: 'assets/dinosaurs/triceratops.webp'  },
-  { name: 'T-Rex Boss',   file: 'assets/dinosaurs/trex.webp'         },
+  { name: 'Riku & Ptero', file: 'assets/dash/dash-riku-ptero-1.webp',
+    flap: 'assets/dash/dash-riku-ptero-2.webp', right: true, fallback: 'assets/sprites/riku-idle.webp' },
+  { name: 'Velociraptor', file: 'assets/dinosaurs/velociraptor.webp', flap: 'assets/dash/velociraptor-flap.webp' },
+  { name: 'Stego',        file: 'assets/dinosaurs/stegosaurus.webp', flap: 'assets/dash/stegosaurus-flap.webp' },
+  { name: 'Triceratops',  file: 'assets/dinosaurs/triceratops.webp', flap: 'assets/dash/triceratops-flap.webp' },
+  { name: 'T-Rex Boss',   file: 'assets/dinosaurs/trex.webp', flap: 'assets/dash/trex-flap.webp' },
 ];
 
 // Painted scenery (docs/art-requests.md, items 1–6). Every piece is
@@ -99,6 +131,7 @@ const DASH_ART = {
   body:   'assets/dash/dash-bamboo-body.webp',
   cap:    'assets/dash/dash-bamboo-cap.webp',
   bar:    'assets/dash/dash-bamboo-bar.webp',
+  lantern: 'assets/dash/dash-sound-lantern.webp',
   ground: 'assets/dash/dash-ground.webp',
   cloud1: 'assets/dash/dash-cloud-1.webp',
   cloud2: 'assets/dash/dash-cloud-2.webp',
@@ -155,6 +188,7 @@ class FlappyAudioManager {
     return window._sharedAudio || null;
   }
   get muted() { return this._shared ? this._shared.isMuted : false; }
+  phoneme(sound) { this._shared?.playPhoneme(sound); }
 
   _tone(freq, type, dur, vol = 0.35, delay = 0) {
     this._shared?._tone(freq, type, dur, vol, delay);
@@ -174,7 +208,7 @@ class FlappyAudioManager {
 
 // ── PLAYER ───────────────────────────────────────────────────
 class Player {
-  constructor(y, sprite) {
+  constructor(y, sprite, skin = {}) {
     this.x      = px(DINO_X);
     this.w      = px(DINO_W);
     this.h      = px(DINO_H);
@@ -183,6 +217,7 @@ class Player {
     this.vy     = 0;
     this.angle  = 0;
     this.sprite = sprite;
+    this.skin = skin;
     this.alive  = true;
   }
 
@@ -214,18 +249,20 @@ class Player {
   draw(ctx) {
     ctx.save();
     ctx.translate(this.x + this.w / 2, this.y + this.h / 2);
-    if (this.sprite && this.sprite.complete && this.sprite.naturalWidth > 0) {
-      // Dino skins are normalised to face LEFT app-wide; Dino Dash flies
-      // right, so mirror the sprite — and negate the tilt angle so the
-      // nose still points up when rising / down when diving.
-      ctx.scale(-1, 1);
-      ctx.rotate(-this.angle * Math.PI / 180);
-      // A quick stretch makes the flap readable without changing collision.
-      if (this.slashT > 0 && !window.REDUCED_MOTION) {
+    const reduced = typeof window !== 'undefined' && window.REDUCED_MOTION;
+    const showFlap = !reduced && this.slashT > 0 && dashReady(this.skin.flap);
+    const sprite = showFlap ? this.skin.flap : dashReady(this.sprite) ? this.sprite : this.skin.fallback;
+    if (dashReady(sprite)) {
+      // Campaign dinos face left. Riku's writing must never be mirrored.
+      if (!this.skin.right) ctx.scale(-1, 1);
+      ctx.rotate((this.skin.right ? 1 : -1) * this.angle * Math.PI / 180);
+      if (this.slashT > 0 && !reduced && !showFlap) {
         const kick = 0.09 * this.slashT / SLASH_STEPS;
         ctx.scale(1 - kick, 1 + kick);
       }
-      ctx.drawImage(this.sprite, -this.w / 2, -this.h / 2, this.w, this.h);
+      const ratio = Math.min(this.w / sprite.naturalWidth, this.h / sprite.naturalHeight);
+      const w = sprite.naturalWidth * ratio, h = sprite.naturalHeight * ratio;
+      ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
     } else {
       ctx.rotate(this.angle * Math.PI / 180);
       // Pixel-art fallback dino
@@ -285,10 +322,23 @@ class Obstacle {
     this._variant = Math.floor(Math.random() * 3);
   }
 
+  setSoundGaps(canvasH, entries, correct) {
+    const air = canvasH - px(GROUND_H);
+    const gap = px(SOUND_GAP), centres = [air * 0.255, air * 0.705];
+    this.soundGate = { entries, correct, centres, choice: null, announced: false };
+    this.top.h = centres[0] - gap / 2;
+    this.divider = { x: this.x, y: centres[0] + gap / 2, w: this.w,
+      h: centres[1] - centres[0] - gap };
+    this.bot.y = centres[1] + gap / 2;
+    this.bot.h = air - this.bot.y;
+    this.gapCenter = centres[correct];
+  }
+
   update(speed) {
     this.x    -= speed;
     this.top.x = this.x;
     this.bot.x = this.x;
+    if (this.divider) this.divider.x = this.x;
     if (this.bar) { this.bar.x = this.x + this.bar.dx; if (this.bar.cut) this.bar.cutAge++; }
   }
 
@@ -296,6 +346,7 @@ class Obstacle {
     if (dashReady(dashArt.body)) {
       this._drawStalk(ctx, this.top, false);
       this._drawStalk(ctx, this.bot, true);
+      if (this.divider) { this._drawStalk(ctx, this.divider, false); this._drawSoundLanterns(ctx); }
       if (this.bar) this._drawBar(ctx, this.bar);
       return;
     }
@@ -307,7 +358,31 @@ class Obstacle {
     const p = palettes[this._variant];
     this._drawPipe(ctx, this.top, p, false);
     this._drawPipe(ctx, this.bot, p, true);
+    if (this.divider) { this._drawPipe(ctx, this.divider, p, false); this._drawSoundLanterns(ctx); }
     if (this.bar) this._drawBar(ctx, this.bar);
+  }
+
+  _drawSoundLanterns(ctx) {
+    const { entries, centres } = this.soundGate;
+    const w = px(60), h = px(72), x = this.x + this.w / 2;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.max(18, px(31))}px "Andika", system-ui`;
+    entries.forEach((entry, i) => {
+      const y = centres[i];
+      if (dashReady(dashArt.lantern)) ctx.drawImage(dashArt.lantern, x - w / 2, y - h * .62, w, h);
+      else {
+        ctx.fillStyle = '#8e2e28';
+        ctx.strokeStyle = '#472c1d'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - w / 2, w, w, w * .45); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff1c9';
+        ctx.beginPath(); ctx.arc(x, y, w * .38, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#302016';
+      ctx.fillText(entry.letter, x, y, w * .7);
+    });
+    ctx.restore();
   }
 
   // A bamboo stalk from the screen edge to the gap. The rings are counted
@@ -428,6 +503,7 @@ class Obstacle {
   collidesWith(player) {
     const b = player.getBounds();
     return this._overlap(b, this.top) || this._overlap(b, this.bot)
+      || (!!this.divider && this._overlap(b, this.divider))
       || (!!this.bar && !this.bar.cut && this._overlap(b, this.bar));
   }
 
@@ -670,7 +746,7 @@ class FlappyGame {
 
     // Game state
     this.state     = 'start';   // start | playing | paused | gameover
-    this.mode      = 'classic'; // practice | classic | daily
+    this.mode      = 'classic'; // practice | classic | daily | sound
     this.score     = 0;
     this.bestScore = readBest('classic');
     this.isNewBest = false;
@@ -743,10 +819,11 @@ class FlappyGame {
     scale(this.player, ['x', 'y', 'w', 'h', 'vy']);
     for (const o of this.obstacles) {
       scale(o, ['x', 'gap', 'gapCenter', 'w']);
-      for (const bounds of [o.top, o.bot, o.bar]) {
+      for (const bounds of [o.top, o.bot, o.bar, o.divider]) {
         if (bounds) scale(bounds, ['x', 'y', 'w', 'h']);
       }
       if (o.bar) o.bar.dx *= factor;
+      if (o.soundGate) o.soundGate.centres = o.soundGate.centres.map(y => y * factor);
     }
     this.particles.length = this.popAnims.length = this.rings.length = 0;
   }
@@ -765,12 +842,14 @@ class FlappyGame {
       img.src = url;
       dashArt[key] = img;
     }
-    SKINS.forEach(skin => {
-      if (this.sprites[skin.file]) return;
-      const img = new Image();
-      img.src = skin.file;
-      this.sprites[skin.file] = img;
-    });
+    for (const skin of SKINS) {
+      for (const url of [skin.file, skin.flap, skin.fallback]) {
+        if (!url || this.sprites[url]) continue;
+        const img = new Image();
+        img.src = url;
+        this.sprites[url] = img;
+      }
+    }
   }
 
   _sprite() { return this.sprites[SKINS[this.currentSkin].file]; }
@@ -810,6 +889,8 @@ class FlappyGame {
     button('dashSetupBtn', () => this._showSetup());
     button('dashQuitBtn', () => this._showSetup());
     button('modeBtnPractice', () => this._setMode('practice'));
+    button('modeBtnSound', () => this._setMode('sound'));
+    button('dashHearSound', () => this._replaySound());
     button('muteBtn', () => {
       this.audio.toggleMute();
       this._syncMute();
@@ -839,7 +920,7 @@ class FlappyGame {
 
     button('shareBtn', async () => {
       const status = document.getElementById('dashShareStatus');
-      const mode = this.mode === 'daily' ? 'Daily' : 'Classic';
+      const mode = DASH_MODE_LABEL[this.mode];
       const score = this.score;
       const text = `I scored ${score} in Dino Dash (${mode})! 🦖`;
       try {
@@ -882,6 +963,7 @@ class FlappyGame {
       el(id).hidden = this.state !== state;
     }
     el('flappyPauseBtn').hidden = this.state !== 'playing';
+    this._syncSoundButton();
     if (focus && this._isVisible()) {
       const target = { start: 'dashStartBtn', playing: 'flappyCanvas', paused: 'dashResumeBtn', gameover: 'dashRetryBtn' };
       el(target[this.state]).focus({ preventScroll: true });
@@ -925,7 +1007,7 @@ class FlappyGame {
   }
 
   _updateModeButtons() {
-    for (const [mode, id] of [['practice', 'modeBtnPractice'], ['classic', 'modeBtnClassic'], ['daily', 'modeBtnDaily']]) {
+    for (const [mode, id] of [['practice', 'modeBtnPractice'], ['classic', 'modeBtnClassic'], ['daily', 'modeBtnDaily'], ['sound', 'modeBtnSound']]) {
       const btn = document.getElementById(id);
       btn?.classList.toggle('fd-active', this.mode === mode);
       btn?.setAttribute('aria-pressed', String(this.mode === mode));
@@ -936,6 +1018,7 @@ class FlappyGame {
         practice: 'Wider gaps and slower bamboo. No records are saved.',
         classic: `Fly for your best score. Best: ${this.bestScore}`,
         daily: `The same route all day. Best: ${this.bestScore}`,
+        sound: `Listen, then fly through the matching lantern. Best: ${this.bestScore}`,
       };
       hint.textContent = lines[this.mode];
     }
@@ -946,7 +1029,13 @@ class FlappyGame {
     const name = document.getElementById('skinName');
     if (name) name.textContent = skin.name;
     const preview = document.getElementById('dashPreview');
-    if (preview) preview.src = skin.file;
+    if (preview) {
+      preview.onerror = () => {
+        preview.onerror = null;
+        preview.src = skin.fallback || 'assets/sprites/riku-idle.webp';
+      };
+      preview.src = skin.file;
+    }
   }
 
   // ── GAME FLOW ─────────────────────────────────────────────
@@ -957,18 +1046,29 @@ class FlappyGame {
     this.particles     = [];
     this.popAnims      = [];
     this.rings         = [];
-    this.speed         = this.mode === 'practice' ? PRACTICE_SPEED : PIPE_SPEED_INIT;
+    this.speed         = ['practice', 'sound'].includes(this.mode) ? PRACTICE_SPEED : PIPE_SPEED_INIT;
     this.shakeFrames   = 0;
     this._simSteps     = 0;
     this._lastPipeStep = 0;
     this.slices        = 0;
     this._barTold      = false;
+    this._pipeCount    = 0;
+    this._heardGate    = null;
+    this._lastSound    = null;
+    if (!window._progressTracker && typeof ProgressTracker !== 'undefined') {
+      window._progressTracker = new ProgressTracker();
+    }
+    this._soundBank = this.mode === 'sound' && typeof PHONICS_DATA !== 'undefined'
+      ? soundFlightBank(window._progressTracker, PHONICS_DATA) : [];
     this._tip          = null;
     this._clock.reset();
 
     this.rng = this.mode === 'daily' ? seededRandom(getDailySeed()) : Math.random;
 
-    this.player = new Player(this.H / 2 - px(DINO_H) / 2, this._sprite());
+    const skin = SKINS[this.currentSkin];
+    this.player = new Player(this.H / 2 - px(DINO_H) / 2, this._sprite(), {
+      right: skin.right, flap: this.sprites[skin.flap], fallback: this.sprites[skin.fallback],
+    });
     this.state = 'playing';
     this._lastNow = null;
     this._jump();
@@ -1003,12 +1103,13 @@ class FlappyGame {
   _showResults(cause) {
     const el = id => document.getElementById(id);
     const practice = this.mode === 'practice';
-    const mode = { practice: 'Practice', daily: 'Daily', classic: 'Classic' }[this.mode];
+    const mode = DASH_MODE_LABEL[this.mode];
     el('dashResultMode').textContent = this.isNewBest ? `${mode} · New best!` : mode;
     el('dashResultScore').textContent = practice ? `Score: ${this.score}` : `Score: ${this.score} · Best: ${this.bestScore}`;
     el('dashResultTip').textContent = cause === 'ground'
       ? 'Try small, steady taps to stay above the ground.'
-      : 'Aim through the middle of each gap. Tap near a bar to cut it.';
+      : this.mode === 'sound' ? 'Tap the ear to hear a sound again.'
+        : 'Aim through the middle of each gap. Tap near a bar to cut it.';
     el('shareBtn').hidden = practice;
     el('dashShareStatus').hidden = true;
     this._syncState(true);
@@ -1019,7 +1120,7 @@ class FlappyGame {
     if (this._simSteps - this._lastPipeStep < PIPE_INTERVAL_STEPS) return;
     this._lastPipeStep = this._simSteps;
 
-    const gap    = px(this.mode === 'practice' ? PRACTICE_GAP
+    const gap    = px(['practice', 'sound'].includes(this.mode) ? PRACTICE_GAP
       : Math.max(GAP_MIN, GAP_INITIAL - Math.floor(this.score / 10) * GAP_SHRINK));
     const margin = px(80);
     const center = margin + gap / 2 + this.rng() * (this.H - px(GROUND_H) - margin * 2 - gap);
@@ -1027,8 +1128,11 @@ class FlappyGame {
     // in a row at first, so there is time to see what the first one asks.
     const prevBar = this.obstacles.length && this.obstacles[this.obstacles.length - 1].bar;
     const chance = this.score < BAR_FROM_SCORE ? 0 : Math.min(0.45, 0.25 + this.score * 0.005);
-    const withBar = (!prevBar || this.score >= 15) && this.rng() < chance;
-    this.obstacles.push(new Obstacle(this.W + px(20), this.H, center, gap, withBar));
+    const withBar = this.mode !== 'sound' && (!prevBar || this.score >= 15) && this.rng() < chance;
+    const pipe = new Obstacle(this.W + px(20), this.H, center, gap, withBar);
+    this._pipeCount = (this._pipeCount || 0) + 1;
+    if (this.mode === 'sound' && this._pipeCount % 3 === 0) this._setSoundGate(pipe);
+    this.obstacles.push(pipe);
     if (withBar && !this._barTold) {
       this._barTold = true;
       this._tip = { text: 'Tap beside the bamboo bar to slice it', life: Math.ceil((this.W - this.player.x) / px(this.speed)) + 90 };
@@ -1051,18 +1155,69 @@ class FlappyGame {
     }
   }
 
+  _setSoundGate(pipe) {
+    const bank = this._soundBank;
+    if (!bank || bank.length < 2) return;
+    const draw = pool => pool[Math.floor(this.rng() * pool.length)];
+    const fresh = bank.filter(e => e !== this._lastSound);
+    const target = draw(fresh.length ? fresh : bank);
+    const distractors = bank.filter(e => e.letter !== target.letter && flightSoundFamily(e) !== flightSoundFamily(target));
+    if (!distractors.length) return;
+    const decoy = draw(distractors), correct = this.rng() < .5 ? 0 : 1;
+    pipe.setSoundGaps(this.H, correct === 0 ? [target, decoy] : [decoy, target], correct);
+    this._lastSound = target;
+  }
+
+  _syncSoundButton() {
+    if (typeof document === 'undefined') return;
+    const b = document.getElementById('dashHearSound');
+    if (b) b.hidden = this.state !== 'playing' || this.mode !== 'sound' || !this._heardGate;
+  }
+
+  _replaySound() {
+    if (this.state !== 'playing' || !this._heardGate) return;
+    this.audio.phoneme?.(this._heardGate.entries[this._heardGate.correct].sound);
+  }
+
+  _checkSoundGates() {
+    for (const o of this.obstacles) {
+      const gate = o.soundGate;
+      if (!gate) continue;
+      const x = this.player.x + this.player.w / 2;
+      if (!gate.announced && o.x < Math.min(this.W - o.w, x + px(255))) {
+        gate.announced = true;
+        this._heardGate = gate;
+        this._replaySound();
+        this._syncSoundButton();
+      }
+      if (gate.choice == null && x > o.x + o.w / 2) {
+        const y = this.player.y + this.player.h / 2;
+        gate.choice = y < o.divider.y + o.divider.h / 2 ? 0 : 1;
+      }
+    }
+  }
+
   // ── SCORING ──────────────────────────────────────────────
   _checkScoring() {
     for (const obs of this.obstacles) {
       if (!obs.passedBy(this.player)) continue;
       obs.scored = true;
-      this.score++;
+      const gate = obs.soundGate;
+      if (gate && gate.choice !== gate.correct) {
+        this._heardGate = gate;
+        const target = gate.entries[gate.correct];
+        this._tip = { text: `Listen: /${target.letter}/ like ${target.word}`, life: 160 };
+        this._replaySound();
+        continue; // wrong gap is not a collision or a lost life
+      }
+      const points = gate ? 2 : 1;
+      this.score += points;
       // Milestone fanfare every 10 pipes; ordinary ding otherwise
       if (this.score % 10 === 0) this.audio.milestone?.();
       else this.audio.score();
 
       // Speed ramp every 10 points
-      if (this.mode !== 'practice') this.speed = Math.min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + Math.floor(this.score / 10) * SPEED_INCREMENT);
+      if (!['practice', 'sound'].includes(this.mode)) this.speed = Math.min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + Math.floor(this.score / 10) * SPEED_INCREMENT);
 
       // Confetti
       const px = obs.x + obs.w / 2;
@@ -1070,7 +1225,7 @@ class FlappyGame {
       for (let i = 0; i < PARTICLE_COUNT; i++) this.particles.push(new Particle(px, py));
 
       // Pop text
-      this.popAnims.push(new PopAnim(this.W / 2, this.H * 0.3, '+1'));
+      this.popAnims.push(new PopAnim(this.W / 2, this.H * 0.3, `+${points}`));
       this.rings.push(new ScoreRing(px, py));
     }
   }
@@ -1126,6 +1281,7 @@ class FlappyGame {
     this.obstacles.forEach(o => o.update(px(this.speed)));
     this._checkSlices();
     this.obstacles = this.obstacles.filter(o => !o.isOffscreen());
+    if (this.mode === 'sound') this._checkSoundGates();
 
     // Collision
     for (const obs of this.obstacles) {
@@ -1215,7 +1371,7 @@ class FlappyGame {
     ctx.fillStyle = this.mode === 'daily' ? '#FFD700' : 'rgba(255,255,255,0.85)';
     // Below the round buttons in the corners (they end ~62px down), which
     // used to cover these labels.
-    ctx.fillText({ daily: 'DAILY', classic: 'CLASSIC', practice: 'PRACTICE' }[this.mode], 14, 84);
+    ctx.fillText(DASH_MODE_LABEL[this.mode].toUpperCase(), 14, 84);
 
     // Best score (small)
     ctx.textAlign = 'right';
