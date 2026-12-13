@@ -165,6 +165,17 @@ function course() {
       word(w, [{ x: cx - 120, up: 120 }, { x: cx, up: 180 }, { x: cx + 120, up: 120 }]);
       x += len; return c;
     },
+    // A low patrol and an OPTIONAL upper trail through the same stretch. No
+    // gate, compulsory answer, score advantage or currency on the bypass.
+    bypass(clue, w = false) {
+      const from = x + 260, to = x + 1010, up = clue.up ?? 151;
+      L.platforms.push({ x: from, w: to - from, up, style: 'rice' });
+      L.minions.push({ x: x + 730, from: x + 575, to: x + 930 });
+      L.soundFork = { ...clue, from, to, up, x: from + 125, x0: x - 332, x1: x + 70 };
+      word(w, [{ x: x + 170, up: 0 }, { x: x + 340, up: 0 }, { x: x + 460, up: 0 }]);
+      x = to + 245;
+      return c;
+    },
     // A shell dino: stomp it, then kick the shell.
     shell(len = 760, w = false) {
       L.shells.push({ x: x + len / 2 - 50, from: x + 250, to: x + len - 250 });
@@ -251,7 +262,7 @@ const STAGE_LAYOUTS = {
     // Fork geometry uses the same authored units as the rest of the stage.
     length: 4280, flag: 3780, checkpoint: 1980, pits: [],
     soundFork: {
-      x0: 105, x1: 770, from: 920, x: 1180, to: 1515, up: 111,
+      x0: 105, x1: 770, from: 920, x: 1180, to: 1655, up: 111,
       modelWord: 'sun', modelSound: 's', cueWord: 'dog', upper: 'd', lower: 'm',
     },
     terrain: [
@@ -260,7 +271,7 @@ const STAGE_LAYOUTS = {
       { x: 2425, w: 150, up: 82 }, // two tighter steps and a drop
       { x: 3230, w: 180, up: 108 }, // taller final hop after the dino
     ],
-    platforms: [{ x: 920, w: 595, up: 111, style: 'rice' }],
+    platforms: [{ x: 920, w: 735, up: 111, style: 'rice' }],
     minions: [{ x: 2790, from: 2670, to: 3080 }],
     // Keep all five campaign words and their coin IDs; the reward branch
     // contains no exclusive coin, so either route can reach the same bonus.
@@ -272,46 +283,60 @@ const STAGE_LAYOUTS = {
       [{ x: 2605, up: 0 }, { x: 3105, up: 0 }, { x: 3330, up: 108 }],
     ],
   },
+  // 1-2: tap for a low hop, then repeat on narrow steps. The upper
+  // last-sound trail skips the patrol but leaves the last staircase intact.
   2: course()
-    .walk(500, true)
-    .stairs([70, 140, 70], 200, true)
-    .stomp(760, true)
-    .rest(400, { checkpoint: true, block: 'powerup' })
-    .terrace(110, 300, true)
-    .stomp(760, true)
-    .stairs([60, 120, 180], 200, true)
+    .walk(360, true)
+    .terrace(50, 320, true)
+    .stairs([50, 105, 55], 180, true)
+    .rest(300, { checkpoint: true })
+    .bypass({ modelWord: 'bus', modelSound: 's', cueWord: 'cat', upper: 't', lower: 's',
+      prompt: 'Last sound', decor: 'echo-imp', up: 153 }, true)
+    .stairs([65, 125, 175, 95], 165, true)
+    .walk(345, true)
     .done(),
-  3: course()                        // springs, shells, a dino on a terrace
-    .walk(500, true)
-    .springWall(260, 360, true)
-    .rest(400, { checkpoint: true })
-    .shell(760, true)
-    .terraceFoe(120, 860, true)
-    .stairs([80, 160, 80], 220, true)
-    .walk(400, true)
+  // 1-3: the spring is safe to meet, then use it to climb. The higher
+  // rhyme route rewards a deliberate jump instead of stopping the run.
+  3: course()
+    .walk(360, true)
+    .springWall(235, 405, true)
+    .rest(300, { checkpoint: true })
+    .bypass({ modelWord: 'man', modelPair: 'pan', cueWord: 'cat', upper: 'hat', lower: 'dog',
+      prompt: 'Rhymes with', decor: 'rhyme-sprite', up: 151 }, true)
+    .springWall(285, 315, true)
+    .stairs([50, 125, 65], 185, true)
+    .walk(360, true)
     .done(),
+  // 1-4: practise timing a stomp on flat ground, then meet a shell and
+  // finish by alternating landings and a patrol on a raised terrace.
   4: course()
-    .stairs([70, 140], 220, true)
+    .walk(360, true)
     .stomp(760, true)
-    .springWall(300, 320, true)
-    .rest(400, { checkpoint: true, block: 'powerup' })
-    .terraceFoe(110, 860, true)
     .shell(760, true)
-    .stairs([60, 120, 180, 120, 60], 200, true)
-    .walk(400, true)
+    .rest(330, { checkpoint: true })
+    .bypass({ modelWord: 'kit', modelSound: 'i', cueWord: 'van', upper: 'a', lower: 'i',
+      prompt: 'Middle sound', decor: 'sound-sprout', up: 158 }, true)
+    .terraceFoe(110, 830, true)
+    .stairs([50, 125, 175, 115, 45], 165, true)
+    .walk(345, true)
     .done(),
-  5: course()                        // guardian: all of World 1
-    .walk(500, true)
-    .terrace(90, 300, true)
-    .stomp(760, true)
-    .springWall(300, 360, true)
-    .rest(400, { checkpoint: true, block: 'powerup' })
-    .stairs([70, 140, 210], 220, true)
-    .shell(760, true)
-    .terraceFoe(120, 860, true)
-    .stomp(760, true)
-    .stairs([60, 120, 60], 200)
-    .done(),
+  // 1-5: the guardian course combines the moves. After the checkpoint,
+  // the upper platform can be used to skip the shell without earning points.
+  5: (() => {
+    const L = course()
+      .walk(400, true)
+      .terrace(70, 320, true)
+      .stomp(760, true)
+      .springWall(275, 340, true)
+      .rest(340, { checkpoint: true, block: 'powerup' })
+      .shell(790, true)
+      .terraceFoe(105, 840, true)
+      .stomp(730, true)
+      .stairs([60, 135, 185, 120, 60], 170, true)
+      .done();
+    L.platforms.push({ x: L.shells[0].x - 250, w: 660, up: 156, style: 'rice' });
+    return L;
+  })(),
 
   // ── World 2 · Bamboo Dojo Forest · gaps ─────────────────────
   // ── Stage 6 · World 2 opener · Bamboo Dojo Forest ─────────────

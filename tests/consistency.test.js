@@ -135,11 +135,11 @@ test('a caught coin says its sound, not its letters (cake: c · long a · k)', (
   assert.equal(cake, 'c long_a k');
 });
 
-test('the forest uses a fork and all 23 other practice stages keep their gates', () => {
+test('World 1 practice uses forks; later practice stages keep their gates', () => {
   const { RunnerEngine, makeSoundGateQuestion } = load(null);
   for (const s of PHONICS_DATA.stageList) {
     const e = new RunnerEngine(canvas, s, {}, null, 390, 844, {}, null);
-    if (s.id === 1) { assert.ok(e.soundFork); assert.equal(e.soundGate, null); continue; }
+    if (s.id <= 4) { assert.ok(e.soundFork); assert.equal(e.soundGate, null); continue; }
     assert.equal(e.soundFork, null);
     if (s.isBoss) { assert.equal(e.soundGate, null); continue; }
     assert.ok(e.soundGate, 'stage ' + s.id);
@@ -152,7 +152,7 @@ test('the forest uses a fork and all 23 other practice stages keep their gates',
 
 test('the wrong gate sends Riku back without taking a heart', () => {
   const { RunnerEngine } = load(null);
-  const e = new RunnerEngine(canvas, stage(2), {}, null, 390, 844, {}, null);
+  const e = new RunnerEngine(canvas, stage(6), {}, null, 390, 844, {}, null);
   const q = e.soundGate, hp = e.player.hp;
   e.player.worldX = q.x - e.player.w / 2;
   e.keys.right = true;
@@ -239,4 +239,44 @@ test('the forest keeps its route, reveal and upper footing through rotation', ()
   assert.equal(next.soundFork.choice, 'upper');
   assert.equal(next.player._standingOn.worldX, next.soundFork.from);
   assert.equal(next.player.y + next.player.h, next.player._standingOn.worldY);
+});
+
+test('World 1 last-sound, rhyme and middle-sound trails can be crossed without a coin or a prompt', () => {
+  const { RunnerEngine } = load(null);
+  for (const [id, expected] of [[2, 't'], [3, 'hat'], [4, 'a']]) {
+    for (const [w, h] of [[390, 844], [844, 390], [900, 520], [740, 360]]) {
+      for (const upper of [false, true]) {
+        let discoveries = 0;
+        const e = new RunnerEngine(canvas, stage(id), {}, null, w, h, {}, {
+          recordSecret() { discoveries++; },
+        });
+        const { soundFork: f, player: p } = e;
+        assert.equal(f.upper, expected);
+        assert.equal(e.soundGate, null);
+        e._setDown(f.from - p.w / 2 - 95 * p.k);
+        if (upper) p.jump();
+        for (let i = 0; i < 400 && p.worldX < f.to + 70 * p.k; i++) {
+          e.keys.right = true;
+          if (upper && i === 21) p.releaseJump();
+          if (!upper) p.slash(); // the lower trail is the existing patrol challenge
+          e.update();
+        }
+        assert.equal(f.choice, upper ? 'upper' : 'ground', `${id} at ${w}×${h}`);
+        assert.equal(discoveries, upper ? 1 : 0);
+        assert.ok(!e.done && e.pitFalls === 0 && p.worldX >= f.to);
+        if (upper) assert.equal(p.hp, 3, 'the upper trail really bypasses the patrol');
+      }
+    }
+  }
+});
+
+test('paddy braking improves stopping distance without retuning the jump arc', () => {
+  const { RunnerEngine } = load(null);
+  const one = new RunnerEngine(canvas, stage(1), {}, null, 900, 520, {}, null).player;
+  const two = new RunnerEngine(canvas, stage(6), {}, null, 900, 520, {}, null).player;
+  for (const p of [one, two]) { p.onGround = true; p.vx = 7; p.applyInput({}, 1e6); }
+  assert.ok(one.vx < two.vx);
+  for (const p of [one, two]) { p.onGround = true; p.vx = 0; p.jump(); p.applyInput({ right: true }, 1e6); }
+  assert.equal(one.vy, two.vy);
+  assert.equal(one.vx, two.vx);
 });
