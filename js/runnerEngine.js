@@ -1994,17 +1994,16 @@ class SpringPad {
 // CHECKPOINT FLAG — mid-level save point
 // ─────────────────────────────────────────────────────────────
 class CheckpointFlag {
-  constructor(worldX, groundY, sprite = null) {
+  constructor(worldX, groundY) {
     this.worldX    = worldX;
     this.groundY   = groundY;
     this.sx        = 0;
     this.activated = false;
     this._age      = 0;
-    this._sprite   = sprite;
   }
 
   updateScreen(camOffsetX) { this.sx = this.worldX - camOffsetX; }
-  isVisible(canvasW) { return this.sx + 55 > 0 && this.sx - 10 < canvasW; }
+  isVisible(canvasW, k = 1) { return this.sx + 58 * k > 0 && this.sx - 10 * k < canvasW; }
 
   check(player) {
     if (this.activated) return false;
@@ -2013,57 +2012,54 @@ class CheckpointFlag {
     return false;
   }
 
-  draw(ctx, groundY) {
+  draw(ctx, groundY, sprites, k = 1) {
     this._age++;
-    const x        = this.sx;
-    const waveAmt  = Math.sin(this._age * 0.14) * 7;
-    const color    = this.activated ? '#00E676' : '#FFD600';
+    const x = this.sx, h = 102 * k;
+    const banner = sprites?.['goal-banner'];
+    const saved = this.activated;
+    const motion = typeof window === 'undefined' || !window.REDUCED_MOTION;
+    ctx.save();
+    ctx.translate(x, groundY);
 
-    if (this._sprite && this._sprite.complete && this._sprite.naturalWidth > 0) {
-      // Aspect-fit at 84px tall, anchored to the ground
-      const drawH = 84;
-      const drawW = Math.round(drawH * this._sprite.naturalWidth / this._sprite.naturalHeight);
-      ctx.drawImage(this._sprite, x - drawW * 0.3, groundY - drawH, drawW, drawH);
-      if (this.activated) {
-        ctx.save();
-        const pulse = 0.22 + 0.14 * Math.sin(this._age * 0.25);
-        const glow  = ctx.createRadialGradient(x + 14, groundY - 44, 2, x + 14, groundY - 44, 30);
-        glow.addColorStop(0, `rgba(0,230,118,${pulse})`);
-        glow.addColorStop(1, 'rgba(0,230,118,0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(x + 14, groundY - 44, 30, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-      return;
+    if (saved) {
+      const pulse = motion ? 0.23 + 0.08 * Math.sin(this._age * 0.2) : 0.23;
+      const glow = ctx.createRadialGradient(14 * k, -h * 0.54, 0, 14 * k, -h * 0.54, 40 * k);
+      glow.addColorStop(0, `rgba(39,221,104,${pulse})`);
+      glow.addColorStop(1, 'rgba(39,221,104,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(-26 * k, -h * 0.54 - 40 * k, 80 * k, 80 * k);
     }
 
-    ctx.save();
-    // Pole
-    ctx.strokeStyle = '#9E9E9E'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(x, groundY - 8); ctx.lineTo(x, groundY - 82); ctx.stroke();
-    // Flag body
-    ctx.fillStyle = color;
-    ctx.save();
-    ctx.translate(x, groundY - 82);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(24 + waveAmt, 12, 28, 22);
-    ctx.quadraticCurveTo(24 + waveAmt, 32, 0, 24);
-    ctx.closePath(); ctx.fill();
-    ctx.restore();
-    // Icon on flag
-    ctx.font = 'bold 13px serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = this.activated ? '#004D40' : '#5D4037';
-    ctx.fillText(this.activated ? '✓' : '★', x + 13, groundY - 62);
-    // Active glow
-    if (this.activated) {
-      const pulse = 0.25 + 0.18 * Math.sin(this._age * 0.3);
-      const glow  = ctx.createRadialGradient(x, groundY - 45, 2, x, groundY - 45, 32);
-      glow.addColorStop(0, `rgba(0,230,118,${pulse})`);
-      glow.addColorStop(1, 'rgba(0,230,118,0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(x, groundY - 45, 32, 0, Math.PI * 2); ctx.fill();
+    if (artReady(banner)) {
+      // Use the same bamboo-and-rice banner as the finish, at checkpoint scale.
+      const w = h * banner.naturalWidth / banner.naturalHeight;
+      ctx.save();
+      if (motion) ctx.scale(1 + Math.sin(this._age * 0.08) * 0.04, 1);
+      ctx.drawImage(banner, -w * 0.12, -h, w, h);
+      ctx.restore();
+    } else {
+      // Keep the banner silhouette and colours while the artwork loads.
+      ctx.fillStyle = '#73451d';
+      ctx.fillRect(-2 * k, -h, 4 * k, h);
+      ctx.fillStyle = '#a93922';
+      ctx.fillRect(2 * k, -h * 0.94, 31 * k, h * 0.7);
+      ctx.fillStyle = '#fff0c5';
+      ctx.fillRect(2 * k, -h * 0.76, 31 * k, h * 0.33);
+    }
+
+    // A green tick confirms a saved checkpoint without relying on colour alone.
+    if (saved) {
+      const cx = 33 * k, cy = -h * 0.28;
+      ctx.fillStyle = '#235f36';
+      ctx.strokeStyle = '#fff5ca'; ctx.lineWidth = 2 * k;
+      ctx.beginPath(); ctx.arc(cx, cy, 9 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#fff5ca';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - 4 * k, cy);
+      ctx.lineTo(cx - k, cy + 3 * k);
+      ctx.lineTo(cx + 4 * k, cy - 3 * k);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -2219,7 +2215,6 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
                                  sprites['dino-minion'] || sprites['minion-dino']);
   const flyingSp   = sprites && sprites['flying-enemy'];
   const springSp   = sprites && sprites['spring-pad'];
-  const checkpointSp = sprites && sprites['checkpoint-flag'];
   const shellSp      = sprites && sprites['shell-dino'];
   const shellShellSp = sprites && sprites['shell-dino-shell'];
   const spinySp      = sprites && sprites['spiny-dino'];
@@ -2323,7 +2318,7 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 
     // Checkpoint at mid-level (after the 3rd word)
     if (wIdx === Math.floor(words.length / 2)) {
-      items.checkpoint = new CheckpointFlag(wx - 80, groundY, checkpointSp);
+      items.checkpoint = new CheckpointFlag(wx - 80, groundY);
     }
 
     // Extra bridge platform in higher stages
@@ -2520,7 +2515,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     block.w = block.h = Math.round(block.w * k);
     items.questionBlocks.push(block);
   }
-  if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY, sp('checkpoint-flag'));
+  if (layout.checkpoint) items.checkpoint = new CheckpointFlag(layout.checkpoint, groundY);
   items.flag = new EndFlag(layout.flag, groundY);
   items.soundGate = !stageData.isBoss ? layout.soundGate : null;
   items.soundFork = layout.soundFork ?? null;
@@ -3639,8 +3634,9 @@ class RunnerEngine {
     }
 
     // Checkpoint flag
-    if (this.checkpoint && this.checkpoint.isVisible(this.W)) {
-      this.checkpoint.draw(ctx, this.groundY);
+    const checkpointScale = this.player.k || 1;
+    if (this.checkpoint && this.checkpoint.isVisible(this.W, checkpointScale)) {
+      this.checkpoint.draw(ctx, this.groundY, this.sprites, checkpointScale);
     }
 
     // Moving platforms

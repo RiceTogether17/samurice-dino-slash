@@ -168,7 +168,7 @@ const _WORLD_STAGES = {
   1: [
     { name:"First Sound Forest", pattern:"First Sounds",
       patternDesc:"Hear the sound a word STARTS with", skill:"Phonemic Awareness",
-      activities:["first"], challengeEvery:2, miniName:"Sound Sprout", miniFile:"sound-sprout",
+      activities:["first"], challengeEvery:2, miniName:"Sound Sprout", miniFile:"sound-sprout-guardian",
       words:[ _w("sun",["s","u","n"],"☀️"), _w("map",["m","a","p"],"🗺️"),
         _w("dog",["d","o","g"],"🐶"), _w("fan",["f","a","n"],"🌬️"),
         _w("leg",["l","e","g"],"🦵"), _w("bug",["b","u","g"],"🐛"),
