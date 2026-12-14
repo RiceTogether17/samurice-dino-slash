@@ -75,7 +75,7 @@ const R_JUMP_HOLD  = 12;    // frames of grace window for variable jump
 const R_ACCEL      = 0.55;  // px/frame² acceleration
 const R_MAX_SPD    = 6.0;   // max run speed
 const R_FRICTION   = 0.78;  // velocity multiplier when no key held
-const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and Worlds 3–6 word rewards
+const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and Worlds 4–6 word rewards
 const R_COIN_R     = 34;    // coin collision radius
 const R_SLASH_FRAMES = 16;  // one sword swing
 const R_LEVEL_W    = 7800;  // world width per level (px)
@@ -1806,6 +1806,7 @@ class FlyingEnemy {
     this.sx       = 0;
     this._age     = 0;
     this._bobPhase = Math.random() * Math.PI * 2;
+    this._bobAmplitude = 28;
     this._sprite  = sprite;
     this._patrolMin = worldX - 160;
     this._patrolMax = worldX + 160;
@@ -1819,7 +1820,7 @@ class FlyingEnemy {
     if (this.defeated) { this.deathFrames++; return; }
     this._age++;
     this.worldX += this.vx;
-    this.worldY = this._baseY + Math.sin(this._age * 0.055 + this._bobPhase) * 28;
+    this.worldY = this._baseY + Math.sin(this._age * 0.055 + this._bobPhase) * this._bobAmplitude;
     if (this.worldX < this._patrolMin) this.vx =  Math.abs(this.vx);
     if (this.worldX > this._patrolMax) this.vx = -Math.abs(this.vx);
   }
@@ -2512,6 +2513,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   for (const m of layout.flyers || []) {
     const e = new FlyingEnemy(m.x, groundY - m.up, sp('flying-enemy'));
     e.w = Math.round(e.w * k); e.h = Math.round(e.h * k);
+    e._bobAmplitude *= k;
     items.flyingEnemies.push(patrol(e, m, e.w));
   }
   for (const b of layout.blocks || []) {
@@ -3457,7 +3459,8 @@ class RunnerEngine {
     const w = Math.min(this.W - 32, ctx.measureText(tip.text).width + 40);
     const h = size + 22;
     const x = (this.W - w) / 2;
-    const y = Math.max(Math.round(this.H * 0.2), this._hudBottom() + (this._age < 285 ? 40 : 8));
+    const y = tip.low ? this.groundY - 78 * this.player.k - h
+      : Math.max(Math.round(this.H * 0.2), this._hudBottom() + (this._age < 285 ? 40 : 8));
     ctx.fillStyle = 'rgba(8,30,44,0.82)';
     ctx.strokeStyle = 'rgba(128,216,255,0.7)';
     ctx.lineWidth = 2;
@@ -3613,7 +3616,7 @@ class RunnerEngine {
       this.completedWords.push(wordId);
       // Early courses teach consistent jumps, even after a word is
       // collected. Later courses still use their original tuning.
-      if (this.stage.world <= 2) this.player.shieldActive = true;
+      if (this.stage.world <= 3) this.player.shieldActive = true;
       else this.player.activateBoost();
       this.audio?.sfxBoost?.();
       this.audio?.playWord?.(word.word);
@@ -4276,7 +4279,7 @@ class RunnerEngine {
     const labelAlpha = this._age < LABEL_HOLD
       ? 1
       : Math.max(0, 1 - (this._age - LABEL_HOLD) / LABEL_FADE);
-    if (labelAlpha > 0.01) {
+    if (labelAlpha > 0.01 && !(this.soundFork?.lowReward && this.soundFork.revealed)) {
       const stageLabel = (this.stage.world
         ? `${this.stage.worldIcon || ''} ${this.stage.world}-${this.stage.local}: ${this.stage.name}`
         : `Stage ${this.stage.id}: ${this.stage.name}`).trim();
@@ -6122,7 +6125,7 @@ Object.assign(RunnerEngine.prototype, {
       this.secretFound = true;
       this.progress?.recordSecret?.(this.stage.id);
       this.audio?.sfxCheckpoint?.();
-      this._tip = { text: 'Upper trail: +1 Rice Storm charge', age: 0 };
+      this._tip = { text: 'Upper trail: +1 Rice Storm charge', age: 0, low: f.lowReward };
       // A player may jump out of curiosity. The route is not evidence
       // of phonics mastery; the arena still assesses the same skills.
     } else if (x >= f.to && !f.choice) {
