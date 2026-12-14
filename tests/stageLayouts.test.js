@@ -420,8 +420,8 @@ test('the last life uses a lit checkpoint only in Relaxed mode', () => {
   }
 });
 
-test('completing a Bamboo Dojo word rewards a shield without changing jump speed', () => {
-  for (const id of [6, 7, 8, 9, 10, 11]) {
+test('completing a word in Worlds 1–3 rewards a shield without changing jump speed', () => {
+  for (const id of [1, 6, 7, 8, 9, 10, 11, 14, 15, 16]) {
     const e = makeEngine(id);
     const word = e.stage.words[0];
     const needed = word.sight ? 1 : word.phonemes.length;
@@ -432,7 +432,7 @@ test('completing a Bamboo Dojo word rewards a shield without changing jump speed
     assert.ok(e.completedWords.includes(0));
     assert.equal(e.player.vx, 4);
     assert.equal(e.player.shieldActive, true);
-    assert.equal(e.player.boostFrames > 0, id === 11);
+    assert.equal(e.player.boostFrames > 0, id === 16);
   }
 });
 
@@ -471,4 +471,47 @@ test('2-3 teaches the bridge slash separately and the bridge survives a viewport
   assert.equal(rebuilt.timberFelled, 1);
   assert.ok(rebuilt.platforms.some(q => q.felled && !q.hidden && !q.broken));
   assert.ok(!rebuilt.terrain.some(t => t.fells));
+});
+
+test('the temple roof is a real optional spring route; both word trails are shared', () => {
+  const authored = STAGE_LAYOUTS[14];
+  const fork = authored.soundFork;
+  const [step, roof] = authored.platforms.filter(q => q.trailStep != null);
+  const spring = authored.springs.find(q => q.on === step.up);
+  assert.ok(spring && spring.x >= step.x && spring.x + spring.w <= step.x + step.w);
+  assert.equal(roof.x + roof.w, fork.to);
+  assert.ok(authored.words[0].every(coin => coin.x < step.x));
+  const balcony = authored.terrain.find(t => t.x > roof.x && t.up === 278);
+  assert.ok(authored.words.slice(1, 3).flat().every(coin => coin.x > balcony.x && coin.up === balcony.up));
+
+  const high = makeEngine(14);
+  const p = high.player;
+  high._setDown(step.x - p.w / 2 - 110);
+  p.jump();
+  walkInto(high, 165);
+  assert.equal(high.soundFork.choice, 'upper');
+  assert.equal(high.secretFound, true);
+  assert.equal(high.pitFalls, 0);
+  assert.equal(p.hp, 3);
+  // A player taking the shortcut never boards the lift.
+  for (const span of high.platforms.filter(q => [1, 2, 3].includes(q.trailStep))) {
+    for (let i = 0; i < 180 && p.worldX + p.w / 2 < span.worldX + span.w - 70; i++) walkInto(high, 1);
+    assert.equal(p._standingOn, span);
+    p.jump();
+    assert.ok(p.vy < 0);
+    walkInto(high, 47);
+  }
+  for (let i = 0; i < 28 && !p.onGround; i++) walkInto(high, 1);
+  assert.equal(p._standingOn, null);
+  assert.ok(p.worldX + p.w / 2 >= balcony.x);
+  assert.equal(p.y + p.h, high.groundY - balcony.up);
+
+  const low = makeEngine(14);
+  const q = low.player;
+  low._setDown(step.x - q.w / 2 - 110);
+  walkInto(low, 265);
+  assert.equal(low.soundFork.choice, 'ground');
+  assert.equal(low.secretFound, false);
+  assert.equal(low.pitFalls, 0);
+  assert.equal(q.hp, 3);
 });

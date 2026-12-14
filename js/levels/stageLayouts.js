@@ -31,7 +31,7 @@
 // is collected walking, a ledge's own height standing on that ledge.
 //
 // Physics budget at 520px: a full jump rises 222px and covers ~310px
-// at run speed, ~470px boosted (explicit power-ups or Worlds 3–6 word rewards).
+// at run speed, ~470px boosted (explicit power-ups or Worlds 4–6 word rewards).
 // Riku is 133px wide; his feet span the middle 79px, and a gap is only
 // fallen into when both feet are over it. Springs launch to ~370px.
 //
@@ -208,6 +208,31 @@ function course() {
       L.flyers.push({ x: x + len / 2 - 56, up: 240, from: x + 150, to: x + len - 150 });
       word(w, [{ x: x + 150, up: 0 }, { x: x + len - 150, up: 0 }]);
       x += len; return c;
+    },
+    // Low path: pass beneath the bird and take a lift. High path: spring
+    // onto the roof, then hop the hanging steps to reach the same balcony
+    // without waiting for the lift. Both paths get the same sound trails.
+    blossomRoof(clue, w = false) {
+      const step = x + 165, roof = x + 550, roofEnd = x + 1515, up = 265;
+      const lift = x + 2264, balcony = lift + 164, balconyUp = 278;
+      L.platforms.push(
+        { x: step, w: 226, up: 92, style: 'dojo', trailStep: 0 },
+        { x: roof, w: roofEnd - roof, up, style: 'dojo', trailStep: 1 },
+        { x: x + 1640, w: 204, up: 252, style: 'dojo', trailStep: 2 },
+        { x: x + 1960, w: 280, up: 244, style: 'dojo', trailStep: 3 },
+      );
+      L.springs.push({ x: x + 285, w: 98, on: 92 });
+      L.flyers.push({ x: x + 950, from: x + 720, to: x + 1360, up: 242 });
+      L.lifts.push({ x: lift, w: 160, from: 0, to: balconyUp + 20, speed: 0.016 });
+      L.terrain.push({ x: balcony, w: 470, up: balconyUp });
+      L.soundFork = {
+        trail: true, x0: x - 90, x1: x + 24, from: step, to: roofEnd,
+        x: roof + 325, up: 92, revealUp: up, lowReward: true, ...clue,
+      };
+      word(w, [{ x: x - 30, up: 0 }, { x: x + 90, up: 0 }]);
+      word(w, [{ x: balcony + 28, up: balconyUp }, { x: balcony + 190, up: balconyUp }]);
+      word(w, [{ x: balcony + 256, up: balconyUp }, { x: balcony + 432, up: balconyUp }]);
+      x = balcony + 470 + 260; return c;
     },
     // An icy patch of ground.
     ice(len = 600, w = false) {
@@ -464,7 +489,7 @@ const STAGE_LAYOUTS = {
     .liftWall(300, 360, true)
     .rest(400, { checkpoint: true })
     .flyer(900, true)
-    .ditch(220, true)
+    .ditch(195, true)
     .springWall(280, 360, true)
     .done(),
   12: course()
@@ -473,7 +498,7 @@ const STAGE_LAYOUTS = {
     .stomp(760, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .springWall(300, 360, true)
-    .ditch(240, true)
+    .ditch(215, true)
     .liftWall(340, 320, true)
     .done(),
   13: course()
@@ -486,14 +511,14 @@ const STAGE_LAYOUTS = {
     .crack(3, true)
     .done(),
   14: course()
-    .springWall(300, 360, true)
-    .flyer(1000, true)
-    .liftWall(340, 360, true)
+    .rest(60)
+    .blossomRoof({ cueWord: 'stamp', upper: 'stamp', lower: 'stand',
+      prompt: 'Blend the sounds', cueMode: 'blend' }, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
-    .island(240, 460, 240, true)
+    .island(215, 510, 215, true)
     .shell(760, true)
     .liftWall(300, 320, true)
-    .ditch(260, true)
+    .ditch(225, true)
     .done(),
   15: course()                       // guardian
     .walk(400, true)
@@ -672,7 +697,6 @@ const REPLAY_TRAILS = {
   11: [3864, 220, ['clap', 'cl', 'cr', 'Beginning blend']],
   12: [5128, 240, ['jump', 'm · p', 'n · d', 'Ending blend']],
   13: [3364, 660, ['ship', 'sh', 'ch', 'Beginning sound']],
-  14: [5840, 430, ['stamp', 'stamp', 'stand', 'Blend the sounds', 'blend']],
   15: [4768, 640],
   16: [3230, 410, ['cake', 'a-e', 'i-e', 'Vowel spelling']],
   17: [4860, 410, ['hope', 'o-e', 'i-e', 'Vowel spelling']],
