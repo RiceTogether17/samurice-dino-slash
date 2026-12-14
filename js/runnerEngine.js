@@ -75,7 +75,7 @@ const R_JUMP_HOLD  = 12;    // frames of grace window for variable jump
 const R_ACCEL      = 0.55;  // px/frame² acceleration
 const R_MAX_SPD    = 6.0;   // max run speed
 const R_FRICTION   = 0.78;  // velocity multiplier when no key held
-const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and late-world words
+const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and Worlds 3–6 word rewards
 const R_COIN_R     = 34;    // coin collision radius
 const R_SLASH_FRAMES = 16;  // one sword swing
 const R_LEVEL_W    = 7800;  // world width per level (px)
@@ -3193,7 +3193,8 @@ class RunnerEngine {
   adoptRun(old) {
     const s = this.H / old._builtH;
     for (const k of ['score', 'lives', 'timeLeft', 'pitFalls', 'secretFound',
-                     '_age', '_timeTick', '_paused', '_bambooPush', 'bambooCut', 'timberFelled']) this[k] = old[k];
+                     '_age', '_timeTick', '_paused', '_bambooPush', 'bambooCut', 'timberFelled',
+                     '_bambooTold', '_timberTold']) this[k] = old[k];
     this._cutBambooIds = new Set(old._cutBambooIds);
     for (const t of [...this.terrain]) {
       if (!t.bamboo) continue;
@@ -3323,15 +3324,18 @@ class RunnerEngine {
   // only clang: spines mean hands off, sword or not.
   _resolveSlash() {
     const p = this.player;
-    // First sight of a grove: say what the sword is for.
-    if (!this._bambooTold) {
-      const grove = this.terrain.find(t => t.bamboo && t.x - p.worldX < this.W * 0.55 && t.x > p.worldX);
-      if (grove) {
-        this._bambooTold = true;
-        const text = 'Too tall to jump — SLASH to cut the bamboo!';
-        this._tip = { text, age: 0 };
-        this.audio?.speak?.(text.replace(/—/g, ','));
-      }
+    // Teach the ordinary cut and the bridge cut separately: one removes
+    // an obstacle, the other changes the ground ahead.
+    const grove = this.terrain.find(t => t.bamboo && t._felling == null
+      && t.x > p.worldX && t.x - p.worldX < Math.max(this.W * 0.55, p.w * 1.25)
+      && (t.fells ? !this._timberTold : !this._bambooTold));
+    if (grove) {
+      if (grove.fells) this._timberTold = true;
+      else this._bambooTold = true;
+      const text = grove.fells ? 'Slash the tall bamboo to make a bridge!'
+        : 'Too tall to jump. Slash the bamboo!';
+      this._tip = { text, age: 0, kind: grove.fells ? 'timber' : 'grove' };
+      this.audio?.speak?.(text);
     }
     const r = p.slashRect();
     if (!r) return;
@@ -3341,6 +3345,7 @@ class RunnerEngine {
       if (!t.bamboo || !meets(r, { x: t.x, y: this.groundY - t.up, w: t.w, h: t.up })) continue;
       if (t.fells) { this._startFell(t); continue; }
       this.terrain.splice(i, 1);           // the same array the player walks on
+      if (this._tip?.kind === 'grove') this._tip = null;
       if (t.layoutId != null) this._cutBambooIds.add(t.layoutId);
       (this._fallenBamboo ||= []).push({ ...t, age: 0 });
       this._screenShake = Math.max(this._screenShake, 8);
@@ -3606,9 +3611,9 @@ class RunnerEngine {
     }
     if (seqLen === needed && !this.completedWords.includes(wordId)) {
       this.completedWords.push(wordId);
-      // World 1 teaches a consistent jump. Later courses were laid out
-      // with longer, boosted leaps; keep that physics until they are retuned.
-      if (this.stage.world === 1) this.player.shieldActive = true;
+      // Early courses teach consistent jumps, even after a word is
+      // collected. Later courses still use their original tuning.
+      if (this.stage.world <= 2) this.player.shieldActive = true;
       else this.player.activateBoost();
       this.audio?.sfxBoost?.();
       this.audio?.playWord?.(word.word);
@@ -6380,6 +6385,7 @@ Object.assign(RunnerEngine.prototype, {
     if (bridge) { bridge.hidden = false; bridge.broken = false; }
     if (t.layoutId != null) this._cutBambooIds.add(t.layoutId);
     if (restoring) return;
+    if (this._tip?.kind === 'timber') this._tip = null;
     this.timberFelled = (this.timberFelled || 0) + 1;
     this._screenShake = Math.max(this._screenShake, 16);
     for (let n = 0; n < 8 && bridge; n++) {

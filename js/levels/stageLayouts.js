@@ -31,7 +31,7 @@
 // is collected walking, a ledge's own height standing on that ledge.
 //
 // Physics budget at 520px: a full jump rises 222px and covers ~310px
-// at run speed, ~470px boosted (explicit power-ups or late-world words).
+// at run speed, ~470px boosted (explicit power-ups or Worlds 3–6 word rewards).
 // Riku is 133px wide; his feet span the middle 79px, and a gap is only
 // fallen into when both feet are over it. Springs launch to ~370px.
 //
@@ -95,7 +95,7 @@ function course() {
       word(w, [{ x: cx - spread, up: 100 }, { x: cx, up: 190 }, { x: cx + spread, up: 100 }]);
       x = px + wid + 320; return c;
     },
-    // Gap, island wide enough to land a boosted jump, gap.
+    // Gap, an island wide enough to stop on, and a second gap.
     island(w1 = 220, iw = 460, w2 = 240, w = false) {
       const p1 = x + 220, p2 = p1 + w1 + iw;
       L.pits.push({ x: p1, w: w1, hint: 'Land on the island, then jump again' });
@@ -130,6 +130,19 @@ function course() {
       L.pits.push({ x: px, w: pw, hint });
       for (let i = 0; i < n; i++) L.platforms.push({ x: px - 20 + i * 190, w: 190, up: 0, fragile: true, style: 'dojo' });
       word(w, [{ x: px + 20, up: 0 }, { x: px + pw - 20, up: 0 }]);
+      x = px + pw + 320; return c;
+    },
+    // Safe pier between two cracking spans. The rise asks for a hop;
+    // once on the pier the player can watch the far bank before jumping.
+    splitBridge(w = false) {
+      const px = x + 220, pw = 630;
+      L.pits.push({ x: px, w: pw, hint: 'Hop onto the solid bamboo pier' });
+      L.platforms.push(
+        { x: px - 20, w: 216, up: 0, fragile: true, style: 'dojo' },
+        { x: px + 216, w: 217, up: 60, style: 'bamboo' },
+        { x: px + 455, w: 207, up: 0, fragile: true, style: 'dojo' },
+      );
+      word(w, [{ x: px + 65, up: 0 }, { x: px + 320, up: 60 }, { x: px + 596, up: 0 }]);
       x = px + pw + 320; return c;
     },
     // A wall too tall to jump, with a spring right at its foot: whoever
@@ -343,11 +356,10 @@ const STAGE_LAYOUTS = {
   // One new idea, gaps, taught in four beats:
   //   1. see it     — a narrow stream; the "hat" coins draw the jump
   //   2. repeat it  — two gaps around an island, one sound each. The
-  //                   island is wide enough to land a *boosted* jump
-  //                   (finishing a word speeds Riku up 1.5x) with time
-  //                   to see the next gap.
-  //   3. twist it   — a river too wide to jump; wait for the raft, and
-  //                   ride it *still*: thorns hang over mid-river
+  //                   island gives room to land, stop and read the next gap.
+  //                   Finishing a word does not change jump distance.
+  //   3. twist it   — a river too wide to jump; ride the raft *still*
+  //                   under the thorns, or take the optional high trail
   //   4. combine    — bamboo steps over a gorge, up then down; then one
   //                   dino on open ground, stomped as in World 1
   // Nothing here costs a heart: a fall lifts Riku back to the near
@@ -358,9 +370,9 @@ const STAGE_LAYOUTS = {
     flag: 6200,
     checkpoint: 3260,
     pits: [
-      { x: 1250, w: 200, hint: 'Splash! Hold jump to leap farther' },
-      { x: 2050, w: 210, hint: 'Land on the island, then jump again' },
-      { x: 2700, w: 230, hint: 'Land on the island, then jump again' },
+      { x: 1250, w: 180, hint: 'Splash! Hold jump to leap farther' },
+      { x: 2050, w: 190, hint: 'Land on the island, then jump again' },
+      { x: 2700, w: 205, hint: 'Land on the island, then jump again' },
       { x: 3510, w: 640, hint: 'Too far to jump — wait for the raft!' },
       { x: 4560, w: 640, hint: 'Hop along the bamboo steps' },
     ],
@@ -382,8 +394,8 @@ const STAGE_LAYOUTS = {
     // polyline, so a word with more or fewer sounds still fits.
     words: [
       [{ x: 820, up: 0 }, { x: 980, up: 0 }],                              // walk
-      [{ x: 1240, up: 100 }, { x: 1350, up: 190 }, { x: 1460, up: 100 }],  // the jump's arc
-      [{ x: 2155, up: 150 }, { x: 2480, up: 0 }, { x: 2815, up: 150 }],    // hop, island, hop
+      [{ x: 1230, up: 100 }, { x: 1340, up: 180 }, { x: 1450, up: 100 }],  // the jump's arc
+      [{ x: 2145, up: 150 }, { x: 2480, up: 0 }, { x: 2800, up: 150 }],    // hop, island, hop
       [{ x: 3680, up: 30 }, { x: 3980, up: 30 }],                          // ride the raft
       [{ x: 4675, up: 60 }, { x: 4905, up: 130 }, { x: 5140, up: 60 }],    // up the steps, down
     ],
@@ -401,9 +413,9 @@ const STAGE_LAYOUTS = {
     .ditch(200, true)
     .crack(3, true, 'The bamboo cracks — keep moving!')
     .rest(400, { checkpoint: true })
-    .island(220, 460, 240, true)
+    .island(200, 500, 220, true)
     .stomp(760, true)
-    .ditch(240, true)
+    .splitBridge(true)
     .done(),
   8: course()
     .grove(600, true)                // Bamboo Slash, first met
@@ -412,10 +424,10 @@ const STAGE_LAYOUTS = {
     .gorge([60, 130, 60], true)
     .shell(760, true)
     .crack(4, true, 'The bamboo cracks — keep moving!')
-    .terrace(90, 320, true)
+    .timber(380, true)
     .done(),
   9: course()
-    .island(220, 460, 240, true)
+    .island(200, 500, 220, true)
     .crack(3, true, 'The bamboo cracks — keep moving!')
     .river(680, true, { thorns: true })
     .rest(400, { checkpoint: true })

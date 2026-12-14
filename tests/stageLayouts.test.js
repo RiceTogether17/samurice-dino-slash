@@ -419,3 +419,56 @@ test('the last life uses a lit checkpoint only in Relaxed mode', () => {
     }
   }
 });
+
+test('completing a Bamboo Dojo word rewards a shield without changing jump speed', () => {
+  for (const id of [6, 7, 8, 9, 10, 11]) {
+    const e = makeEngine(id);
+    const word = e.stage.words[0];
+    const needed = word.sight ? 1 : word.phonemes.length;
+    e.player.vx = 4;
+    e.player.shieldActive = false;
+    for (let i = 0; i < needed; i++) e.collectedCoinIds.add(`0-${i}`);
+    e._checkWordCompletion(0, needed - 1);
+    assert.ok(e.completedWords.includes(0));
+    assert.equal(e.player.vx, 4);
+    assert.equal(e.player.shieldActive, true);
+    assert.equal(e.player.boostFrames > 0, id === 11);
+  }
+});
+
+test('the second crossing in 2-2 has a safe pier between two fragile spans', () => {
+  const e = makeEngine(7);
+  const p = e.player;
+  const gap = e.pits.at(-1);
+  const spans = e.platforms.filter(q => q.worldX + q.w > gap.x && q.worldX < gap.x + gap.w);
+  assert.equal(spans.length, 3);
+  assert.deepEqual(Array.from(spans, q => q.fragile), [true, false, true]);
+  const pier = spans[1];
+  e._setDown(pier.worldX + (pier.w - p.w) / 2);
+  p.y = pier.worldY - p.h;
+  p._standingOn = pier;
+  walkInto(e, 120, {});
+  assert.equal(p._standingOn, pier);
+  assert.equal(e.pitFalls, 0);
+});
+
+test('2-3 teaches the bridge slash separately and the bridge survives a viewport rebuild', () => {
+  const original = makeEngine(8);
+  const stalk = original.terrain.find(t => t.fells);
+  const p = original.player;
+  original._bambooTold = true; // already cut the ordinary grove at the start
+  original._setDown(stalk.x - p.w * 1.12);
+  assert.ok(original.platforms.some(q => q.felled && q.hidden && q.broken));
+  walkInto(original, 16);
+  assert.match(original._tip.text, /make a bridge/);
+  assert.equal(p.slash(), true);
+  walkInto(original, 60, {});
+  assert.equal(original.timberFelled, 1);
+  assert.ok(original.platforms.some(q => q.felled && !q.hidden && !q.broken));
+  const rebuilt = makeEngine(8);
+  rebuilt.adoptRun(original);
+  assert.equal(rebuilt._timberTold, true);
+  assert.equal(rebuilt.timberFelled, 1);
+  assert.ok(rebuilt.platforms.some(q => q.felled && !q.hidden && !q.broken));
+  assert.ok(!rebuilt.terrain.some(t => t.fells));
+});
