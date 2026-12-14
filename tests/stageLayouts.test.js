@@ -420,8 +420,8 @@ test('the last life uses a lit checkpoint only in Relaxed mode', () => {
   }
 });
 
-test('completing a word in Worlds 1–3 rewards a shield without changing jump speed', () => {
-  for (const id of [1, 6, 7, 8, 9, 10, 11, 14, 15, 16]) {
+test('completing a word in Worlds 1–4 rewards a shield without changing jump speed', () => {
+  for (const id of [1, 6, 7, 8, 9, 10, 11, 14, 15, 16, 19, 20, 21]) {
     const e = makeEngine(id);
     const word = e.stage.words[0];
     const needed = word.sight ? 1 : word.phonemes.length;
@@ -432,7 +432,7 @@ test('completing a word in Worlds 1–3 rewards a shield without changing jump s
     assert.ok(e.completedWords.includes(0));
     assert.equal(e.player.vx, 4);
     assert.equal(e.player.shieldActive, true);
-    assert.equal(e.player.boostFrames > 0, id === 16);
+    assert.equal(e.player.boostFrames > 0, id === 21);
   }
 });
 
@@ -514,4 +514,53 @@ test('the temple roof is a real optional spring route; both word trails are shar
   assert.equal(low.secretFound, false);
   assert.equal(low.pitFalls, 0);
   assert.equal(q.hp, 3);
+});
+
+test('Ruins 4-4 lets a player cross the crumbling gallery without facing the patrol', () => {
+  const layout = STAGE_LAYOUTS[19];
+  const e = makeEngine(19);
+  const p = e.player;
+  const route = e.platforms.filter(s => s.trailStep != null);
+  assert.deepEqual(Array.from(route, q => q.fragile), [false, true, true, false]);
+  assert.ok(route[1].stoneFragile && route[2].stoneFragile);
+  assert.ok(!makeEngine(7).platforms.find(s => s.fragile).stoneFragile);
+  assert.ok(layout.words[4].every(c => c.x < layout.soundFork.from));
+  assert.ok(layout.words[5].every(c => c.x > layout.soundFork.to));
+
+  e._setDown(route[0].worldX - p.w / 2 - 106);
+  p.jump();
+  walkInto(e, 39);
+  for (let i = 0; i < 3; i++) {
+    const s = route[i];
+    for (let n = 0; n < 45 && p.worldX + p.w / 2 < s.worldX + s.w - 58; n++) walkInto(e, 1);
+    assert.equal(p._standingOn?.trailStep, i);
+    if (s.fragile) assert.ok(s.breakTimer > 0, 'stone visibly starts cracking before the next jump');
+    p.jump();
+    const landing = route[i + 1];
+    for (let n = 0; n < 65 && p._standingOn !== landing; n++) {
+      walkInto(e, 1, { right: p.worldX + p.w / 2 < landing.worldX + landing.w * 0.55 });
+    }
+    assert.equal(p._standingOn?.trailStep, i + 1);
+  }
+  walkInto(e, 15);
+  assert.equal(e.soundFork.choice, 'upper');
+  assert.equal(e.secretFound, true);
+  assert.equal(e.pitFalls, 0);
+  assert.equal(p.hp, 3);
+});
+
+test('a missed first gallery stone drops Riku onto safe lower ground', () => {
+  const e = makeEngine(19);
+  const p = e.player;
+  const tile = e.platforms.find(s => s.trailStep === 1);
+  e._setDown(tile.worldX - p.w / 2 + 52);
+  p._standingOn = tile;
+  p.y = tile.worldY - p.h;
+  tile.breakTimer = 1;
+  walkInto(e, 64, {});
+  assert.equal(tile.broken, true);
+  assert.equal(p.y + p.h, e.groundY);
+  assert.equal(e.pitFalls, 0);
+  assert.equal(p.hp, 3);
+  assert.equal(e.soundFork.revealed, false);
 });
