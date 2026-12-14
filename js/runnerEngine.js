@@ -75,7 +75,7 @@ const R_JUMP_HOLD  = 12;    // frames of grace window for variable jump
 const R_ACCEL      = 0.55;  // px/frame² acceleration
 const R_MAX_SPD    = 6.0;   // max run speed
 const R_FRICTION   = 0.78;  // velocity multiplier when no key held
-const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and Worlds 4–6 word rewards
+const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and Worlds 5–6 word rewards
 const R_COIN_R     = 34;    // coin collision radius
 const R_SLASH_FRAMES = 16;  // one sword swing
 const R_LEVEL_W    = 7800;  // world width per level (px)
@@ -641,7 +641,8 @@ class RunnerPlatform {
     if (this.broken) ctx.globalAlpha = Math.max(0, 1 - this._fallVy / 14);
     this._drawBody(ctx, tileSprites);
     // Crack lines while the timer runs (the painted cracked strip has its own)
-    if (this.fragile && this.breakTimer >= 0 && !this.broken && !artReady(tileSprites?.cracked)) {
+    if (this.fragile && this.breakTimer >= 0 && !this.broken
+        && (this.stoneFragile || !artReady(tileSprites?.cracked))) {
       ctx.strokeStyle = 'rgba(60,30,0,0.7)'; ctx.lineWidth = 2;
       for (let cx2 = this.sx + 14; cx2 < this.sx + this.w - 8; cx2 += 34) {
         ctx.beginPath();
@@ -676,7 +677,7 @@ class RunnerPlatform {
     // Painted platforms repeat sideways from the platform's own left end,
     // drawn a little taller than the hit box so the poles have their round.
     const cracking = this.fragile && (this.breakTimer >= 0 || this.broken);
-    const strip = cracking && artReady(t.cracked) ? t.cracked : t[this.style];
+    const strip = cracking && !this.stoneFragile && artReady(t.cracked) ? t.cracked : t[this.style];
     if (artReady(strip)) {
       const h = this.h * 1.25;
       drawStripX(ctx, strip, this.sx, this.sy - h * ART_SURFACE.platform, this.w, h, this.sx);
@@ -2455,6 +2456,9 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     // still stands. Cutting the stalk fells it into place (see _fell).
     if (p.felled) { plat.felled = true; plat.hidden = true; plat.broken = true; }
     plat.fragile = !!p.fragile;
+    // Ruins stone keeps its stone texture as cracks appear; the alternate
+    // cracked sprite depicts bamboo, not masonry.
+    plat.stoneFragile = plat.fragile && stageData.world === 4;
     plat.icy = !!p.icy;
     if (p.trailStep != null) plat.trailStep = p.trailStep;
     items.platforms.push(plat);
@@ -3616,7 +3620,7 @@ class RunnerEngine {
       this.completedWords.push(wordId);
       // Early courses teach consistent jumps, even after a word is
       // collected. Later courses still use their original tuning.
-      if (this.stage.world <= 3) this.player.shieldActive = true;
+      if (this.stage.world <= 4) this.player.shieldActive = true;
       else this.player.activateBoost();
       this.audio?.sfxBoost?.();
       this.audio?.playWord?.(word.word);

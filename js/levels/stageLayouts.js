@@ -31,7 +31,7 @@
 // is collected walking, a ledge's own height standing on that ledge.
 //
 // Physics budget at 520px: a full jump rises 222px and covers ~310px
-// at run speed, ~470px boosted (explicit power-ups or Worlds 4–6 word rewards).
+// at run speed, ~470px boosted (explicit power-ups or Worlds 5–6 word rewards).
 // Riku is 133px wide; his feet span the middle 79px, and a gap is only
 // fallen into when both feet are over it. Springs launch to ~370px.
 //
@@ -144,6 +144,26 @@ function course() {
       );
       word(w, [{ x: px + 65, up: 0 }, { x: px + 320, up: 60 }, { x: px + 596, up: 0 }]);
       x = px + pw + 320; return c;
+    },
+    // Ruins mastery fork: two fragile stones between stable ledges.
+    // Missing a stone drops Riku onto the main path, not into a pit. Read
+    // the spiny patrol below, or keep moving before the old stones fall.
+    crumblingGallery(clue, w = false) {
+      const from = x + 175;
+      const stones = [[0, 187, 96], [250, 184, 128], [492, 182, 145], [742, 212, 112]]
+        .map(([offset, width, up], i) => ({ x: from + offset, w: width, up,
+          fragile: i === 1 || i === 2, trailStep: i, style: 'dojo' }));
+      const end = stones.at(-1);
+      L.platforms.push(...stones);
+      L.spinies.push({ x: x + 790, from: x + 680, to: x + 915 });
+      L.soundFork = {
+        trail: true, x0: x - 114, x1: x + 10, from, to: end.x + end.w,
+        up: stones[0].up, revealUp: end.up, x: end.x + 65, ...clue,
+      };
+      // Finish this word on the shared approach; the next word is on
+      // the island crossing after the paths meet again.
+      word(w, [{ x: x - 58, up: 0 }, { x: x + 28, up: 0 }, { x: x + 122, up: 0 }]);
+      x += 1320; return c;
     },
     // A wall too tall to jump, with a spring right at its foot: whoever
     // walks up to the wall is standing on the spring.
@@ -540,7 +560,7 @@ const STAGE_LAYOUTS = {
     .terrace(100, 360, true)
     .rest(400, { checkpoint: true })
     .spiny(640, true)
-    .ditch(220, true)
+    .ditch(200, true)
     .done(),
   17: course()
     .spiny(640, true)
@@ -552,7 +572,7 @@ const STAGE_LAYOUTS = {
     .terraceFoe(110, 860, true, 'spiny')
     .done(),
   18: course()
-    .ditch(240, true)
+    .ditch(220, true)
     .spiny(640, true)
     .liftWall(300, 360, true)
     .rest(400, { checkpoint: true })
@@ -566,14 +586,14 @@ const STAGE_LAYOUTS = {
     .crack(4, true, 'Old stones crumble — keep moving!')
     .rest(400, { checkpoint: true, block: 'powerup' })
     .springWall(300, 360, true)
-    .terraceFoe(110, 860, true, 'spiny')
-    .island(240, 460, 240, true)
+    .crumblingGallery({ cueWord: 'light', upper: 'igh', lower: 'oa', prompt: 'Vowel spelling' }, true)
+    .island(215, 510, 215, true)
     .grove(600, true)
     .done(),
   20: course()                       // guardian
     .walk(400)
     .spiny(640, true)
-    .ditch(240, true)
+    .ditch(220, true)
     .stairs([80, 160, 80], 220, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .liftWall(320, 360, true)
@@ -701,7 +721,6 @@ const REPLAY_TRAILS = {
   16: [3230, 410, ['cake', 'a-e', 'i-e', 'Vowel spelling']],
   17: [4860, 410, ['hope', 'o-e', 'i-e', 'Vowel spelling']],
   18: [5690, 410, ['rain', 'ai', 'ay', 'Vowel spelling']],
-  19: [6544, 240, ['light', 'igh', 'oa', 'Vowel spelling']],
   20: [6510, 430],
   21: [3700, 640, ['said', 'said', 'was', 'Match the word']],
   22: [2920, 680, ['some', 'some', 'come', 'Match the word']],
