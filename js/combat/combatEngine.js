@@ -217,6 +217,8 @@
       this.overlay.innerHTML = `
         <div class="cb-strip">
           <button class="cb-btn cb-hear" type="button">Hear it</button>
+          <button class="cb-btn cb-jump" type="button" hidden><span aria-hidden="true">↑</span> Jump</button>
+          <button class="cb-btn cb-primer-hear" type="button" hidden><span aria-hidden="true">🔊</span> Hear Giri</button>
           <button class="cb-btn cb-hint" type="button">Hint</button>
           <button class="cb-btn cb-ready" type="button" hidden>Start this part</button>
           <details class="cb-listen" hidden>
@@ -236,6 +238,12 @@
       });
       this._hearBtn.addEventListener('click', () => this._speakTarget());
       this._hintBtn.addEventListener('click', () => this._useHint());
+      this._jumpBtn = this.overlay.querySelector('.cb-jump');
+      this._primerHear = this.overlay.querySelector('.cb-primer-hear');
+      this._jumpBtn.addEventListener('click', () => this._jumpGuardianWave());
+      this._primerHear.addEventListener('click', () => {
+        if (!this._paused && this.state === 'primer') this.audio?.speakCue?.(this._primerLine);
+      });
     }
 
     // Two unscored examples: Giri models sun, then the player tries moon.
@@ -277,7 +285,9 @@
         const model = this._demoPhase === 'model';
         this.audio?.speakCue?.(model
           ? 'Sun. Listen to the start of sun. Watch which tile I tap.'
-          : 'Moon. What sound comes first in moon?');
+          : 'Moon. What sound comes first in moon?', model ? () => {
+            if (canAct() && this._demoPhase === 'model') this.audio?.playPhoneme?.('s');
+          } : undefined);
         if (model && !root.REDUCED_MOTION) {
           const tile = demo.querySelector('[data-demo-cue]');
           tile.getAnimations?.().forEach(animation => animation.cancel());
@@ -362,6 +372,12 @@
         if (this.done || this._paused || e.defaultPrevented ||
             e.target?.closest?.('button, input, select, textarea, a')) return;
         const k = e.key;
+        if (this.state === 'guardian-wave') {
+          if (!e.repeat && (k === ' ' || k === 'ArrowUp' || k === 'Enter')) {
+            this._jumpGuardianWave(); e.preventDefault();
+          }
+          return;
+        }
         if (this.state === 'primer') {
           if (k === ' ' || k === 'Enter') { this._dismissPrimer(); e.preventDefault(); }
           return;
@@ -470,12 +486,17 @@
         if (newLesson) this._lessonIndex = lesson.index;
         if (this._readyBtn) this._readyBtn.hidden = !newLesson;
         this._updateWordAudio();
-        if (this._hintBtn) this._hintBtn.hidden = !!newLesson;
-        if (this._hearBtn) this._hearBtn.hidden = !!newLesson;
-        this._say(newLesson
-          ? `Part ${lesson.index + 1} of ${this._lessonBlocks.length}. ${lesson.title}. Get ${lesson.rounds} right.`
-          : (this._round.printBlend ? 'Read each sound from left to right. Then say the whole word.' : this._pattern.howTo),
-          'neutral', 9000);
+        if (this._hintBtn) this._hintBtn.hidden = true;
+        if (this._hearBtn) this._hearBtn.hidden = true;
+        if (this._primerHear) this._primerHear.hidden = false;
+        const move = this._round.printBlend ? 'Read each sound from left to right. Then say the whole word.'
+          : this._round.calmChoices ? 'Listen for words that end the same. Tap the words that rhyme.'
+            : this._round.guidedChoices ? 'Listen to the word, then tap the sound.'
+              : this._pattern.howTo;
+        const intro = newLesson ? `Part ${lesson.index + 1} of ${this._lessonBlocks.length}. ${lesson.title}. Get ${lesson.rounds} right.` : move;
+        this._primerLine = newLesson ? `${intro} ${move}` : move;
+        this._say(intro, 'neutral', 9000);
+        this.audio?.speakCue?.(this._primerLine);
         return;
       }
       this.state = 'duel';
@@ -550,6 +571,8 @@
       this.state = 'duel';
       this._lessonIntro = false;
       if (this._readyBtn) this._readyBtn.hidden = true;
+      if (this._primerHear) this._primerHear.hidden = true;
+      this.audio?.stopSpeech?.();
       if (this._hintBtn) this._hintBtn.hidden = false;
       if (this._hearBtn) this._hearBtn.hidden = false;
       this._say(this._pattern.instruction(this._round), 'neutral', 2600);
@@ -754,9 +777,22 @@
         word: word.word,
       });
       this._say(reply.text, reply.stage === 'coach' ? 'coach' : 'reteach', 4200);
-      if (this._firstSoundPilot && skill === 'first') {
-        if (reply.stage !== 'reteach') this.audio?.speakCue?.(`Listen to the start of ${word.word}. ${word.word}.`);
-        else this.audio?.speakCue?.('Watch the glowing tile.');
+      const nudge = {
+        first: 'Listen to the start of the word.',
+        last: 'Listen to the end of the word.',
+        middle: 'Listen for the sound in the middle.',
+        rhyme: 'Listen for words that end the same.',
+        'oral-blend': 'Try the sounds in order, from left to right.',
+        blend: 'Try the sounds in order, from left to right.',
+        'segment-it': 'Say the word slowly. Listen to each sound.',
+        'sight-word': 'Look carefully at the whole word.',
+        'vowel-pattern': 'Look at the letters that work together.',
+        'syllable-split': 'Say the word. Listen for its beats.',
+        'compound-split': 'Listen for the two smaller words.',
+      };
+      if (!this._pool) {
+        this.audio?.speakCue?.(reply.stage === 'reteach' ? 'Watch the answer.'
+          : nudge[skill] || 'Try once more.');
       }
 
       if (reply.stage === 'reteach') {
@@ -830,6 +866,56 @@
       if (!won) this._checkLose();
     }
 
+    _startGuardianWave() {
+      this.state = 'guardian-wave';
+      this._wave = { start: this._age, jumpAt: null, finishAt: null };
+      if (this._floaters) this._floaters.length = 0;
+      this._banner = null;
+      this.cancelPointer();
+      if (this._hearBtn) this._hearBtn.hidden = true;
+      if (this._hintBtn) this._hintBtn.hidden = true;
+      if (this._jumpBtn) { this._jumpBtn.hidden = false; this._jumpBtn.disabled = true; }
+      this._say('Watch the ground. Jump when the wave starts!', 'warn', 4500);
+      this.audio?.speakCue?.('Watch the ground. Jump when the wave starts!');
+    }
+
+    _jumpGuardianWave() {
+      const w = this._wave;
+      if (this._paused || this.state !== 'guardian-wave' || !w || w.finishAt !== null
+          || this._age - w.start < 60) return false;
+      w.jumpAt = this._age;
+      w.finishAt = this._age + 42;
+      if (this._jumpBtn) this._jumpBtn.disabled = true;
+      this.audio?.sfxJump?.();
+      this._say('Nice jump!', 'praise', 1200);
+      return true;
+    }
+
+    _updateGuardianWave() {
+      const w = this._wave;
+      const age = this._age - w.start;
+      if (w.finishAt === null) {
+        if (age >= 60 && this._jumpBtn) this._jumpBtn.disabled = false;
+        if (!this.relaxed && age >= 105) {
+          this._hit('riku', 12);
+          w.finishAt = this._age + 30;
+          if (this._jumpBtn) this._jumpBtn.disabled = true;
+          this._say('Jump when the wave starts.', 'coach', 1600);
+          this._checkLose();
+        } else if (age === 60) {
+          this._say('Jump!', 'warn', 1600);
+        }
+        return;
+      }
+      if (this._age < w.finishAt) return;
+      this._wave = null;
+      if (this._jumpBtn) this._jumpBtn.hidden = true;
+      if (this._hearBtn) this._hearBtn.hidden = false;
+      if (this._hintBtn) this._hintBtn.hidden = false;
+      this.canvas.focus?.({ preventScroll: true });
+      this._nextRound();
+    }
+
     _checkLose() {
       if (this.rikuHp <= 0 && !this.done) {
         this.done = true;
@@ -894,10 +980,13 @@
         if (--this._defeatFrames <= 0) { this.done = true; this.outcome = 'victory'; this.state = 'done'; }
         return;
       }
+      if (this.state === 'guardian-wave') { this._updateGuardianWave(); return; }
       if (this.state === 'resolving') {
         if (this._age >= this._nextRoundAt) {
           if (this.bossHp <= 0 && (!this._lessonBlocks || this._lessonSolved >= this._lessonTotal)) this._win();
           else if (this.rikuHp <= 0) this._checkLose();
+          else if (this.stage.isBoss && this._lessonBlocks && this._lessonForRound()?.index !== this._lessonIndex
+                   && this._lessonForRound()?.index % 2 === 1) this._startGuardianWave();
           else this._nextRound();
         }
         return;
@@ -973,10 +1062,31 @@
       ctx.fillStyle = this.stage.groundColor || '#2E7D32';
       ctx.fillRect(0, L.floorY, L.W, 6);
 
-      this._drawFighter(ctx, L.riku, this.sprites[this._resolveRikuSpriteKey()],
+      const w = this._wave;
+      if (w) {
+        const age = this._age - w.start;
+        const travel = w.jumpAt === null ? (this.relaxed ? Math.min(0.38, (age - 60) / 45) : (age - 60) / 45)
+          : Math.min(1, (this._age - w.jumpAt + 18) / 38);
+        const x = L.boss.x + (L.riku.x - L.boss.x - 18) * Math.max(0, Math.min(1, travel));
+        ctx.save();
+        ctx.fillStyle = '#fff0ac';
+        ctx.strokeStyle = '#e9a23b';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(x, L.floorY - 4, age < 60 ? 19 : 28, age < 60 ? 6 : 10, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      const jumping = w && w.jumpAt !== null;
+      const jumpLift = jumping ? Math.max(0, Math.sin(Math.PI * (this._age - w.jumpAt) / 42)) * L.riku.size * .5 : 0;
+      const riku = jumping ? { ...L.riku, y: L.riku.y - jumpLift } : L.riku;
+      this._drawFighter(ctx, riku, this.sprites[jumping ? 'riku-jump' : this._resolveRikuSpriteKey()],
                         this._rikuShake, this._rikuFlash, this._rikuKnock,
                         this._rikuHurtHold > 0 ? HURT_TINT : WHITE_TINT);
-      this._drawFighter(ctx, L.boss, this.sprites[this._resolveBossSpriteKey()],
+      // Wind up before the floor wave. Keep the shape cue readable even
+      // with motion effects disabled, and don't require alternate boss art.
+      const windup = w && this._age - w.start < 60;
+      const boss = windup ? { ...L.boss, size: L.boss.size * (root.REDUCED_MOTION ? .95 : .92 - .06 * Math.sin((this._age - w.start) / 60 * Math.PI)) } : L.boss;
+      this._drawFighter(ctx, boss, this.sprites[this._resolveBossSpriteKey()],
                         this._bossShake, this._bossFlash, this._bossKnock, WHITE_TINT);
 
       if (this._flash > 0) {
@@ -1448,10 +1558,10 @@
       const bp = Math.max(0, this.bossHp / this.bossMaxHp);
       bar(marginL, rp, Math.max(0, this._rikuHpShown / this.rikuMaxHp),
           rp > 0.5 ? '#6DD56B' : rp > 0.25 ? '#FFCA28' : '#FF5252', '#2E7D32',
-          `RIKU ${Math.ceil(this.rikuHp)}`, false);
+          'RIKU', false);
       bar(L.W - marginR - barW, bp, Math.max(0, this._bossHpShown / this.bossMaxHp),
           '#FF7043', '#B71C1C',
-          `${this.stage.bossName || 'Boss'} ${Math.ceil(this.bossHp)}`, true);
+          this.stage.bossName || 'Boss', true);
 
       // Combo meter — the reason to keep a run of correct sounds going.
       if (this._streak > 1) {
@@ -1517,35 +1627,54 @@
       ctx.font = '900 15px "Nunito", system-ui';
       const lesson = this._lessonIntro && this._activeLesson;
       const prep = lesson ? `PART ${lesson.index + 1} / ${this._lessonBlocks.length}` : 'NEW MOVE';
-      ctx.fillText(prep, 0, -ch / 2 + 34);
+      ctx.fillText(prep, 0, -ch / 2 + 23);
       ctx.fillStyle = '#fff';
-      ctx.font = `900 ${Math.round(Math.min(34, cw * 0.075))}px "Nunito", system-ui`;
-      ctx.fillText(lesson ? lesson.title : this._pattern.title, 0, -ch / 2 + 74, cw - 38);
-
+      ctx.font = `900 ${Math.round(Math.min(30, cw * 0.07))}px "Nunito", system-ui`;
+      ctx.fillText(lesson ? lesson.title : this._pattern.title, 0, -ch / 2 + 53, cw - 32);
+      const move = this._pattern.id === 'sound-cleave' ? 'swipe'
+        : this._pattern.id === 'blade-rush' ? 'sequence' : 'tap';
+      this._drawMoveGuide(ctx, move, -ch / 2 + 88);
       ctx.fillStyle = '#D9E4FF';
-      ctx.font = `600 ${Math.round(Math.min(17, cw * 0.036))}px "Nunito", system-ui`;
-      const instructions = this._round.printBlend
-        ? 'Read the sounds from left to right. Then say the whole word.'
-        : this._round.calmChoices
-          ? 'Tap the words that rhyme. You can replay any word.'
-          : this._round.guidedChoices
-            ? 'Listen to the word. Tap the letter for the sound.'
-              : this._pattern.id === 'sound-strike' && L.W < L.H ? 'Tap the sound you are asked for.'
-            : this._round.skill === 'vowel-pattern' ? 'Look at the word and tap its vowel spelling.'
-              : this._round.skill === 'syllable-split' ? 'Say the word. Cut between its spoken beats.'
-                : this._round.skill === 'compound-split' ? 'Say the word. Cut between the two smaller words.'
-                  : this._pattern.howTo;
-      const howTo = lesson ? `Get ${lesson.rounds} words right. ${instructions}` : instructions;
-      const lineHeight = ch < 216 ? 17 : 23;
-      this._wrap(ctx, howTo, cw - 48).forEach((line, i) => {
-        ctx.fillText(line, 0, -ch / 2 + 105 + i * lineHeight);
-      });
-
+      ctx.font = `600 ${Math.round(Math.min(16, cw * 0.038))}px "Nunito", system-ui`;
+      const caption = move === 'swipe' ? 'Swipe between sounds.'
+        : move === 'sequence' ? 'Tap the sounds in order.' : 'Tap the tile you hear.';
+      const label = this._pattern.id === 'flash-guard' ? 'Tap the word you saw.'
+        : this._pattern.id === 'echo-duel' ? 'Tap words that end the same.'
+          : this._round.skill === 'vowel-pattern' ? 'Tap the vowel spelling.' : caption;
+      ctx.fillText(label, 0, Math.min(ch / 2 - 32, -ch / 2 + 126), cw - 25);
       if (this._primerAge > 20 && !lesson) {
-        ctx.globalAlpha = pop * (0.65 + Math.sin(this._age * 0.12) * 0.35);
         ctx.fillStyle = '#7CFF9B';
-        ctx.font = '900 17px "Nunito", system-ui';
-        ctx.fillText('Tap anywhere to start', 0, ch / 2 - 26);
+        ctx.font = '900 13px "Nunito", system-ui';
+        ctx.fillText('Tap to start', 0, ch / 2 - 12);
+      }
+      ctx.restore();
+    }
+
+    _drawMoveGuide(ctx, move, y) {
+      const active = move === 'sequence' && !root.REDUCED_MOTION
+        ? Math.floor(this._primerAge / 22) % 3 : 1;
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * (move === 'swipe' ? 25 : 36);
+        ctx.fillStyle = move !== 'swipe' && i === active ? '#ffe391' : '#4164aa';
+        ctx.beginPath();
+        ctx.roundRect(x - 14, y - 13, 28, 26, move === 'swipe' ? 3 : 6);
+        ctx.fill();
+        if (move === 'sequence') {
+          ctx.fillStyle = i === active ? '#30210d' : '#fff';
+          ctx.font = '800 13px system-ui';
+          ctx.fillText(String(i + 1), x, y + 5);
+        }
+      }
+      if (move !== 'sequence') {
+        const x = move === 'swipe' ? 12 : 0;
+        const start = move === 'swipe' ? y - 19 : y + 26;
+        const end = move === 'swipe' ? y + 17 : y + 5;
+        const sign = Math.sign(end - start);
+        ctx.strokeStyle = '#ffe391'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(x, start); ctx.lineTo(x, end);
+        ctx.moveTo(x - 5, end - sign * 6); ctx.lineTo(x, end); ctx.lineTo(x + 5, end - sign * 6);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -1668,12 +1797,12 @@
     }
 
     // ── Public surface expected by slashGame ─────────────────
-    applyCoinBonus(share) {
+    applyCoinBonus(share, trailCharge = false) {
       // Partial collections matter too: one charge for collecting at least
       // a third, two at two-thirds, and the existing opening hit for all.
       const fraction = Math.max(0, Math.min(1, Number(share) || 0));
       const bonus = fraction >= 2 / 3 ? 2 : fraction >= 1 / 3 ? 1 : 0;
-      this._charge = Math.min(this._chargeMax, this._charge + bonus);
+      this._charge = Math.min(this._chargeMax, this._charge + bonus + Number(trailCharge));
       if (fraction === 1) {
         this.bossHp = Math.max(0, this.bossHp - Math.round(this.bossMaxHp * 0.08));
         this._bossHpShown = this.bossHp;
@@ -1689,7 +1818,7 @@
       this.cancelPointer();
       this._paused = !this._paused;
       if (this._demo) this.overlay.dataset.firstSoundDemo = this._paused ? 'paused' : '';
-      if (this._firstSoundPilot && this._paused) this.audio?.stopSpeech?.();
+      if (this._paused) this.audio?.stopSpeech?.();
     }
     _stopBlendTimer() { /* no timers to stop: pacing is frame-driven */ }
 
@@ -1700,7 +1829,7 @@
       window.removeEventListener('pointerup', this._up);
       window.removeEventListener('pointercancel', this._cancel);
       document.removeEventListener('keydown', this._key);
-      if (this._firstSoundPilot) this.audio?.stopSpeech?.();
+      this.audio?.stopSpeech?.();
       if (this.overlay) {
         delete this.overlay.dataset.firstSoundDemo;
         this.overlay.innerHTML = '';

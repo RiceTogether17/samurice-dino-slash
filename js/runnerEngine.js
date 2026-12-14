@@ -75,7 +75,7 @@ const R_JUMP_HOLD  = 12;    // frames of grace window for variable jump
 const R_ACCEL      = 0.55;  // px/frame² acceleration
 const R_MAX_SPD    = 6.0;   // max run speed
 const R_FRICTION   = 0.78;  // velocity multiplier when no key held
-const R_BOOST_DUR  = 240;   // frames of speed boost after full-word collect
+const R_BOOST_DUR  = 240;   // frames of speed boost from pickups and late-world words
 const R_COIN_R     = 34;    // coin collision radius
 const R_SLASH_FRAMES = 16;  // one sword swing
 const R_LEVEL_W    = 7800;  // world width per level (px)
@@ -2613,6 +2613,9 @@ class RunnerEngine {
     this.pitFalls         = 0;
 
     this.player    = new RunnerPlayer(this.groundY, W, H, sprites, this.spriteSheets);
+    // The opening has authored coordinates. A width-based spawn could
+    // overlap the first coins on a wide phone before the child even moves.
+    if (stageData.id === 1) this.player.worldX = Math.round(72 * this.player.k);
     this.player.pits = this.pits;
     this.player.trailControls = !!stageData.world && stageData.id >= 1 && stageData.id <= 30;
     this.terrain = level.terrain || [];
@@ -3208,7 +3211,7 @@ class RunnerEngine {
         : old.soundGate.state === 'approach' ? 'approach' : 'hold';
     }
     if (this.soundFork && old.soundFork) {
-      for (const key of ['modelHeard', 'clueHeard', 'choice', 'revealed', 'revealAt']) {
+      for (const key of ['modelHeard', 'clueHeard', 'choice', 'revealed', 'revealAt', 'cueHighlight', 'cueHighlightUntil']) {
         this.soundFork[key] = old.soundFork[key];
       }
     }
@@ -3603,9 +3606,12 @@ class RunnerEngine {
     }
     if (seqLen === needed && !this.completedWords.includes(wordId)) {
       this.completedWords.push(wordId);
-      this.player.activateBoost();
-      if (this.audio) this.audio.sfxBoost();
-      if (this.audio) this.audio.playWord(word.word);
+      // World 1 teaches a consistent jump. Later courses were laid out
+      // with longer, boosted leaps; keep that physics until they are retuned.
+      if (this.stage.world === 1) this.player.shieldActive = true;
+      else this.player.activateBoost();
+      this.audio?.sfxBoost?.();
+      this.audio?.playWord?.(word.word);
       // Big particle burst
       for (let i = 0; i < 6; i++) {
         this.particles.push(new RunnerParticle(
@@ -3614,11 +3620,7 @@ class RunnerEngine {
           ['✨','⭐','💫','🌟'][i % 4], '#FFD700', -5 - Math.random() * 3,
         ));
       }
-      this.particles.push(new RunnerParticle(
-        this.player.screenX + this.player.w / 2,
-        this.player.body().y - 30,
-        'BLEND BOOST! 🔥', '#FF6F00', -4,
-      ));
+      this.fx.spawn('spark', this.player.screenX + this.player.w / 2, this.player.body().y, 8);
     }
   }
 
@@ -4186,53 +4188,27 @@ class RunnerEngine {
   /** Phones held sideways: under 440 CSS px tall. */
   _shortScreen() { return this.H < 440; }
   /** Lowest pixel row the HUD covers. */
-  _hudBottom() { return this._shortScreen() ? 52 : 94; }
+  _hudBottom() { return this._shortScreen() ? 46 : 53; }
   _drawHUD(ctx) {
     this._drawTip(ctx);
     const p = this.player;
     ctx.save();
     const W = this.W, compact = W < 600;
     const pct = Math.max(0, Math.min(1, p.worldX / this.flag.worldX));
-    const where = `${this.stage.world || 1}-${this.stage.local || 1} · ${this.stage.journey?.label || 'Adventure'}`;
-    const toGo = pct >= 0.95 ? 'Guardian ahead' : `${Math.round(pct * 100)}% to guardian`;
-    const quietRun = !!this.stage.world;
-    const status = this._relaxedMode && this.checkpoint?.activated
-      ? 'Checkpoint saved' : `${this.lives} ${this.lives === 1 ? 'life' : 'lives'}`;
-    const marker = (x, y, w, h) => {
-      if (!this.checkpoint || this.checkpoint.worldX >= this.flag.worldX) return;
+    const h = this._shortScreen() ? 40 : 46;
+    const left = 62, right = W - 113, span = right - left;
+    const middle = (left + right) / 2;
+    UI.panel(ctx, { x: 8, y: 6, w: W - 16, h });
+    UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, h * .52, span * .38, compact ? 15 : 20, '#FF9389');
+    const count = `${this.collectedCoinIds.size}/${this.coins.length} sounds`;
+    UI.text(ctx, count, right, h * .52, span * .55, compact ? 11 : 13, UI.THEME.gold, 'right');
+    if (!this._relaxedMode) UI.text(ctx, `${this.timeLeft}s`, middle, h * .52, span * .18, 10, UI.THEME.muted, 'center');
+    const meterW = W - 28, meterY = h;
+    ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, meterY, meterW, 3);
+    ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, meterY, meterW * pct, 3);
+    if (this.checkpoint && this.checkpoint.worldX < this.flag.worldX) {
       ctx.fillStyle = this.checkpoint.activated ? '#80f6b0' : '#ffedb5';
-      ctx.fillRect(x + this.checkpoint.worldX / this.flag.worldX * w - 1, y - 1, 3, h + 2);
-    };
-    if (this._shortScreen()) {
-      // Phones held sideways are often only ~350 px tall. Two stacked panels
-      // (94 px) took over a quarter of that, so short screens get one panel
-      // with the journey line folded into the middle and the progress bar
-      // along its bottom edge.
-      UI.panel(ctx, { x: 8, y: 6, w: W - 16, h: 46 });
-      const left = 62, right = W - 112, mid = (left + right) / 2, span = right - left;
-      UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 20, span * 0.28, 15, '#FF9389');
-      UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 20, span * 0.3, 11, UI.THEME.gold, 'right');
-      UI.text(ctx, where, mid, 20, span * 0.38, 11, UI.THEME.rice, 'center');
-      UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 37, span * 0.3, 10, UI.THEME.muted);
-      if (!quietRun || pct >= 0.95) UI.text(ctx, toGo, mid, 37, span * 0.36, 10, UI.THEME.rice, 'center');
-      UI.text(ctx, quietRun ? status : `${this.score.toLocaleString()} pts · ${status}`, right, 37, span * 0.3, 10, UI.THEME.muted, 'right');
-      ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, 46, W - 28, 3);
-      ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, 46, (W - 28) * pct, 3);
-      marker(14, 46, W - 28, 3);
-    } else {
-      UI.panel(ctx, { x: 8, y: 7, w: W - 16, h: 53 });
-      const left = 64, right = W - 116, available = right - left;
-      UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, 24, available * 0.34, compact ? 16 : 21, '#FF9389');
-      UI.text(ctx, `${this.collectedCoinIds.size}/${this.coins.length} sounds`, right, 24, available * 0.40, 12, UI.THEME.gold, 'right');
-      UI.text(ctx, this._relaxedMode ? 'Take your time' : `${this.timeLeft}s`, left, 45, available * 0.5, 10, UI.THEME.muted);
-      UI.text(ctx, quietRun ? status : `${this.score.toLocaleString()} pts · ${status}`, right, 45, available * 0.5, 10, UI.THEME.muted, 'right');
-      // Distance to the flag is independent of optional sound collection.
-      UI.panel(ctx, { x: 8, y: 60, w: W - 16, h: 34 });
-      ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(12, 65, W - 24, 4);
-      ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(12, 65, (W - 24) * pct, 4);
-      marker(12, 65, W - 24, 4);
-      UI.text(ctx, where, 14, 84, W * 0.48, 11, UI.THEME.rice);
-      if (!quietRun || pct >= 0.95) UI.text(ctx, toGo, W - 14, 84, W * 0.48, 11, UI.THEME.rice, 'right');
+      ctx.fillRect(14 + this.checkpoint.worldX / this.flag.worldX * meterW - 1, meterY - 1, 3, 5);
     }
     if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, this._hudBottom() + 8, { size: 11 });
     ctx.restore();
@@ -4267,7 +4243,7 @@ class RunnerEngine {
       const boostLabel = p.powerUp === 'chili' ? '🌶️ CHILI RUSH!' :
                          p.powerUp === 'rice-rocket' ? '🚀 RICE ROCKET!' :
                          p.powerUp === 'rhyme-cape' ? '🦸 RHYME CAPE!' :
-                         p.powerUp === 'glyph-boots' ? '🥾 GLYPH BOOTS!' : '⚡ BLEND BOOST!';
+                         p.powerUp === 'glyph-boots' ? '🥾 GLYPH BOOTS!' : '⚡ SPEED UP!';
       ctx.fillText(boostLabel, this.W / 2, by - 7);
     }
 
@@ -5120,7 +5096,7 @@ class EndlessRunnerEngine {
   }
 
   _spawnPowerItem(screenX, y) {
-    const types = ['pu-magnet','pu-timeslow','pu-dbljump','pu-shield','pu-autoblend'];
+    const types = ['pu-magnet','pu-timeslow','pu-dbljump','pu-shield'];
     const type = types[Math.floor(Math.random() * types.length)];
     this._powerItems.push({ screenX, y, type, collected: false, wobble: Math.random() * Math.PI * 2 });
   }
@@ -6097,8 +6073,12 @@ Object.assign(RunnerEngine.prototype, {
     return null;
   },
   _speakForkCue(kind = this._forkClue()) {
-    if (!kind || this._paused || !this.audio) return;
-    const f = this.soundFork, seq = ++this._gateAudioSeq;
+    if (!kind || this._paused || !this.soundFork) return;
+    const f = this.soundFork;
+    f.cueHighlight = kind;
+    f.cueHighlightUntil = this._age + 72;
+    if (!this.audio) return;
+    const seq = ++this._gateAudioSeq;
     if (kind === 'choice') {
       if (f.cueMode !== 'blend') this.audio.playWord?.(f.cueWord);
       else {
@@ -6137,10 +6117,16 @@ Object.assign(RunnerEngine.prototype, {
       this.secretFound = true;
       this.progress?.recordSecret?.(this.stage.id);
       this.audio?.sfxCheckpoint?.();
+      this._tip = { text: 'Upper trail: +1 Rice Storm charge', age: 0 };
       // A player may jump out of curiosity. The route is not evidence
       // of phonics mastery; the arena still assesses the same skills.
     } else if (x >= f.to && !f.choice) {
       f.choice = 'ground';
+      // No penalty or interruption. Make it clear there was another route.
+      if (this.stage.id === 1) {
+        this._tip = { text: 'Try the high path next time!', age: 0 };
+        this.audio?.speakCue?.('Try the high path next time!');
+      }
     }
   },
   _drawForestFooting(ctx) {
@@ -6167,7 +6153,7 @@ Object.assign(RunnerEngine.prototype, {
   _drawSoundFork(ctx) {
     const f = this.soundFork, k = this.player.k;
     if (!f) return;
-    const board = (worldX, baseY, label, word = null, elevated = false) => {
+    const board = (worldX, baseY, label, word = null, elevated = false, active = false) => {
       const x = worldX - this.camOffset, size = Math.min(60, 44 * k);
       if (!label) return;
       const w = word ? size * 2 : Math.max(size, Math.min(135, label.length * 11 + 18)), h = size * .95;
@@ -6176,6 +6162,10 @@ Object.assign(RunnerEngine.prototype, {
       ctx.save();
       if (!elevated) {
         ctx.fillStyle = '#725139'; ctx.fillRect(x - 2, y + h/2, 4, baseY - y - h/2);
+      }
+      if (active) {
+        ctx.fillStyle = '#ffd85a';
+        ctx.beginPath(); ctx.roundRect(x - w/2 - 5, y - h/2 - 5, w + 10, h + 10, 11); ctx.fill();
       }
       ctx.fillStyle = '#fff2c8'; ctx.strokeStyle = '#5b3c24'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(x - w/2, y - h/2, w, h, 8); ctx.fill(); ctx.stroke();
@@ -6198,21 +6188,22 @@ Object.assign(RunnerEngine.prototype, {
       ctx.textAlign = 'center'; ctx.fillText(f.prompt, px, py);
       ctx.restore();
     }
-    if (f.modelWord) board(f.x0 + 72*k, this.groundY, f.modelPair || f.modelSound, f.modelWord);
+    const lit = kind => f.cueHighlight === kind && this._age < f.cueHighlightUntil;
+    if (f.modelWord) board(f.x0 + (this.stage.id === 1 ? -34 : 72) * k, this.groundY, f.modelPair || f.modelSound, f.modelWord, false, lit('model'));
     if (f.cueWord) {
       if (f.trail) {
         const word = this.stage.words.find(w => w.word === f.cueWord);
         const cue = f.cueMode === 'blend' && word
           ? PHONICS_DATA.getRunnerCoinTiles(word).map(t => t.label).join(' · ') : f.cueWord;
-        board(f.x1, this.groundY, cue);
-      } else board(f.x1, this.groundY, '👂', f.cueWord);
+        board(f.x1, this.groundY, cue, null, false, lit('choice'));
+      } else board(f.x1, this.groundY, '👂', f.cueWord, false, lit('choice'));
     }
     // Put the direction boards just before the ledge, not halfway over
     // it: at phone width the child sees both letters before jump time.
     board(f.from - 49*k, this.groundY - f.up, f.upper || '↑', null, true);
     board(f.from - 49*k, this.groundY, f.lower || '→');
-    // A small nook at the end of the upper path; no currency or power
-    // advantage. The sprout wakes even when Reduced Motion skips the pop.
+    // A small nook at the end of the upper path. The sprout wakes even
+    // when Reduced Motion skips the pop.
     const sx = (f.trail ? f.x + 22*k : f.to - 115*k) - this.camOffset;
     const base = this.groundY - (f.revealUp || f.up);
     if (sx < -60*k || sx > this.W + 60*k) return;

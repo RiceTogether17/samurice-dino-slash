@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 'use strict';
 
-const CACHE_VERSION = 'samurice-v54';
+const CACHE_VERSION = 'samurice-v55';
 const CACHE_NAME    = `${CACHE_VERSION}-static`;
 
 // Assets that should be pre-cached at install time (critical path).
@@ -47,6 +47,7 @@ const PRECACHE_URLS = [
   './assets/audio/phonemes/long_oo.mp3',
   './assets/audio/phonemes/short_oo.mp3',
   './assets/audio/phonemes/aw.mp3',
+  './assets/audio/phonemes/s.mp3',
   './assets/audio/phonemes/schwa.mp3',
   './assets/sprites/giri.webp',
   './assets/words/sun.webp',
