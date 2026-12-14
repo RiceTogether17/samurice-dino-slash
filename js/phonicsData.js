@@ -652,7 +652,7 @@ PHONICS_DATA.stageList = [];
           restGap: [300, 280, 260, 240, 220][sIdx],
           light: ['#FFE9B5', '#E7F4C8', '#D9E8FF', '#F4CFB9', '#B6BCF1'][sIdx],
         },
-        roundsToWin: [8, 9, 10, 10, 12][sIdx],
+        roundsToWin: [3, 3, 4, 4, 12][sIdx],
         // difficulty ramp within the world
         runnerSpeed: +(w.runnerSpeed + sIdx * 0.15).toFixed(2),
         blendTime: Math.max(14, Math.round(w.blendTime - sIdx * 1.5)),

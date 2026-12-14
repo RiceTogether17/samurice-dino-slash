@@ -37,7 +37,7 @@ test('bamboo introduces fragile platforms after its opening stage', () => {
   assert.ok(practice.platforms.some(p => p.fragile));
 });
 
-test('real combat damage keeps each stage within a finite 5–17 answer session', () => {
+test('real combat damage keeps each stage within a bounded answer session', () => {
   for (const stage of PHONICS_DATA.stageList) {
     for (const clean of [true, false]) {
       const e = Object.create(CombatEngine.prototype);
@@ -55,7 +55,8 @@ test('real combat damage keeps each stage within a finite 5–17 answer session'
         if (clean) e._streak++;
         rounds++;
       }
-      assert.ok(rounds >= 5 && rounds <= 17, `stage ${stage.id}: ${rounds} answers`);
+      assert.ok(rounds >= (stage.isBoss ? 5 : 3) && rounds <= (stage.isBoss ? 17 : 6),
+        `stage ${stage.id}: ${rounds} answers`);
     }
   }
 });
@@ -89,4 +90,57 @@ test('runner sounds give a graded charge and a full collection adds an opening h
     assert.equal(engine._charge, expectedCharge);
     assert.equal(engine.bossHp, expectedHp);
   }
+});
+
+test('a discovered upper trail grants one charge without answering a word', () => {
+  const engine = Object.assign(Object.create(CombatEngine.prototype), {
+    _charge: 0, _chargeMax: 6, bossHp: 200, bossMaxHp: 200, _correctBlends: 0,
+  });
+  engine.applyCoinBonus(0, true);
+  assert.equal(engine._charge, 1);
+  assert.equal(engine._correctBlends, 0);
+  assert.equal(engine.bossHp, 200);
+});
+
+test('guardian jump protects the skill count, and Relaxed Mode waits without damage', () => {
+  for (const relaxed of [true, false]) {
+    const engine = Object.assign(Object.create(CombatEngine.prototype), {
+      relaxed, _age: 100, _lessonSolved: 3, rikuHp: 100, _jumpBtn: {}, canvas: {},
+      _hit(who, damage) { assert.equal(who, 'riku'); this.rikuHp -= damage; },
+      _nextRound() { this.state = 'primer'; },
+    });
+    engine._startGuardianWave();
+    assert.equal(engine._jumpGuardianWave(), false, 'no jumping before the telegraph');
+    engine._age += 60;
+    engine._updateGuardianWave();
+    assert.equal(engine._jumpBtn.disabled, false);
+    engine._age += 300;
+    engine._updateGuardianWave();
+    assert.equal(engine._lessonSolved, 3);
+    if (relaxed) {
+      assert.equal(engine.rikuHp, 100);
+      assert.equal(engine._jumpGuardianWave(), true);
+    } else {
+      assert.equal(engine.rikuHp, 88);
+      assert.equal(engine._jumpGuardianWave(), false);
+    }
+    engine._age += 45;
+    engine._updateGuardianWave();
+    assert.equal(engine._lessonSolved, 3);
+    assert.equal(engine.state, 'primer');
+  }
+});
+
+test('retired Auto-Blend purchases are refunded once without changing other inventory', () => {
+  const { ProgressTracker } = loadScript('js/progressTracker.js', { capture: ['ProgressTracker'] });
+  const previous = new ProgressTracker();
+  previous.data.riceGrains = 50;
+  previous.data.inventoryPowerups = { 'pu-autoblend': 2, 'pu-shield': 1 };
+  previous._save();
+  const migrated = new ProgressTracker();
+  assert.equal(migrated.getRiceGrains(), 290);
+  assert.equal(migrated.getPowerupCount('pu-shield'), 1);
+  assert.equal(migrated.getPowerupCount('pu-autoblend'), 0);
+  assert.equal(migrated.buyItem('pu-autoblend'), false);
+  assert.equal(new ProgressTracker().getRiceGrains(), 290);
 });

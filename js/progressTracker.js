@@ -10,12 +10,12 @@
 // ── SHOP CATALOG ─────────────────────────────────────────────
 const SHOP_ITEMS = {
   swords: [
-    { id:'sword-basic',   name:'Rice Stalk',    price:0,    emoji:'🌾', desc:'Your trusty starter blade' },
-    { id:'sword-golden',  name:'Golden Grain',  price:300,  emoji:'⚔️', desc:'Gleams with harvest power' },
-    { id:'sword-fire',    name:'Flame Fang',    price:600,  emoji:'🔥', desc:'Burns foes to a crisp!' },
-    { id:'sword-ice',     name:'Frost Slash',   price:600,  emoji:'❄️', desc:'Freezes dinos in place' },
-    { id:'sword-thunder', name:'Thunder Claw',  price:1000, emoji:'⚡', desc:'Shock wave on every hit' },
-    { id:'sword-rainbow', name:'Rainbow Blade', price:1500, emoji:'🌈', desc:'Legendary; every color!' },
+    { id:'sword-basic',   name:'Rice Stalk',    price:0,    emoji:'🌾', desc:'For looks only' },
+    { id:'sword-golden',  name:'Golden Grain',  price:300,  emoji:'⚔️', desc:'For looks only' },
+    { id:'sword-fire',    name:'Flame Fang',    price:600,  emoji:'🔥', desc:'For looks only' },
+    { id:'sword-ice',     name:'Frost Slash',   price:600,  emoji:'❄️', desc:'For looks only' },
+    { id:'sword-thunder', name:'Thunder Claw',  price:1000, emoji:'⚡', desc:'For looks only' },
+    { id:'sword-rainbow', name:'Rainbow Blade', price:1500, emoji:'🌈', desc:'For looks only' },
   ],
   hats: [
     { id:'hat-none',      name:'No Hat',        price:0,    emoji:'😐', desc:'Classic samurai look' },
@@ -26,15 +26,14 @@ const SHOP_ITEMS = {
   ],
   companions: [
     { id:'comp-none',     name:'Solo Run',      price:0,    emoji:'🏃', desc:'Just you and the blade' },
-    { id:'comp-baby-rex', name:'Baby Rex',      price:400,  emoji:'🦖', desc:'Reformed dino pal!' },
-    { id:'comp-duck',     name:'Ducky',         price:300,  emoji:'🦆', desc:'Quacks on perfect blends' },
-    { id:'comp-koi',      name:'Koi Fish',      price:500,  emoji:'🐠', desc:'Swims through the air' },
-    { id:'comp-panda',    name:'Rice Panda',    price:700,  emoji:'🐼', desc:'Eats your mistakes!' },
+    { id:'comp-baby-rex', name:'Baby Rex',      price:400,  emoji:'🦖', desc:'Starts Endless Run with a shield' },
+    { id:'comp-duck',     name:'Ducky',         price:300,  emoji:'🦆', desc:'For looks only' },
+    { id:'comp-koi',      name:'Koi Fish',      price:500,  emoji:'🐠', desc:'For looks only' },
+    { id:'comp-panda',    name:'Rice Panda',    price:700,  emoji:'🐼', desc:'For looks only' },
   ],
   powerups: [
     { id:'pu-magnet',     name:'Rice Magnet',   price:80,  emoji:'🧲', desc:'Attract grains for 10s', consumable:true },
     { id:'pu-timeslow',   name:'Sushi Slow',    price:100, emoji:'🍣', desc:'Slow-mo for easy blending', consumable:true },
-    { id:'pu-autoblend',  name:'Onigiri Auto',  price:120, emoji:'🍙', desc:'Auto-complete next blend', consumable:true },
     { id:'pu-dbljump',    name:'Ninja Scroll',  price:90,  emoji:'📜', desc:'Double-jump for 15s', consumable:true },
     { id:'pu-shield',     name:'Rice Shield',   price:70,  emoji:'🛡️', desc:'Block the next hit free', consumable:true },
   ],
@@ -161,6 +160,12 @@ class ProgressTracker {
     if (!d.achievements) d.achievements = [];
     if (!d.newAchievements) d.newAchievements = [];
     if (!d.inventoryPowerups) d.inventoryPowerups = {};
+    const retired = d.inventoryPowerups['pu-autoblend'];
+    if (Number.isInteger(retired) && retired > 0) {
+      d.riceGrains = (d.riceGrains || 0) + 120 * retired;
+      delete d.inventoryPowerups['pu-autoblend'];
+      this._save();
+    }
     if (typeof d.dailyStreak !== 'number') d.dailyStreak = 0;
     if (typeof d.loginStreak !== 'number') d.loginStreak = 0;
     if (typeof d.bestCombo !== 'number') d.bestCombo = 0;

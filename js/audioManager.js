@@ -320,8 +320,9 @@ class AudioManager {
     return this._preferredVoice;
   }
 
-  _speak(text, rate = 0.85, pitch = 1.1) {
-    if (this.muted || !window.speechSynthesis) return;
+  _speak(text, rate = 0.85, pitch = 1.1, onEnd) {
+    if (this.muted) return;
+    if (!window.speechSynthesis) { onEnd?.(); return; }
     const u = new SpeechSynthesisUtterance(text);
     u.rate  = rate;
     u.pitch = pitch;
@@ -331,6 +332,12 @@ class AudioManager {
       if (!u.lang) u.lang = voice.lang || 'en-GB';
     } else {
       u.lang = 'en-GB';
+    }
+    if (onEnd) {
+      u.onend = onEnd;
+      u.onerror = event => {
+        if (!['canceled', 'interrupted'].includes(event.error)) onEnd();
+      };
     }
     window.speechSynthesis.speak(u);
   }
@@ -342,10 +349,10 @@ class AudioManager {
 
   // A teaching cue supersedes the previous cue instead of queuing behind it
   // when a child replays it, tries a choice, or moves to the next prompt.
-  speakCue(text) {
+  speakCue(text, onEnd) {
     if (this.muted) return;
     this.stopSpeech();
-    this.speak(text, 0.88, 1.1);
+    this._speak(text, 0.88, 1.1, onEnd);
   }
 
   stopSpeech() { window.speechSynthesis?.cancel(); }

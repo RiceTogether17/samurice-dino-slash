@@ -81,7 +81,18 @@ function check(name, ok, detail = '') {
     await phone.locator('#launchSlashBtn').tap();
     await phone.waitForFunction(() => _slashGameInstance?.state === 'runner');
     await phone.setViewportSize({ width: 844, height: 390 });
-    await phone.waitForFunction(() => _slashGameInstance.W === 844);
+    await phone.waitForFunction(() => _slashGameInstance.W === 844 && _slashGameInstance.runner._age > 2);
+    check('the opening does not give away a sound at spawn',
+      await phone.evaluate(() => _slashGameInstance.runner.collectedCoinIds.size === 0));
+    await phone.locator('#slashExitBtn').tap();
+    check('an accidental exit tap opens pause without leaving the run',
+      await phone.evaluate(() => _slashGameInstance.state === 'runner' && _slashGameInstance.runner._paused));
+    await phone.locator('#slashPauseBtn').tap();
+    if (process.env.POLISH_SHOTS) {
+      fs.mkdirSync(process.env.POLISH_SHOTS, { recursive: true });
+      await phone.waitForFunction(() => _slashGameInstance._stateEntryFade < 0.05);
+      await phone.screenshot({ path: path.join(process.env.POLISH_SHOTS, 'opening-844x390.png') });
+    }
     check('the install offer cannot cover the runner controls', !await installBanner.isVisible());
 
     // Enter the first arena from the actual runner handoff. Use touch for the
@@ -89,7 +100,8 @@ function check(name, ok, detail = '') {
     await phone.evaluate(() => {
       const g = _slashGameInstance;
       window.testCues = [];
-      g.audio.speakCue = line => window.testCues.push(line);
+      g.audio.speakCue = (line, after) => { window.testCues.push(line); after?.(); };
+      g.audio.playPhoneme = sound => window.testCues.push(sound);
       g.runner.done = true;
       g.runner.outcome = 'flag';
     });
@@ -110,7 +122,7 @@ function check(name, ok, detail = '') {
     await demo.getByRole('button', { name: 'Hear Giri' }).tap();
     check('Giri models sun and points to s',
       await demo.locator('[data-demo-cue]').textContent() === 's'
-      && await phone.evaluate(() => window.testCues.at(-1).startsWith('Sun.')));
+      && await phone.evaluate(() => window.testCues.at(-2)?.startsWith('Sun.') && window.testCues.at(-1) === 's'));
     await snapDemo('844x390');
     await demo.getByRole('button', { name: 'Your turn' }).tap();
     await phone.setViewportSize({ width: 390, height: 844 });
@@ -809,7 +821,23 @@ function check(name, ok, detail = '') {
     const plan = await guided.evaluate(n => PHONICS_DATA.getStage(n).lessonBlocks, id);
     let total = 0;
     for (let block = 0; block < plan.length; block++) {
-      await begin.waitFor();
+      if (block % 2 === 1) {
+        const jump = guided.getByRole('button', { name: 'Jump', exact: true });
+        await jump.waitFor();
+        const priorHp = await guided.evaluate(() => _slashGameInstance.battle.rikuHp);
+        if (id === 5 && block === 1 && process.env.POLISH_SHOTS) {
+          await guided.setViewportSize({ width: 390, height: 844 });
+          await guided.waitForFunction(() => {
+            const b = _slashGameInstance.battle;
+            return b.H === 844 && b._age - b._wave.start > 70;
+          });
+          await guided.screenshot({ path: path.join(process.env.POLISH_SHOTS, 'guardian-390x844.png') });
+        }
+        await jump.tap();
+        await begin.waitFor();
+        check(`guardian ${id} jump returns to phonics without skipping a skill`,
+          await guided.evaluate(hp => _slashGameInstance.battle.rikuHp === hp, priorHp));
+      } else await begin.waitFor();
       check(`guardian ${id} announces part ${block + 1} without a rotate overlay`,
         (await guided.locator('.cb-coach').innerText()).includes(`Part ${block + 1} of 4`)
         && !await guided.locator('#rotatePrompt').isVisible());

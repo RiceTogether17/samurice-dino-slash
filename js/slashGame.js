@@ -1331,6 +1331,7 @@ class SlashGame {
       stageId: this.stageId,
       coins: runner.getCollectedPhonemes(),
       coinShare: runner.coins.length ? collected / runner.coins.length : 0,
+      trailCharge: runner.soundFork?.choice === 'upper',
     };
     if (!this._previewStage) this.progress.recordRunnerComplete(this.stageId, collected);
   }
@@ -1545,7 +1546,7 @@ class SlashGame {
       { preview: this._previewStage },
     );
     if (this._bossCheckpoint?.stageId === this.stageId) {
-      this.battle.applyCoinBonus(this._bossCheckpoint.coinShare);
+      this.battle.applyCoinBonus(this._bossCheckpoint.coinShare, this._bossCheckpoint.trailCharge);
     }
     this.state = 'battle';
   }
@@ -2359,6 +2360,8 @@ class SlashGame {
       };
     }
     if (!this.runner.done) return;
+    const stage = PHONICS_DATA.getStage(this.stageId);
+    const challenge = stage?.world === 1 ? '👂 Listen for the sounds!' : '⚔️ Get ready!';
     if (this.runner.outcome === 'flag') {
       this._captureBossCheckpoint();
       const { coins } = this._bossCheckpoint;
@@ -2372,7 +2375,7 @@ class SlashGame {
         return;
       }
       this._startTransition(
-        `🦖 ${PHONICS_DATA.stageList[this.stageId - 1].bossName} appears!\n⚔️ Time to BLEND!${scoreMsg}`,
+        `🦖 ${PHONICS_DATA.stageList[this.stageId - 1].bossName} appears!\n${challenge}${scoreMsg}`,
         () => this._startBattle(coins),
         130,
         true,  // show boss cinematic
@@ -2385,7 +2388,7 @@ class SlashGame {
       this._captureBossCheckpoint();
       const { coins } = this._bossCheckpoint;
       this._startTransition(
-        `⏱ Time's up! Boss battle with ${coins.length} phonemes!`,
+        `⏱ Time’s up! You found ${coins.length} sounds.`,
         () => this._startBattle(coins),
         100,
         true,  // show boss cinematic

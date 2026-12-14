@@ -31,7 +31,7 @@
 // is collected walking, a ledge's own height standing on that ledge.
 //
 // Physics budget at 520px: a full jump rises 222px and covers ~310px
-// at run speed, ~470px boosted (finishing a word boosts 1.5x for 4s).
+// at run speed, ~470px boosted (explicit power-ups or late-world words).
 // Riku is 133px wide; his feet span the middle 79px, and a gap is only
 // fallen into when both feet are over it. Springs launch to ~370px.
 //
@@ -262,7 +262,7 @@ const STAGE_LAYOUTS = {
     // Fork geometry uses the same authored units as the rest of the stage.
     length: 4280, flag: 3780, checkpoint: 1980, pits: [],
     soundFork: {
-      x0: 105, x1: 770, from: 920, x: 1180, to: 1655, up: 111,
+      x0: 195, x1: 770, from: 920, x: 1180, to: 1655, up: 111,
       modelWord: 'sun', modelSound: 's', cueWord: 'dog', upper: 'd', lower: 'm',
     },
     terrain: [
@@ -276,7 +276,7 @@ const STAGE_LAYOUTS = {
     // Keep all five campaign words and their coin IDs; the reward branch
     // contains no exclusive coin, so either route can reach the same bonus.
     words: [
-      [{ x: 155, up: 0 }, { x: 251, up: 66 }, { x: 407, up: 53 }],
+      [{ x: 224, up: 0 }, { x: 315, up: 72 }, { x: 433, up: 53 }],
       [{ x: 1700, up: 0 }, { x: 1790, up: 0 }, { x: 1880, up: 0 }],
       [{ x: 1940, up: 0 }, { x: 2020, up: 0 }, { x: 2155, up: 76 }],
       [{ x: 2235, up: 76 }, { x: 2340, up: 137 }, { x: 2510, up: 82 }],

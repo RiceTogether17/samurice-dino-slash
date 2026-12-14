@@ -612,6 +612,14 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('launchFlappyBtn')?.addEventListener('click', () => launchFlappyGame());
   // Slash game controls
   document.getElementById('slashExitBtn')?.addEventListener('click', () => {
+    const game = _slashGameInstance;
+    const active = game?.state === 'runner' ? game.runner : game?.state === 'battle' ? game.battle : null;
+    // The X sits beside fullscreen. During a campaign run or fight it
+    // opens the pause menu rather than discarding progress on one mistap.
+    if (active && !active.done) {
+      if (!active._paused) active._togglePause();
+      return;
+    }
     exitSlash();
     if (window._engagementEngine) window._engagementEngine.refresh();
     _updateStageHint();
