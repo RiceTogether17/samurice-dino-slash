@@ -662,7 +662,7 @@ function _slashPause() {
 </script>
 
 <!-- Phase 9: PWA install banner (hidden until beforeinstallprompt fires) -->
-<div id="pwa-install-banner" aria-live="polite" role="complementary">
+<div id="pwa-install-banner" hidden aria-live="polite" role="complementary">
   <img src="assets/icons/riku-icon-192.png" class="pwa-logo" alt="" aria-hidden="true">
   <div class="pwa-text">
     <strong>Play offline!</strong>
@@ -689,39 +689,56 @@ function _slashPause() {
   const installBtn = document.getElementById('pwa-install-btn');
   const dismissBtn = document.getElementById('pwa-dismiss-btn');
 
-  // Don't show banner if user already dismissed it in a previous session
-  if (localStorage.getItem('pwa-dismissed') === '1') return;
+  const home = document.getElementById('modeChooser');
+  if (!home || window.matchMedia('(display-mode: standalone)').matches ||
+      localStorage.getItem('pwa-dismissed') === '1') return;
+
+  // Never interrupt the first run, or cover the controls when a browser
+  // delivers its install event while a stage (or Dino Dash) is active.
+  function syncBanner() {
+    let clearedFirstStage = false;
+    try {
+      const first = JSON.parse(localStorage.getItem('samurice_progress_v3'))?.stages?.[1];
+      clearedFirstStage = !!(first?.completedAt || first?.stars > 0);
+    } catch (_) { /* unavailable progress: do not show the banner */ }
+    banner.hidden = !(_deferredPrompt && clearedFirstStage && home.classList.contains('active'));
+  }
+
+  new MutationObserver(syncBanner).observe(home, { attributes: true, attributeFilter: ['class'] });
 
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();          // stop the browser default mini-infobar
     _deferredPrompt = e;
-    // Show our banner with a short delay so the game canvas has settled
-    setTimeout(() => banner.classList.add('visible'), 3000);
+    syncBanner();
   });
 
   if (installBtn) {
     installBtn.addEventListener('click', async () => {
       if (!_deferredPrompt) return;
-      banner.classList.remove('visible');
-      _deferredPrompt.prompt();
-      const { outcome } = await _deferredPrompt.userChoice;
-      if (outcome === 'accepted') localStorage.setItem('pwa-dismissed', '1');
+      const prompt = _deferredPrompt;
       _deferredPrompt = null;
+      syncBanner();
+      try {
+        await prompt.prompt();
+        const { outcome } = await prompt.userChoice;
+        if (outcome === 'accepted') localStorage.setItem('pwa-dismissed', '1');
+      } catch (_) { /* browser withdrew the offer */ }
     });
   }
 
   if (dismissBtn) {
     dismissBtn.addEventListener('click', () => {
-      banner.classList.remove('visible');
-      localStorage.setItem('pwa-dismissed', '1');
       _deferredPrompt = null;
+      syncBanner();
+      localStorage.setItem('pwa-dismissed', '1');
     });
   }
 
-  // Hide banner if the app is already installed (display-mode: standalone)
-  if (window.matchMedia('(display-mode: standalone)').matches) {
+  window.addEventListener('appinstalled', () => {
+    _deferredPrompt = null;
+    syncBanner();
     localStorage.setItem('pwa-dismissed', '1');
-  }
+  });
 })();
 </script>
 </body>

@@ -1761,7 +1761,8 @@ class SlashGame {
     const before = this.progress.getRiceGrains();
     if (!this._previewStage) this.progress.completeStage(this.stageId, score);
 
-    const clearSec = !this._stageRetried && this._stageStartedAt ? (Date.now() - this._stageStartedAt) / 1000 : null;
+    const clearSec = !this._stageRetried && this._stageStartedAt
+      ? (Date.now() - this._stageStartedAt - (this.battle?.firstSoundDemoMs || 0)) / 1000 : null;
     const runnerTookHit = this._runnerDamageTaken > 0;
     const battleTookHit = this.battle ? this.battle.rikuHp < this.battle.rikuMaxHp : false;
     const masteryResult = {
