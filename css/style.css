@@ -1379,10 +1379,8 @@ body {
     z-index: 9999;
     box-shadow: 0 -3px 16px rgba(0,0,0,0.5);
     border-top: 2px solid rgba(255,215,0,0.45);
-    transform: translateY(100%);
-    transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
 }
-#pwa-install-banner.visible { transform: translateY(0); }
+#pwa-install-banner[hidden] { display: none; }
 #pwa-install-banner .pwa-logo {
     width: 44px; height: 44px;
     border-radius: 11px;
@@ -3383,3 +3381,61 @@ body { background: #101b25; }
 .runner-hear-gate[hidden] { display: none; }
 
 .mc-cta-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
+
+
+/* Giri's first-sound rehearsal lives outside the scoring canvas. */
+.battle-overlay[data-first-sound-demo] {
+  inset: 0;
+  max-height: none;
+  justify-content: center;
+  padding: max(62px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(9, 13, 27, 0.65);
+}
+.battle-overlay[data-first-sound-demo="paused"] { display: none; }
+.battle-overlay[data-first-sound-demo] > :not(.cb-demo) { display: none; }
+.cb-demo {
+  pointer-events: auto;
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  width: min(100%, 370px);
+  padding: 12px;
+  border-radius: 20px;
+  border: 2px solid #ffd377;
+  background: linear-gradient(160deg, #344979, #151e39);
+  box-shadow: 0 10px 24px #0006;
+  color: #fff7e7;
+}
+.cb-demo[hidden], .cb-demo [hidden] { display: none; }
+.cb-demo-art, .cb-demo-choices, .cb-demo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.cb-demo-art img { width: clamp(52px, 17vmin, 88px); height: clamp(52px, 17vmin, 88px); object-fit: contain; }
+.cb-demo-art img + img { padding: 3px; border-radius: 14px; background: #fff2cc; }
+.cb-demo-title { margin: 0; font-size: 1.1rem; line-height: 1.2; text-align: center; }
+.cb-demo-tile {
+  display: grid; place-items: center; position: relative;
+  width: 52px; min-height: 49px; padding: 0 0 4px; border-radius: 12px;
+  background: linear-gradient(#3659a2, #1d305f);
+  border: 2px solid #b9cdf4; color: white;
+  font: 700 1.7rem/1 'Andika', sans-serif;
+}
+button.cb-demo-tile { cursor: pointer; touch-action: manipulation; }
+.cb-demo-tile[data-demo-cue] {
+  background: #fff0a7; color: #30210d; border-color: #ffc34e;
+  box-shadow: 0 0 0 3px #ffc34e55;
+}
+.cb-demo-tile[data-demo-cue]::after {
+  content: '☝'; position: absolute; right: -8px; bottom: -10px;
+  font: 700 1.4rem/1 system-ui; color: #ffcd5c; text-shadow: 0 1px 2px #3e2500;
+}
+.cb-demo-tile:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.cb-demo-actions .cb-btn { flex: 0 0 auto; min-height: 44px; }
+.battle-overlay .cb-demo-next { color: #25170a; background: linear-gradient(#ffe194, #e8a547); }
+@media (max-height: 410px) and (orientation: landscape) {
+  .cb-demo { gap: 6px; padding: 8px; }
+}

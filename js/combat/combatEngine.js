@@ -156,9 +156,15 @@
       this._attemptInRound = 0;
       this._feedback = { text: '', tone: 'neutral', until: 0 };
 
+      this._firstSoundPilot = stage.id === 1 && !stage.oneShotWords && !this.preview;
       this._buildOverlay();
       this._bindInput();
-      this._nextRound();
+      if (this._firstSoundPilot && this.overlay && !this._seenPatterns.has('first-sound-demo')
+          && !this.progress?.getStars?.(1)) this._openFirstSoundDemo();
+      else {
+        if (this._firstSoundPilot && this.progress?.getStars?.(1)) this._seenPatterns.add('sound-strike');
+        this._nextRound();
+      }
     }
 
     // ── Arena geometry ───────────────────────────────────────
@@ -230,6 +236,93 @@
       });
       this._hearBtn.addEventListener('click', () => this._speakTarget());
       this._hintBtn.addEventListener('click', () => this._useHint());
+    }
+
+    // Two unscored examples: Giri models sun, then the player tries moon.
+    // No answer here reaches _apply(), the review ladder, or the boss.
+    _openFirstSoundDemo() {
+      this.state = 'first-sound-demo';
+      this._demoPhase = 'model';
+      this._demoStartedAt = Date.now();
+      this.overlay.dataset.firstSoundDemo = '';
+      const demo = document.createElement('section');
+      demo.className = 'cb-demo';
+      demo.setAttribute('aria-label', 'Practise first sounds with Giri');
+      demo.innerHTML = `
+        <div class="cb-demo-art">
+          <img src="assets/sprites/giri.webp" alt="">
+          <img class="cb-demo-picture" src="assets/words/sun.webp" alt="Sun">
+        </div>
+        <p class="cb-demo-title" role="status">Giri shows you: sun</p>
+        <div class="cb-demo-choices cb-demo-model" aria-label="Giri points to s">
+          <span class="cb-demo-tile" data-demo-cue>s</span>
+          <span class="cb-demo-tile">m</span>
+        </div>
+        <div class="cb-demo-choices cb-demo-try" hidden>
+          <button type="button" class="cb-demo-tile" data-letter="s" aria-label="s">s</button>
+          <button type="button" class="cb-demo-tile" data-letter="m" aria-label="m">m</button>
+        </div>
+        <div class="cb-demo-actions">
+          <button type="button" class="cb-btn cb-demo-hear"><span aria-hidden="true">🔊</span> Hear Giri</button>
+          <button type="button" class="cb-btn cb-demo-next">Your turn <span aria-hidden="true">▶</span></button>
+        </div>`;
+      this.overlay.append(demo);
+      this._demo = demo;
+      const hear = demo.querySelector('.cb-demo-hear');
+      const next = demo.querySelector('.cb-demo-next');
+      const title = demo.querySelector('.cb-demo-title');
+      const canAct = () => !this._destroyed && !this._paused && this.state === 'first-sound-demo';
+      const speak = () => {
+        if (!canAct()) return;
+        const model = this._demoPhase === 'model';
+        this.audio?.speakCue?.(model
+          ? 'Sun. Listen to the start of sun. Watch which tile I tap.'
+          : 'Moon. What sound comes first in moon?');
+        if (model && !root.REDUCED_MOTION) {
+          const tile = demo.querySelector('[data-demo-cue]');
+          tile.getAnimations?.().forEach(animation => animation.cancel());
+          tile.animate?.([
+            { transform: 'scale(1)' }, { transform: 'scale(1)', offset: 0.7 },
+            { transform: 'scale(0.92)' }, { transform: 'scale(1)' },
+          ], { duration: 1800 });
+        }
+      };
+      hear.addEventListener('click', speak);
+      next.addEventListener('click', () => {
+        if (!canAct() || this._demoPhase !== 'model') return;
+        this._demoPhase = 'try';
+        demo.querySelector('.cb-demo-model').hidden = true;
+        demo.querySelector('.cb-demo-try').hidden = false;
+        const picture = demo.querySelector('.cb-demo-picture');
+        picture.src = 'assets/words/moon.webp';
+        picture.alt = 'Moon';
+        title.textContent = 'Your turn: moon';
+        next.hidden = true;
+        hear.focus({ preventScroll: true });
+        speak();
+      });
+      demo.querySelector('.cb-demo-try').addEventListener('click', event => {
+        const choice = event.target.closest('[data-letter]');
+        if (!canAct() || this._demoPhase !== 'try' || !choice) return;
+        if (choice.dataset.letter !== 'm') {
+          title.textContent = 'Try the glowing tile: moon';
+          demo.querySelector('[data-letter="m"]').dataset.demoCue = '';
+          this.audio?.speakCue?.('Try the glowing tile. Listen to the start of moon.');
+          return;
+        }
+        this._markPatternSeen('first-sound-demo');
+        this._markPatternSeen('sound-strike');
+        this.firstSoundDemoMs = Date.now() - this._demoStartedAt;
+        this.audio?.stopSpeech?.();
+        this.audio?.sfxCoin?.();
+        delete this.overlay.dataset.firstSoundDemo;
+        this._demo.remove();
+        this._demo = null;
+        this.canvas.focus?.({ preventScroll: true });
+        this._nextRound();
+      });
+      hear.focus({ preventScroll: true });
+      speak();
     }
 
     _bindInput() {
@@ -425,6 +518,10 @@
     _speakTarget() {
       if (!this._round || !this.audio || this._destroyed || this._paused || this.done) return;
       const w = this._round.word;
+      if (this._firstSoundPilot && this._round.skill === 'first' && this.audio.speakCue) {
+        this.audio.speakCue(`${w.word}. What sound comes first in ${w.word}?`);
+        return;
+      }
       if (this._round.printBlend) this._round.hintUsed = true; // this button gives the next sound
       if (this._pattern && this._pattern.speak) this._pattern.speak(this._round, this.audio);
       else if (w) this.audio.playWord(w.word);
@@ -439,13 +536,17 @@
     }
 
     // ── Input resolution ─────────────────────────────────────
-    _dismissPrimer(explicit = false) {
-      if (this.state !== 'primer' || this._paused || (!explicit && this._primerAge < 20)) return false;
-      this._seenPatterns.add(this._pattern.id);
+    _markPatternSeen(id) {
+      this._seenPatterns.add(id);
       if (!this.preview) try {
         localStorage.setItem('samurice_seen_patterns',
                              JSON.stringify([...this._seenPatterns]));
       } catch (_) { /* nothing to do */ }
+    }
+
+    _dismissPrimer(explicit = false) {
+      if (this.state !== 'primer' || this._paused || (!explicit && this._primerAge < 20)) return false;
+      this._markPatternSeen(this._pattern.id);
       this.state = 'duel';
       this._lessonIntro = false;
       if (this._readyBtn) this._readyBtn.hidden = true;
@@ -653,6 +754,10 @@
         word: word.word,
       });
       this._say(reply.text, reply.stage === 'coach' ? 'coach' : 'reteach', 4200);
+      if (this._firstSoundPilot && skill === 'first') {
+        if (reply.stage !== 'reteach') this.audio?.speakCue?.(`Listen to the start of ${word.word}. ${word.word}.`);
+        else this.audio?.speakCue?.('Watch the glowing tile.');
+      }
 
       if (reply.stage === 'reteach') {
         // The second miss costs health and ends the round with the answer
@@ -1583,6 +1688,8 @@
     _togglePause() {
       this.cancelPointer();
       this._paused = !this._paused;
+      if (this._demo) this.overlay.dataset.firstSoundDemo = this._paused ? 'paused' : '';
+      if (this._firstSoundPilot && this._paused) this.audio?.stopSpeech?.();
     }
     _stopBlendTimer() { /* no timers to stop: pacing is frame-driven */ }
 
@@ -1593,7 +1700,11 @@
       window.removeEventListener('pointerup', this._up);
       window.removeEventListener('pointercancel', this._cancel);
       document.removeEventListener('keydown', this._key);
-      if (this.overlay) this.overlay.innerHTML = '';
+      if (this._firstSoundPilot) this.audio?.stopSpeech?.();
+      if (this.overlay) {
+        delete this.overlay.dataset.firstSoundDemo;
+        this.overlay.innerHTML = '';
+      }
     }
   }
 

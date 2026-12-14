@@ -71,6 +71,104 @@ function check(name, ok, detail = '') {
     screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 }
       : { type: 'portraitPrimary', angle: 0 },
   });
+  {
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    phone.on('pageerror', e => pageErrors.push(String(e)));
+    await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+    const installBanner = phone.locator('#pwa-install-banner');
+    await phone.evaluate(() => window.dispatchEvent(new window.Event('beforeinstallprompt', { cancelable: true })));
+    check('the install offer stays off the title before the first clear', !await installBanner.isVisible());
+    await phone.locator('#launchSlashBtn').tap();
+    await phone.waitForFunction(() => _slashGameInstance?.state === 'runner');
+    await phone.setViewportSize({ width: 844, height: 390 });
+    await phone.waitForFunction(() => _slashGameInstance.W === 844);
+    check('the install offer cannot cover the runner controls', !await installBanner.isVisible());
+
+    // Enter the first arena from the actual runner handoff. Use touch for the
+    // demo and real letter tile, not the combat engine's internal resolver.
+    await phone.evaluate(() => {
+      const g = _slashGameInstance;
+      window.testCues = [];
+      g.audio.speakCue = line => window.testCues.push(line);
+      g.runner.done = true;
+      g.runner.outcome = 'flag';
+    });
+    const demo = phone.getByRole('region', { name: 'Practise first sounds with Giri' });
+    await demo.waitFor();
+    await phone.locator('#slashPauseBtn').tap();
+    check('the demo does not cover the pause menu', !await demo.isVisible());
+    await phone.locator('#slashPauseBtn').tap();
+    const snapDemo = async size => {
+      if (!process.env.DEMO_SHOTS) return;
+      fs.mkdirSync(process.env.DEMO_SHOTS, { recursive: true });
+      await phone.screenshot({ path: path.join(process.env.DEMO_SHOTS, `giri-first-sound-${size}.png`) });
+    };
+    const stateBefore = await phone.evaluate(() => {
+      const b = _slashGameInstance.battle;
+      return [b.rikuHp, b.bossHp, b.score, b._attempts, b._charge, b._roundNum];
+    });
+    await demo.getByRole('button', { name: 'Hear Giri' }).tap();
+    check('Giri models sun and points to s',
+      await demo.locator('[data-demo-cue]').textContent() === 's'
+      && await phone.evaluate(() => window.testCues.at(-1).startsWith('Sun.')));
+    await snapDemo('844x390');
+    await demo.getByRole('button', { name: 'Your turn' }).tap();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.waitForFunction(() => _slashGameInstance.battle.W === 390);
+    check('the rotated rehearsal fits on screen',
+      await demo.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+      }));
+    await demo.getByRole('button', { name: 's', exact: true }).tap();
+    check('a practice miss points to m without spending health, score or charge',
+      await demo.locator('[data-demo-cue]:visible').textContent() === 'm'
+      && await phone.evaluate(before => {
+        const b = _slashGameInstance.battle;
+        return [b.rikuHp, b.bossHp, b.score, b._attempts, b._charge, b._roundNum]
+          .every((n, i) => n === before[i]);
+      }, stateBefore));
+    await snapDemo('390x844');
+    await demo.getByRole('button', { name: 'm', exact: true }).tap();
+    await phone.waitForFunction(() => {
+      const b = _slashGameInstance.battle;
+      return b.state === 'duel' && b._roundNum === 1 && b._round?.runes?.every(r => r.x > 0 && r.y > 0)
+        && window.testCues.at(-1)?.includes('What sound comes first in');
+    });
+    const firstDuel = await phone.evaluate(() => {
+      const g = _slashGameInstance, b = g.battle;
+      const rune = b._round.runes.find(r => r.idx === b._round.answerIdx);
+      const rect = g.canvas.getBoundingClientRect();
+      return { bossHp: b.bossHp, x: rect.left + rune.x * rect.width / g.W,
+        y: rect.top + rune.y * rect.height / g.H };
+    });
+    await phone.touchscreen.tap(firstDuel.x, firstDuel.y);
+    check('a real first-sound answer still damages Sound Sprout',
+      await phone.evaluate(hp => _slashGameInstance.battle.bossHp < hp, firstDuel.bossHp));
+    await phone.evaluate(() => {
+      const b = _slashGameInstance.battle;
+      b.rikuHp = 0;
+      b._checkLose();
+    });
+    await phone.getByRole('button', { name: 'Retry guardian' }).tap();
+    check('a rematch goes directly to the live first-sound question',
+      !await demo.isVisible() && await phone.evaluate(() => _slashGameInstance.battle.state === 'duel'));
+    await phone.evaluate(() => {
+      const g = _slashGameInstance;
+      g.battle.bossHp = 0;
+      g.battle._win();
+    });
+    await phone.getByRole('heading', { name: 'Stage cleared!' }).waitFor();
+    check('the install offer stays off the results screen', !await installBanner.isVisible());
+    await phone.getByRole('button', { name: 'World map' }).tap();
+    await phone.locator('#slashExitBtn').tap();
+    await installBanner.waitFor();
+    check('the install offer appears on the title after stage 1 is cleared', await installBanner.isVisible());
+    await phone.locator('#launchSlashBtn').tap();
+    check('the install offer hides again when leaving the title', !await installBanner.isVisible());
+    await phone.close();
+  }
+
   const dash = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
   dash.on('pageerror', e => pageErrors.push(String(e)));
   dash.on('response', r => {

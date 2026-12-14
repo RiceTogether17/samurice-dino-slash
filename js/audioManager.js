@@ -340,6 +340,16 @@ class AudioManager {
     this._speak(text, rate, pitch);
   }
 
+  // A teaching cue supersedes the previous cue instead of queuing behind it
+  // when a child replays it, tries a choice, or moves to the next prompt.
+  speakCue(text) {
+    if (this.muted) return;
+    this.stopSpeech();
+    this.speak(text, 0.88, 1.1);
+  }
+
+  stopSpeech() { window.speechSynthesis?.cancel(); }
+
   _preloadPhoneme(key) {
     return this._preload(`ph_${key}`, `assets/audio/phonemes/${key}.mp3`);
   }
