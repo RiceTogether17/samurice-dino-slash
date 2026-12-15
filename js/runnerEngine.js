@@ -590,6 +590,18 @@ class RunnerPlayer {
 // ─────────────────────────────────────────────────────────────
 // PLATFORM
 // ─────────────────────────────────────────────────────────────
+// Use the same high-contrast surface cue on ground ice and floating ice.
+function drawIceCap(ctx, x, y, w, k) {
+  ctx.fillStyle = 'rgba(112, 204, 250, 0.82)';
+  ctx.fillRect(x, y - 2*k, w, 11*k);
+  ctx.fillStyle = '#d7f7ff';
+  ctx.fillRect(x, y - 2*k, w, 3*k);
+  ctx.fillStyle = 'rgba(236, 252, 255, 0.8)';
+  for (let d = 12*k; d + 13*k < w; d += 48*k) {
+    ctx.fillRect(x+d, y+4*k, 13*k, 2*k);
+  }
+}
+
 class RunnerPlatform {
   constructor(worldX, worldY, w, style = 'rice') {
     this.worldX = worldX;
@@ -652,8 +664,7 @@ class RunnerPlatform {
     }
     // Icy sheen (World 5)
     if (this.icy && !this.broken) {
-      ctx.fillStyle = 'rgba(170,225,255,0.35)';
-      ctx.fillRect(this.sx, this.sy, this.w, 5);
+      drawIceCap(ctx, this.sx, this.sy, this.w, this.h / 20);
     }
     ctx.restore();
   }
@@ -3620,7 +3631,7 @@ class RunnerEngine {
       this.completedWords.push(wordId);
       // Early courses teach consistent jumps, even after a word is
       // collected. Later courses still use their original tuning.
-      if (this.stage.world <= 4) this.player.shieldActive = true;
+      if (this.stage.world <= 5) this.player.shieldActive = true;
       else this.player.activateBoost();
       this.audio?.sfxBoost?.();
       this.audio?.playWord?.(word.word);
@@ -4099,6 +4110,10 @@ class RunnerEngine {
       const sx = t.x - this.camOffset;
       if (sx > this.W || sx + t.w < 0) continue;
       const top = this.groundY - t.up;
+      if (t.icy && t.up === 0) {
+        drawIceCap(ctx, sx, top, t.w, this.player.k);
+        continue;
+      }
       const g = ctx.createLinearGradient(0, top, 0, this.H);
       g.addColorStop(0, soil[0]);
       g.addColorStop(1, soil[1]);
@@ -4120,6 +4135,7 @@ class RunnerEngine {
         ctx.restore();
         ctx.fillStyle = 'rgba(0,0,0,0.18)';
         ctx.fillRect(sx + t.w - 7, top + 10, 7, this.H - top - 10);
+        if (t.icy) drawIceCap(ctx, sx, top, t.w, this.player.k);
         continue;
       }
       if (world === 4) {
@@ -4138,6 +4154,7 @@ class RunnerEngine {
       ctx.fillRect(sx + 6, top + 1, t.w - 12, 2.5);
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       ctx.fillRect(sx + t.w - 7, top + 10, 7, this.H - top - 10);
+      if (t.icy) drawIceCap(ctx, sx, top, t.w, this.player.k);
     }
   }
 

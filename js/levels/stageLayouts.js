@@ -31,7 +31,7 @@
 // is collected walking, a ledge's own height standing on that ledge.
 //
 // Physics budget at 520px: a full jump rises 222px and covers ~310px
-// at run speed, ~470px boosted (explicit power-ups or Worlds 5–6 word rewards).
+// at run speed, ~470px boosted (explicit power-ups or World 6 word rewards).
 // Riku is 133px wide; his feet span the middle 79px, and a gap is only
 // fallen into when both feet are over it. Springs launch to ~370px.
 //
@@ -106,9 +106,11 @@ function course() {
     // Too wide to jump: wait for the raft, ride it still.
     river(wid = 640, w = false, { thorns = false, icyBank = false } = {}) {
       const px = x + 220;
-      if (icyBank) L.terrain.push({ x: x + 20, w: px - x - 20, up: 0, icy: true });
+      // Ice leads onto a dry boarding strip: a visible place to stop,
+      // even if the raft is halfway across when the player arrives.
+      if (icyBank) L.terrain.push({ x: x + 20, w: px - x - 130, up: 0, icy: true });
       L.pits.push({ x: px, w: wid, hint: icyBank
-        ? 'Ice is slippery! Stop early, then wait for the raft'
+        ? 'Let go on the dry bank, then wait for the raft'
         : 'Too far to jump — wait for the raft!' });
       L.rafts.push({ from: px + 10, to: px + wid - 210, w: 200, up: 10, speed: 0.018 });
       if (thorns) L.thorns.push({ x: px + 250, w: 180, up: 10, hint: 'Ouch! Stay still under the thorns' });
@@ -215,6 +217,24 @@ function course() {
       const cx = x + len / 2;
       word(w, [{ x: cx - 120, up: 110 }, { x: cx, up: 170 }, { x: cx + 120, up: 110 }]);
       x += len; return c;
+    },
+    // Mountain mastery fork. Coast across the long ice shelf and jump
+    // from its far end; the last ledge is dry so the player can stop.
+    // A missed jump drops to the main route rather than into water.
+    iceRidge(clue, w = false) {
+      const from = x + 190, shelf = from + 240, landing = shelf + 610;
+      L.platforms.push(
+        { x: from, w: 178, up: 94, style: 'dojo', trailStep: 0 },
+        { x: shelf, w: 452, up: 135, style: 'dojo', icy: true, trailStep: 1 },
+        { x: landing, w: 236, up: 111, style: 'dojo', trailStep: 2 },
+      );
+      L.shells.push({ x: x + 974, from: x + 880, to: x + 1065 });
+      L.soundFork = {
+        trail: true, x0: x - 105, x1: x + 30, from, to: landing + 236,
+        x: landing + 65, up: 94, revealUp: 111, lowReward: true, ...clue,
+      };
+      word(w, [{ x: x - 58, up: 0 }, { x: x + 33, up: 0 }, { x: x + 120, up: 0 }]);
+      x += 1590; return c;
     },
     // A spiny dino: jump over it, never on it.
     spiny(len = 640, w = false) {
@@ -637,7 +657,7 @@ const STAGE_LAYOUTS = {
     .crack(3, true)
     .rest(400, { checkpoint: true, block: 'powerup' })
     .river(700, true, { icyBank: true })
-    .shell(760, true)
+    .iceRidge({ cueWord: 'hand', upper: 'n · d', lower: 'm · p', prompt: 'Ending blend' }, true)
     .stairs([90, 180, 90], 220, true, { icy: true })
     .flyer(900, true)
     .done(),
@@ -725,7 +745,6 @@ const REPLAY_TRAILS = {
   21: [3700, 640, ['said', 'said', 'was', 'Match the word']],
   22: [2920, 680, ['some', 'some', 'come', 'Match the word']],
   23: [4920, 680, ['ball', 'call', 'ring', 'Rhymes with']],
-  24: [5270, 430, ['hand', 'n · d', 'm · p', 'Ending blend']],
   25: [4964, 700],
   26: [2380, 640, ['robot', '2 beats', '3 beats', 'Count the beats']],
   27: [5914, 680, ['cupcake', 'cup + cake', 'cup + cap', 'Find the two words']],
