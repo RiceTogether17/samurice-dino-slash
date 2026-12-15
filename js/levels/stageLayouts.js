@@ -31,7 +31,7 @@
 // is collected walking, a ledge's own height standing on that ledge.
 //
 // Physics budget at 520px: a full jump rises 222px and covers ~310px
-// at run speed, ~470px boosted (explicit power-ups or World 6 word rewards).
+// at run speed, ~470px boosted by explicit power-ups.
 // Riku is 133px wide; his feet span the middle 79px, and a gap is only
 // fallen into when both feet are over it. Springs launch to ~370px.
 //
@@ -116,6 +116,23 @@ function course() {
       if (thorns) L.thorns.push({ x: px + 250, w: 180, up: 10, hint: 'Ouch! Stay still under the thorns' });
       word(w, [{ x: px + 170, up: 30 }, { x: px + wid - 170, up: 30 }]);
       x = px + wid + 320; return c;
+    },
+    // Finale: read the crossing from a solid lookout. Take the ferry
+    // below, or link two fragile jumps to a stable ledge on the far bank.
+    caldera(w = false) {
+      const px = x + 220, pw = 700;
+      L.pits.push({ x: px, w: pw, hint: 'Ride the ferry or keep hopping on cracked rock' });
+      L.rafts.push({ from: px + 10, to: px + pw - 210, w: 200, up: 0, speed: 0.018 });
+      const rocks = [[-150, 170, 94], [100, 174, 136], [348, 164, 162], [608, 206, 110]]
+        .map(([dx, width, up], i) => ({ x: px + dx, w: width, up,
+          style: 'basalt', fragile: i === 1 || i === 2, trailStep: i }));
+      L.platforms.push(...rocks);
+      const end = rocks.at(-1);
+      L.soundFork = { trail: true, x0: x - 150, x1: x - 100, from: rocks[0].x,
+        to: end.x + end.w, x: end.x + 76, up: rocks[0].up, revealUp: end.up, lowReward: true };
+      // Both routes pass this word's sounds before choosing where to jump.
+      word(w, [{ x: x - 160, up: 0 }, { x: x + 9, up: 0 }]);
+      x = px + pw + 320; return c;
     },
     // Steps hanging over a gorge; the last overlaps the far bank.
     gorge(ups = [60, 130, 60], w = false) {
@@ -716,7 +733,7 @@ const STAGE_LAYOUTS = {
     .springWall(300, 360, true)
     .crack(4, true, 'The rock crumbles — keep moving!')
     .rest(400, { checkpoint: true, block: 'powerup' })
-    .river(700, true)
+    .caldera(true)
     .liftWall(340, 360, true)
     .spiny(640, true)
     .shell(760, true)
@@ -750,7 +767,6 @@ const REPLAY_TRAILS = {
   27: [5914, 680, ['cupcake', 'cup + cake', 'cup + cap', 'Find the two words']],
   28: [5064, 720, ['volcano', '3 beats', '2 beats', 'Count the beats']],
   29: [5240, 260, ['crash', 'crash', 'crab', 'Blend the sounds', 'blend']],
-  30: [4864, 700],
 };
 // A last deliberate hop after the lift's landing in 3-2. Without it a
 // player could hold right and let the lift, spring and gap rescue carry

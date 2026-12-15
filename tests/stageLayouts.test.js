@@ -420,7 +420,7 @@ test('the last life uses a lit checkpoint only in Relaxed mode', () => {
   }
 });
 
-test('completing a word in Worlds 1–5 rewards a shield without changing jump speed', () => {
+test('completing a word in every world rewards a shield without changing jump speed', () => {
   for (const id of [1, 6, 7, 8, 9, 10, 11, 14, 15, 16, 19, 20, 21, 24, 26]) {
     const e = makeEngine(id);
     const word = e.stage.words[0];
@@ -432,7 +432,7 @@ test('completing a word in Worlds 1–5 rewards a shield without changing jump s
     assert.ok(e.completedWords.includes(0));
     assert.equal(e.player.vx, 4);
     assert.equal(e.player.shieldActive, true);
-    assert.equal(e.player.boostFrames > 0, id === 26);
+    assert.equal(e.player.boostFrames > 0, false);
   }
 });
 
@@ -608,4 +608,78 @@ test('each Mountain raft starts beyond a dry braking strip', () => {
     const ice = layout.terrain.find(t => t.icy && t.x + t.w === raftGap?.x - 110);
     assert.ok(ice && raftGap, `stage ${id} has 110px of dry bank`);
   }
+});
+
+test('Volcano finale upper route crosses two cracking rocks at ordinary speed', () => {
+  const e = makeEngine(30);
+  const p = e.player;
+  const steps = e.platforms.filter(s => s.trailStep != null);
+  const layout = STAGE_LAYOUTS[30];
+  assert.deepEqual(Array.from(steps, q => q.fragile), [false, true, true, false]);
+  assert.ok(steps.every(q => q.style === 'basalt'));
+  assert.ok(layout.words[3].every(c => c.x < layout.soundFork.from));
+  assert.ok(layout.words[4].every(c => c.x > layout.soundFork.to));
+
+  e._setDown(steps[0].worldX - p.w / 2 - 105);
+  const hopTo = (target) => {
+    p.jump();
+    for (let n = 0; n < 65 && p._standingOn !== target; n++) {
+      walkInto(e, 1, { right: p.worldX + p.w / 2 < target.worldX + target.w * 0.52 });
+    }
+    assert.equal(p._standingOn, target);
+  };
+  hopTo(steps[0]);
+  for (let i = 0; i < 3; i++) {
+    const step = steps[i];
+    const launchX = step.worldX + step.w - 40;
+    for (let n = 0; n < 35 && p.worldX + p.w / 2 < launchX; n++) walkInto(e, 1);
+    assert.equal(p._standingOn, step);
+    if (step.fragile) assert.ok(step.breakTimer > 0, 'jump before the rock gives way');
+    hopTo(steps[i + 1]);
+  }
+  walkInto(e, 10);
+  assert.equal(e.soundFork.choice, 'upper');
+  assert.ok(e.secretFound);
+  assert.equal(e.pitFalls, 0);
+  assert.equal(p.hp, 3);
+  assert.equal(p.boostFrames, 0);
+});
+
+test('Volcano finale ferry crosses without the rock route or its reward', () => {
+  const e = makeEngine(30);
+  const p = e.player;
+  const ferry = e.movingPlatforms.find(q => q.style === 'basalt');
+  const gap = e.pits.find(q => q.w === 700);
+  assert.ok(ferry && gap);
+  e._setDown(gap.x - p.w / 2 - 40);
+  for (let n = 0; n < 800 && (p._standingOn || p.worldX + p.w / 2 < gap.x + gap.w + 45); n++) {
+    const reach = ferry.worldX + ferry.w, onFerry = p._standingOn === ferry;
+    const near = ferry.worldX - gap.x < 35, far = reach > gap.x + gap.w - 45;
+    const right = onFerry ? far : (p.worldX + p.w / 2 > gap.x + 30 || near);
+    walkInto(e, 1, { right });
+  }
+  assert.ok(p.worldX + p.w / 2 >= gap.x + gap.w + 45);
+  assert.equal(p.hp, 3);
+  assert.equal(e.pitFalls, 0);
+  assert.equal(e.secretFound, false);
+});
+
+test('a missed Volcano crossing resets to the near bank without losing a heart', () => {
+  const e = makeEngine(30);
+  const p = e.player;
+  const gap = e.pits.find(q => q.w === 700);
+  const rock = e.platforms.find(q => q.trailStep === 1);
+  rock.broken = true;
+  rock.breakTimer = 0;
+  p.worldX = gap.x + 255;
+  p.y = groundY + R_GROUND_H;
+  p.vy = 10;
+  p._inPit = gap;
+  e.update(1 / 60);
+  assert.equal(e.pitFalls, 1);
+  assert.ok(p.worldX + p.w <= gap.x);
+  assert.equal(rock.broken, false);
+  assert.equal(rock.breakTimer, -1);
+  assert.equal(p.hp, 3);
+  assert.equal(e.secretFound, false);
 });
