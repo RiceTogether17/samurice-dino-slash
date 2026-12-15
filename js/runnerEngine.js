@@ -653,7 +653,7 @@ class RunnerPlatform {
     if (this.broken) ctx.globalAlpha = Math.max(0, 1 - this._fallVy / 14);
     this._drawBody(ctx, tileSprites);
     // Crack lines while the timer runs (the painted cracked strip has its own)
-    if (this.fragile && this.breakTimer >= 0 && !this.broken
+    if (this.fragile && this.breakTimer >= 0 && !this.broken && this.style !== 'basalt'
         && (this.stoneFragile || !artReady(tileSprites?.cracked))) {
       ctx.strokeStyle = 'rgba(60,30,0,0.7)'; ctx.lineWidth = 2;
       for (let cx2 = this.sx + 14; cx2 < this.sx + this.w - 8; cx2 += 34) {
@@ -671,6 +671,25 @@ class RunnerPlatform {
 
   _drawBody(ctx, tileSprites) {
     const t = tileSprites || {};
+    if (this.style === 'basalt') {
+      const x = this.sx, y = this.sy, h = this.h;
+      ctx.fillStyle = '#272237';
+      ctx.beginPath(); ctx.roundRect(x, y, this.w, h, h * 0.28); ctx.fill();
+      ctx.fillStyle = this.fragile ? '#bd8994' : '#e0cbb8';
+      ctx.fillRect(x + h * 0.26, y, this.w - h * 0.52, h * 0.2);
+      if (this.fragile) {
+        ctx.strokeStyle = this.breakTimer >= 0 ? '#ffe1a5' : '#bf7872';
+        ctx.lineWidth = h * 0.09;
+        for (let d = h; d < this.w - h; d += h * 1.9) {
+          ctx.beginPath();
+          ctx.moveTo(x + d, y + h * 0.2);
+          ctx.lineTo(x + d + h * 0.18, y + h * 0.46);
+          ctx.lineTo(x + d - h * 0.09, y + h * 0.76);
+          ctx.stroke();
+        }
+      }
+      return;
+    }
     // Giri's rice-ball step: one onigiri sitting in the gap, its top the floor.
     if (this.giri && artReady(t.giri)) {
       const w = this.w * 1.1, h = w * t.giri.naturalHeight / t.giri.naturalWidth;
@@ -1551,6 +1570,8 @@ class MovingPlatform extends RunnerPlatform {
   }
 
   draw(ctx, tiles) {
+    // The Volcano ferry is a stone slab, not a bamboo raft in lava.
+    if (this.style === 'basalt') { super.draw(ctx, tiles); return; }
     // Rafts and lifts: the raft art if there is one, else the bamboo platform.
     const raft = tiles && (artReady(tiles.raftArt) ? tiles.raftArt : null);
     if (raft) {
@@ -2461,7 +2482,8 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
   };
 
   for (const p of layout.platforms || []) {
-    const plat = new RunnerPlatform(p.x, groundY - p.up, p.w, p.style || 'rice');
+    const style = p.fragile && stageData.world === 6 ? 'basalt' : (p.style || 'rice');
+    const plat = new RunnerPlatform(p.x, groundY - p.up, p.w, style);
     plat.h = Math.round(plat.h * k);
     // A bridge that is not there yet: the giant bamboo it is made of
     // still stands. Cutting the stalk fells it into place (see _fell).
@@ -2478,7 +2500,7 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
     const amp = (r.to - r.from) / 2;
     // phase -π/2 puts the raft at `from`, the near bank, when the level starts
     items.movingPlatforms.push(new MovingPlatform(
-      r.from + amp, groundY - r.up, r.w, 'dojo', 'h', amp, r.speed || 0.018, -Math.PI / 2));
+      r.from + amp, groundY - r.up, r.w, stageData.world === 6 ? 'basalt' : 'dojo', 'h', amp, r.speed || 0.018, -Math.PI / 2));
   }
   for (const l of layout.lifts || []) {
     const amp = (l.to - l.from) / 2;
@@ -3629,10 +3651,8 @@ class RunnerEngine {
     }
     if (seqLen === needed && !this.completedWords.includes(wordId)) {
       this.completedWords.push(wordId);
-      // Early courses teach consistent jumps, even after a word is
-      // collected. Later courses still use their original tuning.
-      if (this.stage.world <= 5) this.player.shieldActive = true;
-      else this.player.activateBoost();
+      // Words reward protection, never a surprise change in jump reach.
+      this.player.shieldActive = true;
       this.audio?.sfxBoost?.();
       this.audio?.playWord?.(word.word);
       // Big particle burst
