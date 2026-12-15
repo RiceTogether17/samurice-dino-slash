@@ -420,8 +420,8 @@ test('the last life uses a lit checkpoint only in Relaxed mode', () => {
   }
 });
 
-test('completing a word in Worlds 1–4 rewards a shield without changing jump speed', () => {
-  for (const id of [1, 6, 7, 8, 9, 10, 11, 14, 15, 16, 19, 20, 21]) {
+test('completing a word in Worlds 1–5 rewards a shield without changing jump speed', () => {
+  for (const id of [1, 6, 7, 8, 9, 10, 11, 14, 15, 16, 19, 20, 21, 24, 26]) {
     const e = makeEngine(id);
     const word = e.stage.words[0];
     const needed = word.sight ? 1 : word.phonemes.length;
@@ -432,7 +432,7 @@ test('completing a word in Worlds 1–4 rewards a shield without changing jump s
     assert.ok(e.completedWords.includes(0));
     assert.equal(e.player.vx, 4);
     assert.equal(e.player.shieldActive, true);
-    assert.equal(e.player.boostFrames > 0, id === 21);
+    assert.equal(e.player.boostFrames > 0, id === 26);
   }
 });
 
@@ -563,4 +563,49 @@ test('a missed first gallery stone drops Riku onto safe lower ground', () => {
   assert.equal(e.pitFalls, 0);
   assert.equal(p.hp, 3);
   assert.equal(e.soundFork.revealed, false);
+});
+
+test('Mountain 5-4 rewards coasting along the ice ridge and landing on dry ground', () => {
+  const e = makeEngine(24);
+  const p = e.player;
+  const route = e.platforms.filter(s => s.trailStep != null);
+  assert.deepEqual(Array.from(route, q => q.icy), [false, true, false]);
+  assert.ok(STAGE_LAYOUTS[24].words[4].every(c => c.x < STAGE_LAYOUTS[24].soundFork.from));
+  assert.ok(STAGE_LAYOUTS[24].words[5].every(c => c.x > STAGE_LAYOUTS[24].soundFork.to));
+  e._setDown(route[0].worldX - p.w / 2 - 106);
+  p.jump();
+  for (let n = 0; n < 65 && p._standingOn !== route[0]; n++) {
+    walkInto(e, 1, { right: p.worldX + p.w / 2 < route[0].worldX + 80 });
+  }
+  assert.equal(p._standingOn, route[0]);
+  for (let i = 0; i < 2; i++) {
+    const step = route[i], next = route[i + 1];
+    const edge = step.worldX + step.w;
+    for (let n = 0; n < 90 && p.worldX + p.w / 2 < edge - (i ? 115 : 65); n++) walkInto(e, 1);
+    if (i) {
+      const before = p.worldX;
+      walkInto(e, 8, {});
+      assert.ok(p.worldX - before > 32, 'Riku carries speed after letting go on ice');
+    }
+    assert.equal(p._standingOn, step);
+    p.jump();
+    for (let n = 0; n < 65 && p._standingOn !== next; n++) {
+      walkInto(e, 1, { right: p.worldX + p.w / 2 < next.worldX + next.w * 0.55 });
+    }
+    assert.equal(p._standingOn, next);
+  }
+  walkInto(e, 12);
+  assert.equal(e.soundFork.choice, 'upper');
+  assert.ok(e.secretFound);
+  assert.equal(e.pitFalls, 0);
+  assert.equal(p.hp, 3);
+});
+
+test('each Mountain raft starts beyond a dry braking strip', () => {
+  for (const id of [21, 22, 23, 24, 25]) {
+    const layout = STAGE_LAYOUTS[id];
+    const raftGap = layout.pits.find(p => layout.rafts.some(r => r.from === p.x + 10));
+    const ice = layout.terrain.find(t => t.icy && t.x + t.w === raftGap?.x - 110);
+    assert.ok(ice && raftGap, `stage ${id} has 110px of dry bank`);
+  }
 });
