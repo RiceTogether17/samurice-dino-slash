@@ -1494,7 +1494,9 @@ class SlashGame {
     const dL = document.getElementById('dpadLeft');
     const dR = document.getElementById('dpadRight');
     const dJ = document.getElementById('dpadJump');
-    const dpadMove = document.getElementById('runnerControls')?.querySelector('.dpad-move');
+    const controls = document.getElementById('runnerControls');
+    controls?.querySelectorAll('.dpad-btn.held').forEach(button => button.classList.remove('held'));
+    const dpadMove = controls?.querySelector('.dpad-move');
     if (dpadMove) dpadMove.style.visibility = '';
     const dS = document.getElementById('dpadSlash');
     if (dS) dS.style.display = '';
@@ -1504,8 +1506,6 @@ class SlashGame {
     // Start stage music
     this.audio.startMusic(this.stageId);
     this.state = 'runner';
-    // Nintendo 3-2-1 countdown — player needs a moment to orient
-    this._runnerCountdownAge = this.stageId === 1 ? -1 : 0;
   }
   /** Rebuild the current stage at the canvas's new size, keeping the run. */
   _rebuildRunner() {
@@ -2326,15 +2326,6 @@ class SlashGame {
 
     if (this.runner._paused) { this.runner.draw(); return; }
 
-    // ── Nintendo 3-2-1 GO! countdown before gameplay ─────────
-    if (this._runnerCountdownAge >= 0) {
-      this._runnerCountdownAge += Math.max(1, (this._frameDtSec || 1 / 60) * 60);
-      this.runner.draw();                            // static first frame
-      this._drawRunnerCountdown(this._runnerCountdownAge);
-      if (this._runnerCountdownAge >= 185) this._runnerCountdownAge = -1;
-      return;
-    }
-
     // Fixed-step physics (see js/core/fixedStep.js): motion is tuned in
     // per-frame units, so it must advance in whole 1/60s steps.
     this._simulate('runner', step => this.runner.update(step));
@@ -2382,7 +2373,10 @@ class SlashGame {
       );
     } else if (this.runner.outcome === 'death') {
       this._stageRetried = true;
-      this._startTransition('Riku is ready to try again!', () => this._startRunner(), 90, false);
+      // The existing checkpoint rules have already run in RunnerEngine.
+      // A full restart keeps the retry flag and opens directly on the runway.
+      this._startRunner();
+      return;
     } else {
       // Timeout: still go to battle with what was collected
       this._captureBossCheckpoint();
@@ -2396,45 +2390,6 @@ class SlashGame {
     }
     if (this.runner) { this.runner.destroy(); this.runner = null; }
     this._hideDpad();
-  }
-
-  // ── Nintendo 3-2-1 GO! countdown overlay ─────────────────────
-  _drawRunnerCountdown(age) {
-    const ctx = this.ctx;
-    const W = this.W, H = this.H;
-    // 4 phases × 46 frames each: 3 → 2 → 1 → GO!
-    const phase    = Math.floor(age / 46); // 0=3, 1=2, 2=1, 3=GO!
-    const progress = (age % 46) / 46;      // 0→1 within each phase
-    if (phase > 3) return;
-    const labels = ['3', '2', '1', 'GO!'];
-    const colors = ['#FF5252', '#FF9800', '#FFD700', '#69F0AE'];
-    const label = labels[phase];
-    const color = colors[phase];
-    // Scale: 1.8 → 1.0 (pop in then settle), with bounce at end
-    const scaleBase = phase < 3 ? 1.8 - 0.8 * progress : 1.0 + 0.4 * Math.sin(progress * Math.PI);
-    const alpha = progress < 0.8 ? 1 : 1 - (progress - 0.8) / 0.2;
-    const sz = Math.min(W * 0.22, 100);
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.globalAlpha = Math.max(0, alpha);
-    // Dark backdrop pill
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath();
-    ctx.ellipse(W / 2, H / 2, sz * scaleBase * 0.7, sz * scaleBase * 0.55, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Number / text
-    ctx.save();
-    ctx.translate(W / 2, H / 2);
-    ctx.scale(scaleBase, scaleBase);
-    ctx.font = `900 ${sz}px "Nunito", Arial Black, sans-serif`;
-    ctx.shadowColor = color; ctx.shadowBlur = 24;
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = Math.max(4, sz * 0.09);
-    ctx.strokeText(label, 0, 0);
-    ctx.fillStyle = color;
-    ctx.fillText(label, 0, 0);
-    ctx.restore();
-    ctx.restore();
   }
 
   // ── TRANSITION UPDATE ────────────────────────────────────────
