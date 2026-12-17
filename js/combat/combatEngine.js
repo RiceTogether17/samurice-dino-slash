@@ -40,9 +40,10 @@
   /** Frames the hurt and swing poses are held — long enough to actually see. */
   const HURT_POSE_FRAMES = 34;
   const SWING_POSE_FRAMES = 16;
-  const STORM_FRAMES = 40;      // presentation only; does not delay the next action
-  const STORM_WINDUP = 9;
-  const STORM_RECOVER = 24;
+  const STORM_FRAMES = 50;      // presentation only; does not delay the next action
+  const STORM_WINDUP = 14;
+  const STORM_IMPACT = 21;
+  const STORM_RECOVER = 29;
   const CHIP_DAMAGE = 8;        // what a second miss costs the player
   const BOSS_PHASE_2 = 0.55;
   const BOSS_PHASE_3 = 0.25;
@@ -619,6 +620,7 @@
       const dmg = Math.round(this.bossMaxHp * 0.16) + this._streak * 6;
       this.score += dmg * 4;
       this._specialFx = STORM_FRAMES;
+      this._bossHpBeforeStorm = this.bossHp; // HUD holds the old bar until impact only
       const usableDamage = this._lessonBlocks ? Math.min(dmg, Math.max(0, this.bossHp - 1)) : dmg;
       if (usableDamage > 0) this._hit('boss', usableDamage, { crit: true, storm: true });
       // In a review block a charged special also restores a little health:
@@ -689,6 +691,7 @@
         life: 92,
         tone: who === 'boss' ? 'dmg' : 'hurt',
         crit: !!opts.crit,
+        storm: !!opts.storm,
       });
       if (!opts.storm && !root.REDUCED_MOTION) this._burst({ x: spot.x, y: spot.y - spot.size * 0.5 });
     }
@@ -935,8 +938,10 @@
     // ── Per-frame ────────────────────────────────────────────
     update(dt = 1 / 60) {
       if (this._paused || this.done) return;
-      // Hit-stop. Nothing advances for a few frames after an impact — this is
-      // what separates "the number changed" from "that landed".
+      // The dedicated cut-in has its own visual clock. It plays through the
+      // existing hit-stop without adding any paused simulation frames.
+      if (this._specialFx > 0) this._specialFx--;
+      // Hit-stop keeps ordinary simulation on its original timing.
       if (this._freeze > 0) { this._freeze--; return; }
       this._age++;
       if (this._bossShake > 0) this._bossShake--;
@@ -957,6 +962,7 @@
       }
       for (let i = this._floaters.length - 1; i >= 0; i--) {
         const f = this._floaters[i];
+        if (f.storm && this._stormBeforeImpact()) continue;
         f.age++; f.y -= 1.1;
         if (f.age > f.life) this._floaters.splice(i, 1);
       }
@@ -966,7 +972,6 @@
         if (p.age > p.life) this._shards.splice(i, 1);
       }
       if (this._banner && ++this._banner.age > this._banner.life) this._banner = null;
-      if (this._specialFx > 0) this._specialFx--;
 
       const pct = this.bossHp / this.bossMaxHp;
       const phase = this._lessonBlocks || this.stage.focusedLesson ? 1 : pct <= BOSS_PHASE_3 ? 3 : pct <= BOSS_PHASE_2 ? 2 : 1;
@@ -1079,7 +1084,8 @@
       const jumping = w && w.jumpAt !== null;
       const jumpLift = jumping ? Math.max(0, Math.sin(Math.PI * (this._age - w.jumpAt) / 42)) * L.riku.size * .5 : 0;
       const riku = jumping ? { ...L.riku, y: L.riku.y - jumpLift } : L.riku;
-      this._drawFighter(ctx, riku, this.sprites[jumping ? 'riku-jump' : this._resolveRikuSpriteKey()],
+      const cutIn = !root.REDUCED_MOTION && this._specialFx > STORM_FRAMES - STORM_WINDUP;
+      if (!cutIn) this._drawFighter(ctx, riku, this.sprites[jumping ? 'riku-jump' : this._resolveRikuSpriteKey()],
                         this._rikuShake, this._rikuFlash, this._rikuKnock,
                         this._rikuHurtHold > 0 ? HURT_TINT : WHITE_TINT);
       // Wind up before the floor wave. Keep the shape cue readable even
@@ -1087,7 +1093,8 @@
       const windup = w && this._age - w.start < 60;
       const boss = windup ? { ...L.boss, size: L.boss.size * (root.REDUCED_MOTION ? .95 : .92 - .06 * Math.sin((this._age - w.start) / 60 * Math.PI)) } : L.boss;
       this._drawFighter(ctx, boss, this.sprites[this._resolveBossSpriteKey()],
-                        this._bossShake, this._bossFlash, this._bossKnock, WHITE_TINT);
+                        this._stormBeforeImpact() ? 0 : this._bossShake, this._bossFlash,
+                        this._stormBeforeImpact() ? 0 : this._bossKnock, WHITE_TINT);
 
       if (this._flash > 0) {
         ctx.fillStyle = `rgba(255,255,255,${this._flash})`;
@@ -1231,7 +1238,6 @@
      * the damage numbers taught.
      */
     _resolveRikuSpriteKey() {
-      if (this.state === 'boss-defeated' && this.sprites['riku-victory']?.naturalWidth) return 'riku-victory';
       if (this._rikuHurtHold > 0 && this.sprites['riku-hurt']) return 'riku-hurt';
       if (this._specialFx > 0) {
         const frame = STORM_FRAMES - this._specialFx;
@@ -1239,6 +1245,7 @@
           ? 'riku-strike' : frame < STORM_WINDUP ? 'riku-windup' : 'riku-recover';
         if (this.sprites[pose]?.complete && this.sprites[pose].naturalWidth > 0) return pose;
       }
+      if (this.state === 'boss-defeated' && this.sprites['riku-victory']?.naturalWidth) return 'riku-victory';
       if (this._rikuSwingHold > 0) {
         const strike = this.sprites['riku-strike'];
         if (strike?.complete && strike.naturalWidth > 0) {
@@ -1260,7 +1267,7 @@
       // phase pose the moment the art moved to WebP.
       const m = src.match(/\/([A-Za-z0-9_-]+)\.[A-Za-z0-9]+(?:$|[?#])/);
       const species = (m ? m[1] : '').replace(/-(attack|hurt)$/, '');
-      if (this._bossShake > 6 && species && this.sprites[`${species}-hurt${sfx}`]) return `${species}-hurt${sfx}`;
+      if (!this._stormBeforeImpact() && this._bossShake > 6 && species && this.sprites[`${species}-hurt${sfx}`]) return `${species}-hurt${sfx}`;
       if (this.state === 'duel' && species && this.sprites[`${species}-attack${sfx}`]
           && this._age % 240 < 40) return `${species}-attack${sfx}`;
       if (!tint && species && this.sprites[species]) return species;
@@ -1296,6 +1303,67 @@
       }
     }
 
+    _stormBeforeImpact() {
+      return !root.REDUCED_MOTION && this._specialFx > STORM_FRAMES - STORM_IMPACT;
+    }
+
+    _drawStormCutIn(ctx, L, age, low) {
+      // A dedicated diagonal close-up, clipped below the answering lane.
+      // It uses the approved right-facing frame without mirroring the kanji.
+      const phase = Math.min(1, age / 4);
+      const exit = Math.min(1, (STORM_WINDUP - age) / 3);
+      const x = Math.max(8, L.W * 0.04);
+      const y = Math.min(L.field.y + L.field.h + 14, L.floorY - 68);
+      const height = Math.min(128, L.floorY + 3 - y);
+      const width = Math.min(475, L.W * 0.88) * (0.28 + phase * 0.72);
+      const slant = Math.min(27, width * 0.11);
+      const panel = () => {
+        ctx.beginPath();
+        ctx.moveTo(x + slant, y);
+        ctx.lineTo(x + width, y);
+        ctx.lineTo(x + width - slant, y + height);
+        ctx.lineTo(x, y + height);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.globalAlpha = exit * (0.60 + 0.4 * phase);
+      panel();
+      ctx.clip();
+      ctx.fillStyle = '#191A2A';
+      ctx.fillRect(x, y, width, height);
+      if (!low) {
+        ctx.strokeStyle = '#725142';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 6; i++) {
+          const yy = y + height * (i + 0.5) / 6;
+          ctx.beginPath();
+          ctx.moveTo(x, yy + 23);
+          ctx.lineTo(x + width, yy - 21);
+          ctx.stroke();
+        }
+      }
+      const pose = this.sprites['riku-windup'] || this.sprites['riku-idle'];
+      const size = Math.min(180, height * 1.62);
+      this._drawFighter(ctx, { x: x + width * 0.28, y: y + height * 1.64, size,
+        maxWidth: width * 0.64 }, pose, 0);
+      if (age > 2 && width > 165) {
+        const font = Math.min(27, width * 0.074);
+        ctx.font = `900 ${font}px "Nunito", system-ui`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFF1C4';
+        ctx.fillText('RICE STORM', x + width * 0.67, y + height * 0.48, width * 0.51);
+      }
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = phase * exit;
+      ctx.strokeStyle = '#E2A75B';
+      ctx.lineWidth = 2;
+      panel();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     _drawSpecial(ctx, L) {
       const age = STORM_FRAMES - this._specialFx;
       const calm = !!root.REDUCED_MOTION;
@@ -1314,21 +1382,9 @@
       };
       ctx.save();
       if (age < STORM_WINDUP && !calm) {
-        const charge = age / STORM_WINDUP;
-        const radius = (1.9 - 0.8 * charge) * 22 * scale;
-        ctx.globalAlpha = 0.58 + 0.22 * charge;
-        ctx.strokeStyle = '#302222';
-        ctx.lineWidth = 5 * scale;
-        ctx.beginPath();
-        ctx.ellipse(near, y, radius, radius * 0.68, -0.42, -0.4, 4.8);
-        ctx.stroke();
-        ctx.fillStyle = '#FFF2C0';
-        for (let i = 0; i < (low ? 5 : 10); i++) {
-          const angle = i * 2.4 + charge * 1.35;
-          grain(near + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.7, 3.7, angle);
-        }
+        this._drawStormCutIn(ctx, L, age, low);
       } else {
-        const travel = calm ? 1 : Math.min(1, (age - STORM_WINDUP) / 13);
+        const travel = calm ? 1 : Math.min(1, (age - STORM_WINDUP) / (STORM_IMPACT - STORM_WINDUP));
         const fade = 1 - Math.max(0, (age - STORM_RECOVER) / (STORM_FRAMES - STORM_RECOVER));
         const tipX = near + (far - near) * (1 - (1 - travel) ** 2);
         const tipY = y + (impactY - y) * travel;
@@ -1345,12 +1401,22 @@
                            near + reach * 0.21, y - lift * 0.77 + width, near, y + width * 0.38);
           ctx.fill();
         };
-        sweep(53 * scale, 20 * scale, '#382522', 0.82);
-        sweep(49 * scale, 12 * scale, '#F3AC47', 0.97);
-        sweep(47 * scale, 4 * scale, '#FFF0B0', 0.9);
-        if (!calm && !low) sweep(-24 * scale, 7 * scale, '#F6C477', 0.55);
+        sweep(71 * scale, 33 * scale, '#382522', 0.88);
+        sweep(67 * scale, 24 * scale, '#F4AE48', 0.97);
+        sweep(64 * scale, 9 * scale, '#FFF0B0', 0.9);
+        if (!calm && !low) sweep(-32 * scale, 13 * scale, '#F6C477', 0.62);
         if (travel >= 0.80) {
-          const outward = calm ? 0 : Math.max(0, (age - 19) / 21);
+          const outward = calm ? 0 : Math.max(0, (age - STORM_IMPACT) / (STORM_FRAMES - STORM_IMPACT));
+          if (!calm) {
+            // A local impact hold and opening halo, never an arena flash.
+            const radius = (21 + 61 * outward) * scale;
+            ctx.globalAlpha = fade * (0.85 - outward * 0.52);
+            ctx.strokeStyle = '#FFCF70';
+            ctx.lineWidth = (5 - outward * 3) * scale;
+            ctx.beginPath();
+            ctx.ellipse(far, impactY, radius, radius * 0.75, -0.41, 0.25, 5.50);
+            ctx.stroke();
+          }
           ctx.globalAlpha = fade * (0.88 - outward * 0.35);
           ctx.fillStyle = '#FFF1C7';
           for (let i = 0; i < (calm || low ? 5 : 12); i++) {
@@ -1400,6 +1466,10 @@
       const pop = t < 0.2 ? t / 0.2 : 1;
       ctx.save();
       if (b.style === 'storm') {
+        if (this._specialFx > STORM_FRAMES - STORM_WINDUP && !root.REDUCED_MOTION) {
+          ctx.restore();
+          return; // the cut-in already carries the attack name
+        }
         ctx.globalAlpha = Math.min(1, t * 14 + 0.42, (1 - t) * 2.7);
         const y = Math.min(L.floorY - 0.79 * L.riku.size, L.field.y + L.field.h + 27);
         ctx.translate(L.W / 2, y);
@@ -1446,6 +1516,7 @@
      */
     _drawFloaters(ctx) {
       for (const f of this._floaters) {
+        if (f.storm && this._stormBeforeImpact()) continue;
         const t = f.age / f.life;
         let scale;
         if (f.age < 6) scale = 0.4 + (f.age / 6) * 1.05;        // punch in
@@ -1555,7 +1626,8 @@
         else ctx.fillText(label, right ? x + barW : x, 33);
       };
       const rp = Math.max(0, this.rikuHp / this.rikuMaxHp);
-      const bp = Math.max(0, this.bossHp / this.bossMaxHp);
+      const shownBossHp = this._stormBeforeImpact() ? (this._bossHpBeforeStorm ?? this.bossHp) : this.bossHp;
+      const bp = Math.max(0, shownBossHp / this.bossMaxHp);
       bar(marginL, rp, Math.max(0, this._rikuHpShown / this.rikuMaxHp),
           rp > 0.5 ? '#6DD56B' : rp > 0.25 ? '#FFCA28' : '#FF5252', '#2E7D32',
           'RIKU', false);

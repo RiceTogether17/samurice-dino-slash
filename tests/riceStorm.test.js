@@ -26,6 +26,9 @@ test('Rice Storm preserves the charge, damage, heal and round contract without a
   assert.equal(e._charge, 0);
   assert.equal(e.score, 176); // (16% of 200 + 2 * 6) * 4
   assert.equal(e.bossHp, 1);
+  assert.equal(e._bossHpBeforeStorm, 45);
+  assert.equal(e._stormBeforeImpact(), true);
+  assert.equal(e._floaters[0].storm, true);
   assert.equal(e.rikuHp, 90);
   assert.equal(e._lessonSolved, 1);
   assert.equal(e._round, round);
@@ -39,9 +42,9 @@ test('Rice Storm uses Riku’s approved wind-up, strike and recovery poses in or
   const e = battle();
   e._unleashSpecial();
   assert.equal(e._resolveRikuSpriteKey(), 'riku-windup');
-  e._specialFx = 28;
+  e._specialFx = 50 - 21;
   assert.equal(e._resolveRikuSpriteKey(), 'riku-strike');
-  e._specialFx = 12;
+  e._specialFx = 50 - 29;
   assert.equal(e._resolveRikuSpriteKey(), 'riku-recover');
   e._specialFx = 0;
   e._rikuSwingHold = 0;
@@ -53,6 +56,8 @@ test('reduced motion uses one pose and a fixed slash with sparse grains', () => 
   e._unleashSpecial();
   assert.equal(e._bossKnock, 0);
   assert.equal(e._resolveRikuSpriteKey(), 'riku-strike');
+  assert.equal(e._stormBeforeImpact(), false);
+  e._drawStormCutIn = () => { throw Error('reduced motion must skip camera cut-in'); };
   const snap = () => {
     const ellipses = [];
     const arcs = [];
@@ -68,4 +73,31 @@ test('reduced motion uses one pose and a fixed slash with sparse grains', () => 
   assert.equal(early.ellipses.length, 5);
   e._specialFx = 10;
   assert.deepEqual(snap(), early);
+});
+
+
+test('the cinematic clock plays during existing hit-stop, without advancing a phonics round', () => {
+  const e = battle();
+  e._age = 42;
+  e._round = { unchanged: true };
+  const original = e._round;
+  e._unleashSpecial();
+  const frames = e._freeze;
+  const remaining = e._specialFx;
+  assert.ok(frames > 0);
+  for (let i = 0; i < frames; i++) e.update();
+  assert.equal(e._freeze, 0);
+  assert.equal(e._specialFx, remaining - frames);
+  assert.equal(e._age, 42);
+  assert.equal(e._round, original);
+});
+
+test('a lethal Rice Storm still plays its own dedicated opening before the victory pose', () => {
+  const e = battle();
+  e.state = 'boss-defeated';
+  e.sprites['riku-victory'] = { complete: true, naturalWidth: 128 };
+  e._specialFx = 50;
+  assert.equal(e._resolveRikuSpriteKey(), 'riku-windup');
+  e._specialFx = 0;
+  assert.equal(e._resolveRikuSpriteKey(), 'riku-victory');
 });
