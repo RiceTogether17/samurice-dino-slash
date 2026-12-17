@@ -58,7 +58,7 @@ const Input = Object.freeze({
 
   // A game screen can hide during navigation. Never fullscreen that hidden
   // child; the document remains in the browser’s interactive top layer.
-  toggleFullscreen() {
+  toggleFullscreen(onUnavailable = () => {}) {
     const doc = window.document;
     if (doc.fullscreenElement || doc.webkitFullscreenElement) {
       Input.leaveFullscreen();
@@ -66,7 +66,9 @@ const Input = Object.freeze({
     }
     const target = doc.documentElement;
     const request = target.requestFullscreen || target.webkitRequestFullscreen;
-    try { if (request) Promise.resolve(request.call(target)).catch(() => {}); } catch { /* unsupported */ }
+    if (!request) { onUnavailable(); return; }
+    try { Promise.resolve(request.call(target)).catch(() => onUnavailable()); }
+    catch { onUnavailable(); }
   },
 
   leaveFullscreen() {
