@@ -153,7 +153,6 @@ async function main() {
       // Reach the fight through the real handoff so the arena is set up the
       // way play sets it up, not by poking the state machine.
       g._startRunner();
-      g._runnerCountdownAge = -1;
       g.runner.coins.forEach(c => { c.collected = true; });
       g.runner.done = true;
       g.runner.outcome = 'flag';
@@ -194,10 +193,6 @@ async function main() {
 
   });
 
-  // Skip the 3-2-1 intro. The counter lives on the game, not the runner —
-  // setting it on the runner silently left the countdown running, during which
-  // the loop draws but never updates, so a sample would be mostly intro frames.
-  await page.evaluate(() => { _slashGameInstance._runnerCountdownAge = -1; });
   await page.keyboard.down('ArrowRight');
 
   // Discard warm-up frames, then sample.

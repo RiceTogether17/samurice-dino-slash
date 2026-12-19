@@ -237,7 +237,7 @@ function check(name, ok, detail = '') {
   await landscapeTip.waitFor({ state: 'visible' });
   await phone.locator('#launchSlashBtn').tap();
   await phone.waitForFunction(() => _slashGameInstance?.state === 'runner'
-    && _slashGameInstance._runnerCountdownAge < 0);
+    && _slashGameInstance.runner._age > 0);
   check('Play starts the forest without a modal, tutorial or countdown',
     await phone.getByRole('dialog').count() === 0);
   await phone.locator('#slashFsBtn').tap();
@@ -351,6 +351,52 @@ function check(name, ok, detail = '') {
   check('texture cache installed', await page.evaluate(
     () => !!CanvasRenderingContext2D.prototype.drawImage.__spriteCached));
 
+  // A later campaign stage starts and restarts through the same controls as
+  // Stage 1. Never skip a timer in the test: that used to mask this delay.
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    const quick = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    quick.on('pageerror', e => pageErrors.push(String(e)));
+    await quick.goto(`http://127.0.0.1:${port}/index.html?s=12`, { waitUntil: 'domcontentloaded' });
+    await quick.getByRole('button', { name: 'Start run', exact: true }).tap();
+    await quick.waitForFunction(() => _slashGameInstance?.runner?._age > 0, null, { timeout: 1000 });
+    const cdp = await quick.context().newCDPSession(quick);
+    const right = await quick.locator('#dpadRight').boundingBox();
+    const point = { x: right.x + right.width / 2, y: right.y + right.height / 2, id: 0 };
+    const release = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const move = async () => {
+      const from = await quick.evaluate(() => _slashGameInstance.runner.player.worldX);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await quick.waitForFunction(x => _slashGameInstance.runner.player.worldX > x + 12, from, { timeout: 1000 });
+      await release();
+    };
+    await move();
+    check(`later campaign stages accept touch immediately at ${width}×${height}`, true);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await quick.waitForFunction(() => _slashGameInstance.runner.keys.right);
+    await quick.evaluate(() => {
+      const g = _slashGameInstance;
+      window.beforeFullRetry = g.runner;
+      g.runner.lives = 1;
+      g.runner.player.hp = 0;
+    });
+    await quick.waitForFunction(() => {
+      const g = _slashGameInstance;
+      return g.state === 'runner' && g.runner !== window.beforeFullRetry
+        && g._stageRetried && g.runner._age > 0;
+    }, null, { timeout: 1000 });
+    check(`full restart clears the old held input at ${width}×${height}`,
+      await quick.evaluate(() => !_slashGameInstance.runner.keys.right)
+      && !await quick.locator('#dpadRight').evaluate(b => b.classList.contains('held')));
+    await release();
+    await move();
+    check(`a full restart accepts a fresh touch at ${width}×${height}`, true);
+    if (process.env.QUICK_RUN_SHOTS) {
+      fs.mkdirSync(process.env.QUICK_RUN_SHOTS, { recursive: true });
+      await quick.screenshot({ path: path.join(process.env.QUICK_RUN_SHOTS, `restart-${width}x${height}.png`) });
+    }
+    await quick.close();
+  }
+
   // Runner
   await page.evaluate(() => {
     const g = _slashGameInstance;
@@ -370,7 +416,6 @@ function check(name, ok, detail = '') {
   await startRun.focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => _slashGameInstance.state === 'runner');
-  await page.evaluate(() => { _slashGameInstance._runnerCountdownAge = -1; });
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(2000);
   const moved = await page.evaluate(() => _slashGameInstance.runner.player.worldX);
@@ -688,7 +733,6 @@ function check(name, ok, detail = '') {
       r.coins[0].collected = true;
       r.done = true;
       r.outcome = 'flag';
-      g._runnerCountdownAge = -1;
       return before;
     });
     await p2.waitForFunction(() => _slashGameInstance.state === 'battle');
@@ -763,7 +807,6 @@ function check(name, ok, detail = '') {
   check('the runner uses loaded coin art and caches its live letter overlay', coinCheck);
   await soundPage.evaluate(() => {
     const g = _slashGameInstance;
-    g._runnerCountdownAge = -1;
     g.runner.done = true;
     g.runner.outcome = 'flag';
   });
@@ -812,7 +855,6 @@ function check(name, ok, detail = '') {
     await guided.waitForFunction(() => _slashGameInstance.state === 'runner');
     await guided.evaluate(() => {
       const g = _slashGameInstance;
-      g._runnerCountdownAge = -1;
       g.runner.done = true;
       g.runner.outcome = 'flag';
     });

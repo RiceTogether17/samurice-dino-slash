@@ -70,7 +70,7 @@ async function main() {
       if (skip) await page.touchscreen.tap(...skip);
     }
     await page.waitForFunction(() => _slashGameInstance?.state === 'runner'
-      && _slashGameInstance._runnerCountdownAge < 0);
+      && _slashGameInstance.runner._age > 0);
     const readyMs = await page.evaluate(() => performance.now() - window._tapAt);
     page.off('request', tally);
     const delayed = [...early].filter(p =>

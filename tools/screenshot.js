@@ -122,7 +122,6 @@ function serve(root) {
     await page.evaluate(s => {
       const g = _slashGameInstance;
       g.stageId = s; g._startRunner();
-      g._runnerCountdownAge = -1;   // skip the 3-2-1 intro (lives on the game)
     }, stage);
     const forest = get('--forest-mark', null);
     if (forest) {
@@ -191,7 +190,6 @@ function serve(root) {
       const g = _slashGameInstance;
       g.stageId = s;
       g._startRunner();
-      g._runnerCountdownAge = -1;
       g.runner.coins.forEach(c => { c.collected = true; });
       g.runner.done = true;
       g.runner.outcome = 'flag';

@@ -86,7 +86,6 @@ function playStage([stage, policy, seed, maxFrames]) {
   const g = _slashGameInstance;
   g.stageId = stage;
   g._startRunner();
-  g._runnerCountdownAge = -1;
   const r = g.runner;
   r._relaxedMode = false;          // timer on, so "idle" can actually lose
   const p = r.player;
