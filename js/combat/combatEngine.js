@@ -56,6 +56,7 @@
       this.sprites = sprites || {};
       this.audio = audio;
       this.progress = progress;
+      this._gear = progress?.getEquipped?.() || {};
       this.preview = !!opts.preview;
       this.W = W; this.H = H;
 
@@ -406,6 +407,17 @@
     // ── Round flow ───────────────────────────────────────────
     _ladder() { return !this.preview && root.Review ? root.Review.shared() : null; }
 
+    // Use the target sound only. A miss on the start of ship says
+    // nothing about the child's grasp of i or p.
+    _practiceKey(word, skill, index) {
+      if (!word || word.sight || word.chunkWord) return null;
+      const sounds = root.PHONICS_DATA?.soundsOf(word) || word.phonemes || [];
+      if (skill === 'vowel-pattern') return word.vowelPattern?.sound;
+      const i = skill === 'first' ? 0 : skill === 'last' ? sounds.length - 1
+        : skill === 'middle' ? Math.floor(sounds.length / 2) : skill === 'blend' ? index : null;
+      return i == null ? null : sounds[i];
+    }
+
     _pickWord(words = this._words) {
       if (this._pool) return this._pool.shift() || null;
       if (!words.length) return null;
@@ -418,9 +430,15 @@
       const candidates = alternatives.length ? alternatives : fresh;
       const due = new Set(this._ladder()?.dueWords() || []);
       const weighted = [];
+      const skill = this._activeLesson?.skill || this.stage?.activities?.[0];
       for (const w of candidates) {
         const misses = this._wordMisses.get(w.word) || 0;
         let weight = 1 + Math.min(4, misses * 2);
+        if (!this.preview && this.progress?.soundPriority) {
+          const keys = skill === 'blend' ? w.phonemes.map((_, i) => this._practiceKey(w, skill, i))
+            : [this._practiceKey(w, skill)];
+          weight += Math.max(0, ...keys.filter(Boolean).map(k => this.progress.soundPriority(k)));
+        }
         if (due.has(String(w.word).toLowerCase())) weight += 2;
         for (let i = 0; i < weight; i++) weighted.push(w);
       }
@@ -530,6 +548,7 @@
           if (this._destroyed || this._paused || this.state !== 'duel' || this._round !== round
               || !tile.alive || tile.judged) return;
           round.choicePreviewed = true;
+          this.audio?.stopSpeech?.();
           this.audio?.playWord?.(tile.word);
         });
         this._listenMenu.append(button);
@@ -539,6 +558,7 @@
     _speakTarget() {
       if (!this._round || !this.audio || this._destroyed || this._paused || this.done) return;
       const w = this._round.word;
+      this.audio.stopSpeech?.();
       if (this._firstSoundPilot && this._round.skill === 'first' && this.audio.speakCue) {
         this.audio.speakCue(`${w.word}. What sound comes first in ${w.word}?`);
         return;
@@ -626,7 +646,8 @@
       if (this._lessonBlocks) this.rikuHp = Math.min(this.rikuMaxHp, this.rikuHp + 12);
       this._showBanner('RICE STORM!', '#FFE5A2', 'storm');
       this.audio?.sfxStarPower?.();
-      this.audio?.sfxBossHit?.();
+      if (root.REDUCED_MOTION) this.audio?.sfxBossHit?.();
+      else { this._bossShake = this._bossKnock = this._freeze = 0; }
       if (this.bossHp <= 0) this._endRound(true);
       return true;
     }
@@ -739,6 +760,13 @@
       if (!result) return;
       const word = this._round.word;
       const skill = this._pattern.skill(this._round);
+      if (!this.preview && !this._pool && this.progress?.recordSoundPractice) {
+        const index = this._round.nextIdx - (result.correct ? 1 : 0);
+        const key = this._practiceKey(word, skill, index);
+        if (key && (!result.correct || !this._attemptInRound)) {
+          this.progress.recordSoundPractice(key, result.correct);
+        }
+      }
       if (this._round.calmChoices && !result.complete) this._updateWordAudio();
 
       if (result.correct) {
@@ -966,7 +994,15 @@
         if (p.age > p.life) this._shards.splice(i, 1);
       }
       if (this._banner && ++this._banner.age > this._banner.life) this._banner = null;
-      if (this._specialFx > 0) this._specialFx--;
+      if (this._specialFx > 0) {
+        this._specialFx--;
+        if (!root.REDUCED_MOTION && this._specialFx === STORM_FRAMES - 21) {
+          this._bossKnock = 29;
+          this._bossShake = 12;
+          this._freeze = 5;
+          this.audio?.sfxBossHit?.();
+        }
+      }
 
       const pct = this.bossHp / this.bossMaxHp;
       const phase = this._lessonBlocks || this.stage.focusedLesson ? 1 : pct <= BOSS_PHASE_3 ? 3 : pct <= BOSS_PHASE_2 ? 2 : 1;
@@ -994,6 +1030,8 @@
       if (this.state !== 'duel' || !this._round || !this._pattern) return;
 
       const env = { ...this._layout(), relaxed: this.relaxed, phase: this._bossPhase, age: this._age };
+      // Slow the moving targets during the sword sweep. Input stays live.
+      if (!root.REDUCED_MOTION && this._specialFx > 15 && this._specialFx % 3) return;
       const events = this._pattern.update(this._round, dt, env) || {};
       // A rune that reaches the player is a hit taken — the only way the
       // clock can hurt you, and only when relaxed mode is off.
@@ -1011,8 +1049,6 @@
       const ctx = this.ctx;
       const L = this._layout();
       this._drawArena(ctx, L);
-      // Below the answer runes: a charged hit never obscures a sound choice.
-      if (this._specialFx > 0) this._drawSpecial(ctx, L);
       if (this.state === 'duel' && this._round && this._pattern) {
         this._pattern.draw(this._round, ctx,
           { ...L, relaxed: this.relaxed, phase: this._bossPhase, age: this._age });
@@ -1078,7 +1114,29 @@
       }
       const jumping = w && w.jumpAt !== null;
       const jumpLift = jumping ? Math.max(0, Math.sin(Math.PI * (this._age - w.jumpAt) / 42)) * L.riku.size * .5 : 0;
-      const riku = jumping ? { ...L.riku, y: L.riku.y - jumpLift } : L.riku;
+      const riku = { ...L.riku, y: L.riku.y - jumpLift };
+      if (this._specialFx > 0 && !root.REDUCED_MOTION) {
+        const age = STORM_FRAMES - this._specialFx;
+        const t = Math.min(1, Math.max(0, (age - STORM_WINDUP) / 12));
+        const dash = Math.sin(t * Math.PI / 2) * Math.min(1, this._specialFx / 16);
+        const reach = Math.max(0, L.boss.x - L.riku.x - L.boss.size * .52 - riku.size * .36);
+        const x = reach * dash;
+        ctx.save();
+        ctx.fillStyle = 'rgba(31,19,51,' + (.38 * Math.min(1, age / 7, this._specialFx / 10)) + ')';
+        ctx.fillRect(0, 0, L.W, L.H);
+        if (!root.LOW_FX && x > 0 && age <= 22) {
+          for (let n = 1; n <= 3; n++) {
+            ctx.globalAlpha = .32 / n;
+            this._drawFighter(ctx, { ...riku, x:riku.x + x * (1 - n * .19) }, this.sprites['riku-strike'], 0);
+          }
+        }
+        ctx.restore();
+        riku.x += x;
+        riku.y -= Math.sin(t * Math.PI) * riku.size * .26;
+      }
+      // The blade trail stays behind the fighters and answer tiles.
+      if (this._specialFx > 0) this._drawSpecial(ctx, L);
+      root.TrailGear?.cape(ctx, this._gear, riku.x, riku.y, riku.size, 1, this._age);
       this._drawFighter(ctx, riku, this.sprites[jumping ? 'riku-jump' : this._resolveRikuSpriteKey()],
                         this._rikuShake, this._rikuFlash, this._rikuKnock,
                         this._rikuHurtHold > 0 ? HURT_TINT : WHITE_TINT);
@@ -1346,7 +1404,7 @@
           ctx.fill();
         };
         sweep(53 * scale, 20 * scale, '#382522', 0.82);
-        sweep(49 * scale, 12 * scale, '#F3AC47', 0.97);
+        sweep(49 * scale, 12 * scale, root.TrailGear?.blade(this._gear) || '#F3AC47', 0.97);
         sweep(47 * scale, 4 * scale, '#FFF0B0', 0.9);
         if (!calm && !low) sweep(-24 * scale, 7 * scale, '#F6C477', 0.55);
         if (travel >= 0.80) {
@@ -1401,7 +1459,7 @@
       ctx.save();
       if (b.style === 'storm') {
         ctx.globalAlpha = Math.min(1, t * 14 + 0.42, (1 - t) * 2.7);
-        const y = Math.min(L.floorY - 0.79 * L.riku.size, L.field.y + L.field.h + 27);
+        const y = L.W >= L.H ? L.H * .87 : L.field.y + L.field.h + 27;
         ctx.translate(L.W / 2, y);
         const w = Math.min(171, L.W * 0.46), h = 13;
         ctx.fillStyle = '#302623';

@@ -395,8 +395,15 @@
       const unit = round.skill === 'syllable-split' ? 'syllables'
         : round.skill === 'compound-split' ? 'smaller words' : 'sounds';
       const total = `${round.phonemes.length} ${unit}`;
-      ctx.fillText(left > 0 ? `${total} · ${left} cut${left === 1 ? '' : 's'} to go` : total,
-        env.W / 2, g.y + g.h / 2 + 34);
+      const label = left > 0 ? `${total} · ${left} cut${left === 1 ? '' : 's'} to go` : total;
+      const y = g.y + g.h / 2 + 34;
+      const width = Math.min(env.W - 12, ctx.measureText(label).width + 20);
+      ctx.fillStyle = 'rgba(22,17,37,.90)';
+      ctx.beginPath();
+      ctx.roundRect((env.W - width) / 2, y - 15, width, 22, 10);
+      ctx.fill();
+      ctx.fillStyle = '#ffefce';
+      ctx.fillText(label, env.W / 2, y, width - 10);
       ctx.restore();
     },
   };

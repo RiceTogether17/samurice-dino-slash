@@ -189,8 +189,8 @@ class AudioManager {
 
   // ── Preload a single audio file into buffer cache ────────────
   // ── Shipped-audio manifest ───────────────────────────────────
-  // The phonics tables name a recording for every word in all 30 stages, but
-  // only the phoneme and SFX clips were ever produced. Guessing URLs meant
+  // Phonemes, effects and optional individual overrides use this list.
+  // The UK voice banks have a separate index. Guessing URLs meant
   // ~250 failed requests on every cold boot, all of them competing with
   // sprite loading for the browser's connection pool. The manifest (built by
   // tools/build-audio-manifest.js) says what actually exists, so anything
@@ -241,7 +241,42 @@ class AudioManager {
     });
     allPh.forEach(key => jobs.push(this._preloadPhoneme(key)));
     stage.words.forEach(w => {
-      jobs.push(this._preload(`word_${w.word}`, `assets/audio/words/${w.word}.mp3`));
+      jobs.push(this.preloadWord(w));
+    });
+    return Promise.all(jobs);
+  }
+
+  // One shared request per bank, one decoded buffer per requested clip.
+  // The existing file loader remains the fallback for custom recordings.
+  async _loadTake(key, path) {
+    if (!this.ctx || this.buffers?.[key]) return this._preload(key, path);
+    this._voiceIndex ||= fetch('assets/audio/uk/index.json')
+      .then(r => { if (!r.ok) throw new Error('No voice index'); return r.json(); })
+      .catch(() => { this._voiceIndex = null; return {}; });
+    const entry = (await this._voiceIndex)[key];
+    if (!entry) return this._preload(key, path);
+    if (this.buffers[key]) return this.buffers[key];
+    if (this.loading[key]) return this.loading[key];
+    const [bank, offset, length] = entry;
+    const banks = this._banks ||= {};
+    banks[bank] ||= fetch('assets/audio/uk/voice-' + bank + '.bin').then(r => {
+      if (!r.ok) throw new Error('No voice bank');
+      return r.arrayBuffer();
+    }).catch(error => { delete banks[bank]; throw error; });
+    this.loading[key] = banks[bank]
+      .then(bytes => this.ctx.decodeAudioData(bytes.slice(offset, offset + length)))
+      .then(buf => { this.buffers[key] = buf; return buf; })
+      .catch(() => null)
+      .finally(() => { delete this.loading[key]; });
+    return this.loading[key];
+  }
+
+  preloadWord(w) {
+    const jobs = [this._loadTake('word_' + w.word, 'assets/audio/words/' + w.word + '.mp3')];
+    if (w.chunkWord) w.phonemes.forEach((part, i) => {
+      const id = w.word + '-' + (i + 1);
+      jobs.push(w.compound ? this._loadTake('word_' + part, 'assets/audio/words/' + part + '.mp3')
+        : this._loadTake('beat_' + id, 'assets/audio/syllables/' + id + '.mp3'));
     });
     return Promise.all(jobs);
   }
@@ -276,6 +311,11 @@ class AudioManager {
       this._phonemeSources ||= new Set();
       this._phonemeSources.add(src);
       src.onended = () => this._phonemeSources.delete(src);
+    }
+    if (key.startsWith('word_') || key.startsWith('beat_')) {
+      this._voiceSources ||= new Set();
+      this._voiceSources.add(src);
+      src.onended = () => this._voiceSources.delete(src);
     }
     src.start(at);
     return true;
@@ -355,7 +395,28 @@ class AudioManager {
     this._speak(text, 0.88, 1.1, onEnd);
   }
 
-  stopSpeech() { window.speechSynthesis?.cancel(); }
+  stopSpeech() {
+    this._voiceEnd = 0;
+    this._voiceSession = (this._voiceSession || 0) + 1;
+    for (const source of this._voiceSources || []) source.stop();
+    this._voiceSources?.clear();
+    window.speechSynthesis?.cancel();
+  }
+
+  // Schedule short takes in pickup order. Two identical spellings can
+  // sound different within one word, so syllables use position keys.
+  _playTake(key, gap = .07) {
+    if (!this.ctx || !this.buffers?.[key]) return false;
+    const at = Math.max(this.ctx.currentTime, this._voiceEnd || 0);
+    if (!this._playBuffer(key, .86, at)) return false;
+    this._voiceEnd = at + this.buffers[key].duration + gap;
+    return true;
+  }
+
+  playPart(word, index) {
+    if (word.compound) { this.playWord(word.phonemes[index]); return true; }
+    return this._playTake('beat_' + word.word + '-' + (index + 1));
+  }
 
   _preloadPhoneme(key) {
     return this._preload(`ph_${key}`, `assets/audio/phonemes/${key}.mp3`);
@@ -403,13 +464,49 @@ class AudioManager {
     return this._pickupPhonemes;
   }
 
+  // Wait for the last coin to decode and its scheduled recording to end.
+  async playAfterPickups(word, current) {
+    await this._pickupPhonemes;
+    if (!current() || this.muted) return;
+    const remaining = (this._pickupPhonemeAt || 0) - (this.ctx?.currentTime || 0);
+    if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining * 1000));
+    if (current() && !this.muted) this.playWord(word);
+  }
+
+  // Prefer recorded syllables. Until a voice pack is installed, model
+  // natural stress with the whole word, then one tone per spoken beat.
+  playChunkExample(word, current) {
+    this.stopSpeech();
+    const session = this._voiceSession;
+    if (this._playTake('word_' + word.word, .18)) {
+      const next = i => {
+        if (!current() || this.muted || session !== this._voiceSession || i >= word.phonemes.length) return;
+        const played = this.playPart(word, i);
+        if (!played) this._tone(660, 'sine', .12, .3);
+        setTimeout(() => next(i + 1), played ? 1000 * (this._voiceEnd - this.ctx.currentTime) : 530);
+      };
+      setTimeout(() => next(0), 1000 * (this._voiceEnd - this.ctx.currentTime));
+      return;
+    }
+    this._speak(word.word, 0.75, 1, () => {
+      word.phonemes.forEach((part, i) => setTimeout(() => {
+        if (!current() || this.muted || session !== this._voiceSession) return;
+        if (word.compound) this.playWord(part);
+        else this._tone(660, 'sine', 0.12, 0.3);
+      }, 180 + i * 530));
+    });
+  }
+
   // ── PUBLIC: Play a full word ─────────────────────────────────
   playWord(word) {
     if (this.muted) return;
     const key = `word_${word}`;
-    if (!this._playBuffer(key)) {
-      this._speak(word, 0.8, 1.0);
-    }
+    if (this._playTake(key)) return;
+    if (!this.ctx || !/^[a-z]+$/.test(word)) { this._speak(word, 0.8, 1.0); return; }
+    const session = this._voiceSession;
+    return this._loadTake(key, 'assets/audio/words/' + word + '.mp3').then(() => {
+      if (session === this._voiceSession && !this.muted && !this._playTake(key)) this._speak(word, 0.8, 1.0);
+    });
   }
 
   // ── PUBLIC: Segmented blend sequence then full word ──────────
@@ -545,7 +642,7 @@ class AudioManager {
     if (this.muted) {
       for (const source of this._phonemeSources || []) source.stop();
       this._pickupPhonemeAt = 0;
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      this.stopSpeech();
       this.stopMusic();
     }
     return this.muted;

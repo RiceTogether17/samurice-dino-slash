@@ -2383,7 +2383,10 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 // ─────────────────────────────────────────────────────────────
 // The same stage skill is practised once more without awarding mastery.
 function makeSoundGateQuestion(stage, data) {
-  const words = stage.words, skill = stage.activities?.[0];
+  const skill = stage.activities?.[0];
+  const words = skill === 'syllable-split' ? stage.words.filter(w => w.chunkWord && !w.compound)
+    : skill === 'compound-split' ? stage.words.filter(w => w.compound)
+      : skill === 'sight-word' ? stage.words.filter(w => w.sight) : stage.words;
   if (!words?.length) return null;
   const ordered = words.slice(stage.id % words.length).concat(words.slice(0, stage.id % words.length));
   const display = text => String(text).replaceAll('_', '-');
@@ -2617,6 +2620,24 @@ class RunnerEngine {
 
     const level           = generateRunnerLevel(stageData, H, sprites);
     this.platforms        = level.platforms;
+    // A second route on replays only. All ledges are one-way, with
+    // ordinary ground below. The original coins and lesson stay intact.
+    if (stageData.id % 5 === 1 && progress?.getStage?.(stageData.id)?.completedAt) {
+      const k = H / 520, world = stageData.world;
+      this._sky = { lit: 0, won: false, last: -1, jumps: 0 };
+      const heights = [[138,196,164], [103,164,143], [110,185,137],
+        [117,164,199], [110,128,140], [107,176,134]][world - 1];
+      heights.forEach((up, i) => {
+        const ledge = new RunnerPlatform((300 + i * 211) * k, this.groundY - up * k,
+          (world === 5 ? 190 : 160) * k, world === 1 ? 'rice' : 'dojo');
+        ledge.h *= k;
+        ledge.skyStep = i;
+        ledge.icy = world === 5 && i !== 2;
+        ledge.fragile = world === 4 && i !== 2;
+        ledge.stoneFragile = ledge.fragile;
+        this.platforms.push(ledge);
+      });
+    }
     this.movingPlatforms  = level.movingPlatforms;
     this.questionBlocks   = level.questionBlocks;
     this.powerUps         = level.powerUps;     // items spawned at runtime
@@ -2678,6 +2699,7 @@ class RunnerEngine {
     // Equipped shop items render in-game so purchases feel real:
     // hat on Riku's head, companion trailing behind, sword icon in HUD.
     const _eq = this.progress?.getEquipped?.() || {};
+    this._gear = _eq;
     this._hatSprite   = (_eq.hat   && _eq.hat   !== 'hat-none')     ? this.sprites[`item-${_eq.hat}`]   : null;
     this._compSprite  = (_eq.comp  && _eq.comp  !== 'comp-none')    ? this.sprites[`item-${_eq.comp}`]  : null;
     this._swordSprite = (_eq.sword && _eq.sword !== 'sword-basic')  ? this.sprites[`item-${_eq.sword}`] : null;
@@ -2860,6 +2882,7 @@ class RunnerEngine {
     const visPlat = allPlat.filter(p => p.isVisible(this.W));
     this.player.update(this.groundY, visPlat);
     this._updateSoundFork();
+    if (this._sky) this._updateSkyTrail();
 
     // ── Dust particles ────────────────────────────────────────
     const pFeet = this.player.y + this.player.h;
@@ -3245,6 +3268,7 @@ class RunnerEngine {
         if (previous?._felling != null) t._felling = previous._felling;
       }
     }
+    if (this._sky && old._sky) this._sky = { ...old._sky };
     if (this.soundGate && old.soundGate) {
       this.soundGate.misses = old.soundGate.misses;
       this.soundGate.state = old.soundGate.state === 'solved' ? 'solved'
@@ -3281,8 +3305,9 @@ class RunnerEngine {
     // point is over a gap, back up to the ground before it.
     let x = Math.round(op.worldX * s);
     const sameTrailStep = op._standingOn?.trailStep;
-    if (sameTrailStep != null) {
-      const step = this.platforms.find(q => q.trailStep === sameTrailStep);
+    const skyStep = op._standingOn?.skyStep;
+    if (sameTrailStep != null || skyStep != null) {
+      const step = this.platforms.find(q => skyStep != null ? q.skyStep === skyStep : q.trailStep === sameTrailStep);
       if (step) {
         this.camOffset = Math.max(0, Math.min(x - this.W * R_PLAYER_SCR, this.levelW - this.W));
         this._setDown(x);
@@ -3476,7 +3501,9 @@ class RunnerEngine {
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(4, p.w * 0.06);
-    ctx.shadowColor = '#B3E5FC'; ctx.shadowBlur = 14;
+    const blade = window.TrailGear?.blade(this._gear);
+    if (blade) ctx.strokeStyle = blade;
+    ctx.shadowColor = blade || '#B3E5FC'; ctx.shadowBlur = 14;
     ctx.beginPath();
     if (dir === 1) ctx.arc(cx, cy, rad, a0 - 0.9, a0);
     else ctx.arc(cx, cy, rad, Math.PI - a0, Math.PI - a0 + 0.9);
@@ -3625,10 +3652,16 @@ class RunnerEngine {
   // ── Coin collection logic ────────────────────────────────────
   _onCoinCollect(coin) {
     if (this.audio) this.audio.sfxCoin();
-    if (coin.sight) this.audio?.playWord(coin.word);
-    else if (coin.chunk) this.audio?.playWord(coin.phoneme);
-    else if (this.audio?.playPickupPhoneme) this.audio.playPickupPhoneme(coin.sound || coin.phoneme);
-    else this.audio?.playPhoneme(coin.sound || coin.phoneme);
+    // Sight words are spoken once by completion. The coin chime marks
+    // a syllable beat. Only genuine compound parts are independent words.
+    const word = this.stage.words[coin.wordId];
+    if (word.chunkWord && this.audio?.playPart) this.audio.playPart(word, coin.phIdx);
+    else if (word.compound) this.audio?.playWord(coin.phoneme);
+    else if (!word.sight && !word.chunkWord) {
+      const sound = coin.sound || coin.phoneme;
+      if (this.audio?.playPickupPhoneme) this.audio.playPickupPhoneme(sound);
+      else this.audio?.playPhoneme(sound);
+    }
     this.collectedPhonemes.push({ phoneme: coin.phoneme, wordId: coin.wordId, phIdx: coin.phIdx });
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
@@ -3654,7 +3687,9 @@ class RunnerEngine {
       // Words reward protection, never a surprise change in jump reach.
       this.player.shieldActive = true;
       this.audio?.sfxBoost?.();
-      this.audio?.playWord?.(word.word);
+      if (this.audio?.playAfterPickups && !word.chunkWord && !word.sight) {
+        this.audio.playAfterPickups(word.word, () => !this.done && !this._paused);
+      } else this.audio?.playWord?.(word.word);
       // Big particle burst
       for (let i = 0; i < 6; i++) {
         this.particles.push(new RunnerParticle(
@@ -3771,6 +3806,10 @@ class RunnerEngine {
 
     // Player (on top of everything)
     if (this.soundFork) this._drawForestFooting(ctx);
+    if (this._sky) this._drawSkyTrail(ctx);
+    const hero = this.player;
+    window.TrailGear?.cape(ctx, this._gear, hero.screenX + hero.w / 2, hero.y + hero.h,
+      hero.h * .63, hero._facing, this._age);
     this.player.draw(ctx, this.sprites);
     this._drawSlashArc(ctx);
 
@@ -4594,6 +4633,7 @@ class EndlessPlayer {
 
     const key = !this.onGround ? (this.vy < -.75 ? 'riku-jump-1' : 'riku-fall')
       : this._landSquash > 5 ? 'riku-land' : `riku-walk-${Math.floor(age / 8) % 4 + 1}`;
+    window.TrailGear?.cape(ctx, equipped, this.w / 2, this.h, this.h * .9, 1, age);
     const usedSprite = drawRikuFrame(ctx, sprites, key, 1, this.w / 2, this.h, this.h * .9, this.w * 1.18);
 
     if (!usedSprite) {
@@ -4652,11 +4692,11 @@ class EndlessPlayer {
 
       // Sword
       const swordEmojis = { 'sword-golden':'⚔️','sword-fire':'🔥','sword-ice':'❄️','sword-thunder':'⚡','sword-rainbow':'🌈' };
-      const swordCol = equipped?.sword === 'sword-fire' ? '#FF4400' :
+      const swordCol = window.TrailGear?.blade(equipped) || (equipped?.sword === 'sword-fire' ? '#FF4400' :
                        equipped?.sword === 'sword-ice'  ? '#00BFFF' :
                        equipped?.sword === 'sword-thunder' ? '#FFD700' :
                        equipped?.sword === 'sword-rainbow' ? `hsl(${age*3%360},90%,60%)` :
-                       equipped?.sword === 'sword-golden'  ? '#FFD700' : '#aaa';
+                       equipped?.sword === 'sword-golden'  ? '#FFD700' : '#aaa');
       const swingAng = this.onGround ? Math.sin(age * 0.2) * 0.15 : -0.5;
       ctx.save();
       ctx.translate(W*0.85, H*0.55 + bobY);
@@ -6145,6 +6185,67 @@ Object.assign(RunnerEngine.prototype, {
       else this.audio.playPhoneme?.(f.modelSound);
     }, 460);
   },
+  _updateSkyTrail() {
+    const sky = this._sky, p = this.player, w = this.stage.world;
+    if (sky.won || p.worldX > this.H * 2) return;
+    if (!sky.told) {
+      sky.told = true;
+      this._tip = { text: ['Light all three sky lanterns!', 'Slash on the last sky ledge!',
+        'Jump from the middle lantern to the last!', 'Cross the crumbling sky steps!',
+        'Slide, then stop at the last lantern!', 'Jump twice on the last sky ledge!'][w - 1], age: 0 };
+    }
+    const step = p.onGround ? p._standingOn?.skyStep : null;
+    if (step == null) {
+      if (p.onGround) { sky.last = -1; sky.jumps = 0; sky.launched = false; }
+      else if (p.vy < 0 && sky.last === 1) sky.launched = true;
+      sky.airborne = !p.onGround && p.vy < 0 || (sky.airborne && !p.onGround);
+      return;
+    }
+    if (w === 6 && step === 2 && sky.last === 2 && sky.airborne) sky.jumps++;
+    sky.airborne = false;
+    if (!(sky.lit & (1 << step))) {
+      sky.lit |= 1 << step;
+      this.audio?.sfxCoin?.();
+    }
+    const finish = step === 2 && [
+      sky.lit === 7, p._slashFrames > 0, sky.launched && sky.last === 1,
+      sky.lit === 7, Math.abs(p.vx) < .35 && (sky.lit & 2), sky.jumps >= 2,
+    ][w - 1];
+    sky.last = step;
+    if (!finish) return;
+    sky.won = true;
+    this.score += 500;
+    const fresh = this.progress?.recordSkyTrail?.(this.stage.id);
+    const total = Object.keys(this.progress?.data?.skyTrails || {}).length;
+    const prize = fresh && (total === 1 ? 'Petal Cape' : total === 3 ? 'Night Cape' : '');
+    this._tip = { text: prize ? prize + ' unlocked! Check Gear.' : 'Sky trail cleared! +500', age: 0 };
+    this.audio?.sfxCheckpoint?.();
+    this.fx.spawn('spark', p.screenX + p.w / 2, p.y + p.h * .5, 10);
+  },
+
+  _drawSkyTrail(ctx) {
+    const k = this.H / 520;
+    ctx.save();
+    for (const ledge of this.platforms) {
+      if (ledge.skyStep == null || ledge.broken || !ledge.isVisible(this.W)) continue;
+      const lit = this._sky.won || (this._sky.lit & (1 << ledge.skyStep));
+      ctx.save();
+      ctx.translate(ledge.sx + ledge.w / 2, ledge.sy - 32 * k);
+      ctx.scale(k, k);
+      ctx.fillStyle = '#452435';
+      ctx.fillRect(-3, -6, 6, 38);
+      ctx.fillRect(-14, -21, 28, 6);
+      ctx.fillStyle = lit ? '#ffcf47' : '#b32c39';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#452435';
+      ctx.beginPath(); ctx.ellipse(0, -2, 16, 17, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = lit ? '#452435' : '#fff6ca';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(lit ? '★' : String(ledge.skyStep + 1), 0, -1);
+      ctx.restore();
+    }
+    ctx.restore();
+  },
+
   _updateSoundFork() {
     const f = this.soundFork, p = this.player;
     if (!f) return;
@@ -6299,9 +6400,8 @@ Object.assign(RunnerEngine.prototype, {
     if (!gate || !this.audio || this._paused) return;
     const seq = ++this._gateAudioSeq;
     if (gate.sounds.length) {
-      gate.sounds.forEach((sound, i) => setTimeout(() => {
-        if (this._gateAudioSeq === seq && !this.done && !this._paused) this.audio.playPhoneme?.(sound);
-      }, i * 460));
+      this.audio.playBlendSequence?.(gate.sounds, null,
+        () => this._gateAudioSeq === seq && !this.done && !this._paused);
     } else this.audio.speak?.(gate.voice);
   },
   _gatePlace(center) {

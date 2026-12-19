@@ -25,6 +25,8 @@
 // ============================================================
 
 const PHONICS_DATA = {};
+// Classic scripts share lexical bindings. The combat modules read the window property.
+if (typeof window !== "undefined") window.PHONICS_DATA = PHONICS_DATA;
 
 // ── World themes (reuse the 6 existing art sets) ──────────────
 // dmg / blendTime / bossHp / bossAttack / runnerSpeed are the
@@ -524,7 +526,8 @@ PHONICS_DATA.soundsOf = function (w) {
   if (vowel >= 0) {
     out[vowel] = _LONG_VOWEL[ph[vowel]];
     const consonant = ph[vowel + 1][0];
-    out[vowel + 1] = consonant === 'c' ? 'k' : consonant;
+    out[vowel + 1] = consonant === 'c' ? 's' : consonant;
+    if (['rose', 'nose', 'fuse'].includes(w.word)) out[vowel + 1] = 'z';
   }
   return out;
 };
@@ -550,13 +553,21 @@ PHONICS_DATA.blendSoundKeys = function(tile) {
   return tile === 'nk' ? ['ng', 'k'] : _clusterSpelling(tile);
 };
 
-const _CHUNK_WORDS = new Set(_WORLD_STAGES[6]
-  .filter(s => s.activities.includes('syllable-split') || s.activities.includes('compound-split'))
-  .flatMap(s => s.words.map(word => word.word)));
+// A mixed boss revisits earlier lessons. Its whole roster must never
+// become the source of the syllable list (e.g. crash, blend and cake).
+function _lessonVocabulary(skill) {
+  return new Set(_WORLD_STAGES[6].filter(s => !s.lessonBlocks && s.activities.includes(skill))
+    .flatMap(s => s.words.map(word => word.word)));
+}
+const _SYLLABLES = _lessonVocabulary('syllable-split');
+const _COMPOUNDS = _lessonVocabulary('compound-split');
 
 function _campaignWord(w, word, activities) {
   const lesson = { damage: w.dmg, ...word };
-  if (w.id === 6 && _CHUNK_WORDS.has(word.word)) lesson.chunkWord = true;
+  if (w.id === 6 && (_SYLLABLES.has(word.word) || _COMPOUNDS.has(word.word))) {
+    lesson.chunkWord = true;
+    lesson.compound = _COMPOUNDS.has(word.word) && activities.includes('compound-split');
+  }
   if (w.id === 4) {
     const i = word.phonemes.findIndex(p => _VOWEL_TEAM[p] || p === 'oo');
     if (i >= 0) lesson.vowelPattern = { text: word.phonemes[i], sound: PHONICS_DATA.soundOf(word, i) };
@@ -798,27 +809,27 @@ PHONICS_DATA.endlessTiers = [
   {
     label: "Sight Words", minDist: 1700,
     words: [
-      { word:"the",   phonemes:["th","e"],      hint:"📘" },
-      { word:"said",  phonemes:["s","ai","d"], hint:"🗣️" },
-      { word:"come",  phonemes:["c","o","me"], hint:"➡️" },
-      { word:"were",  phonemes:["w","er","e"], hint:"👥" },
-      { word:"have",  phonemes:["h","a","ve"], hint:"🤲" },
-      { word:"some",  phonemes:["s","o","me"], hint:"🔢" },
-      { word:"does",  phonemes:["d","oe","s"], hint:"❓" },
-      { word:"once",  phonemes:["o","n","ce"], hint:"1️⃣" },
+      { sight:true, word:"the",   phonemes:["th","e"],      hint:"📘" },
+      { sight:true, word:"said",  phonemes:["s","ai","d"], hint:"🗣️" },
+      { sight:true, word:"come",  phonemes:["c","o","me"], hint:"➡️" },
+      { sight:true, word:"were",  phonemes:["w","er","e"], hint:"👥" },
+      { sight:true, word:"have",  phonemes:["h","a","ve"], hint:"🤲" },
+      { sight:true, word:"some",  phonemes:["s","o","me"], hint:"🔢" },
+      { sight:true, word:"does",  phonemes:["d","oe","s"], hint:"❓" },
+      { sight:true, word:"once",  phonemes:["o","n","ce"], hint:"1️⃣" },
     ],
   },
   {
     label: "Multisyllabic", minDist: 2200,
     words: [
-      { word:"robot",   phonemes:["ro","bot"],        hint:"🤖" },
-      { word:"tiger",   phonemes:["ti","ger"],        hint:"🐯" },
-      { word:"sunset",  phonemes:["sun","set"],       hint:"🌇" },
-      { word:"music",   phonemes:["mu","sic"],        hint:"🎵" },
-      { word:"dino",    phonemes:["di","no"],         hint:"🦖" },
-      { word:"volcano", phonemes:["vol","ca","no"], hint:"🌋" },
-      { word:"banana",  phonemes:["ba","na","na"],  hint:"🍌" },
-      { word:"samurai", phonemes:["sa","mu","rai"], hint:"⚔️" },
+      { chunkWord:true, word:"robot",   phonemes:["ro","bot"],        hint:"🤖" },
+      { chunkWord:true, word:"tiger",   phonemes:["ti","ger"],        hint:"🐯" },
+      { chunkWord:true, compound:true, word:"sunset",  phonemes:["sun","set"],       hint:"🌇" },
+      { chunkWord:true, word:"music",   phonemes:["mu","sic"],        hint:"🎵" },
+      { chunkWord:true, word:"dino",    phonemes:["di","no"],         hint:"🦖" },
+      { chunkWord:true, word:"volcano", phonemes:["vol","ca","no"], hint:"🌋" },
+      { chunkWord:true, word:"banana",  phonemes:["ba","na","na"],  hint:"🍌" },
+      { chunkWord:true, word:"samurai", phonemes:["sa","mu","rai"], hint:"⚔️" },
     ],
   },
   {
@@ -866,7 +877,7 @@ PHONICS_DATA.dailySets = [
     { word:"shed",  phonemes:["sh","e","d"],  hint:"🛖" },
     { word:"shin",  phonemes:["sh","i","n"],  hint:"🦵" },
     { word:"shot",  phonemes:["sh","o","t"],  hint:"🎯" },
-    { word:"shout", phonemes:["sh","ou","t"], hint:"📣" },
+    { word:"shout", sounds:["sh","ow","t"], phonemes:["sh","ou","t"], hint:"📣" },
   ]},
   { theme:"CH Words", emoji:"💬", wordObjs:[
     { word:"chip",  phonemes:["ch","i","p"],  hint:"🍟" },
@@ -959,7 +970,7 @@ PHONICS_DATA.dailySets = [
   { theme:"WH Words", emoji:"❓", wordObjs:[
     { word:"when",  phonemes:["wh","e","n"],  hint:"❓" },
     { word:"whip",  phonemes:["wh","i","p"],  hint:"🎠" },
-    { word:"what",  phonemes:["wh","a","t"],  hint:"❔" },
+    { word:"what",  sounds:["wh","o","t"], phonemes:["wh","a","t"],  hint:"❔" },
     { word:"whim",  phonemes:["wh","i","m"],  hint:"🌀" },
     { word:"ship",  phonemes:["sh","i","p"],  hint:"🚢" },
     { word:"chat",  phonemes:["ch","a","t"],  hint:"💬" },

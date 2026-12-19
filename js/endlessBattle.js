@@ -30,6 +30,7 @@ class EndlessBattleEngine {
     this.word     = wordObj;   // { word, phonemes, hint }
     this.sprites  = sprites || {};
     this.audio    = audio;
+    audio?.preloadWord?.(wordObj);
     this.W        = logicalW || canvas.clientWidth  || 480;
     this.H        = logicalH || canvas.clientHeight || 700;
     this.onDone   = onDone;   // callback(result:'perfect'|'good'|'miss'|'timeout', timeUsed)
@@ -143,24 +144,26 @@ class EndlessBattleEngine {
       if (!this._usedIdx.has(i)) {
         const tap = (e) => { e.preventDefault(); this._onTap(ph, i, btn); };
         btn.addEventListener('click', tap);
-        btn.addEventListener('mouseenter', () => this.audio?.playPhoneme(this._sound(i)));
+        btn.addEventListener('mouseenter', () => this._hearTile(i));
       }
       this._tilesEl.appendChild(btn);
       this._tileEls[i] = btn;
     }
   }
 
-  /** The sound of tile i (its letters unless the word says otherwise). */
-  _sound(i) {
-    return typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.soundOf
-      ? PHONICS_DATA.soundOf(this.word, i) : this.word.phonemes[i];
+  _hearTile(i) {
+    if (!this.audio) return;
+    if (this.word.chunkWord && this.audio.playPart?.(this.word, i)) return;
+    if (this.word.compound) this.audio.playWord(this.word.phonemes[i]);
+    else if (this.word.sight || this.word.chunkWord) this.audio.sfxCoin();
+    else this.audio.playPhoneme(PHONICS_DATA.soundOf(this.word, i));
   }
 
   _onTap(ph, idx, btn) {
     if (this._state !== 'blend') return;
     if (this._usedIdx.has(idx)) return;
 
-    this.audio?.playPhoneme(this._sound(idx));
+    this._hearTile(idx);
 
     const expected = this.word.phonemes[this._built.length];
     if (ph === expected) {
@@ -288,7 +291,8 @@ class EndlessBattleEngine {
 
     // Also pronounce the word
     if (this.audio && !isMiss) {
-      this.audio.playBlendSequence(this.word.phonemes, this.word.word);
+      if (this.word.sight || this.word.chunkWord) this.audio.playWord(this.word.word);
+      else this.audio.playBlendSequence(PHONICS_DATA.soundsOf(this.word), this.word.word);
     }
 
     // Hide tiles
@@ -348,7 +352,7 @@ class EndlessBattleEngine {
         btn.classList.add('ebe-tile-used');
         this._renderBlanks();
         this._spawnTileParticles(btn, '#FFD700');
-        if (this.audio) this.audio.playPhoneme(this._sound(i));
+        this._hearTile(i);
       }
       setTimeout(() => autoNext(i + 1), 250);
     };
