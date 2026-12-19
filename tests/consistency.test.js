@@ -339,3 +339,43 @@ test('late runner pickups speak each sight word once and never read syllable fra
   assert.ok(target.chunkWord && !target.compound);
   assert.equal(gate.labels[gate.correct], target.phonemes.length + ' syllables');
 });
+
+test('all six sky trails can be cleared using normal jumps and survive a resize', () => {
+  const { RunnerEngine } = load(null);
+  for (const id of [1,6,11,16,21,26]) {
+    const progress = { getStage: () => ({ completedAt: 1 }), recordSkyTrail: () => true };
+    const make = (w,h) => new RunnerEngine(canvas, stage(id), {}, null, w,h, {}, progress);
+    const e = make(900,520), p = e.player;
+    const steps = e.platforms.filter(x => x.skyStep != null);
+    assert.equal(steps.length, 3);
+    const frame = (keys = {}) => {
+      for (const ledge of steps) ledge.updateFragile();
+      p.applyInput(keys, e.levelW);
+      p.screenX = p.worldX;
+      e.platforms.forEach(ledge => ledge.updateScreen(0));
+      p.update(e.groundY, e.platforms);
+      e._updateSkyTrail();
+    };
+    frame();
+    const leap = step => {
+      p.jump();
+      const target = step.worldX + step.w / 2;
+      for (let f = 0; f < 90 && !p.onGround; f++) {
+        const x = p.worldX + p.w / 2;
+        frame({ right:x < target - 24, left:x > target + 24 });
+      }
+      assert.equal(p._standingOn?.skyStep, step.skyStep, 'stage ' + id + ' at ' + p.worldX);
+    };
+    for (const step of steps) leap(step);
+    if (id === 6) { p.slash(); frame(); }
+    if (id === 21) for (let i = 0; i < 20; i++) frame();
+    if (id === 26) { leap(steps[2]); leap(steps[2]); }
+    assert.ok(e._sky.won, 'world ' + e.stage.world);
+    const score = e.score;
+    frame(); assert.equal(e.score, score);
+    const turned = make(390,844);
+    turned.adoptRun(e);
+    assert.ok(turned._sky.won);
+    assert.equal(turned.player._standingOn.skyStep, 2);
+  }
+});

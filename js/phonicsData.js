@@ -25,6 +25,8 @@
 // ============================================================
 
 const PHONICS_DATA = {};
+// Classic scripts share lexical bindings. The combat modules read the window property.
+if (typeof window !== "undefined") window.PHONICS_DATA = PHONICS_DATA;
 
 // ── World themes (reuse the 6 existing art sets) ──────────────
 // dmg / blendTime / bossHp / bossAttack / runnerSpeed are the

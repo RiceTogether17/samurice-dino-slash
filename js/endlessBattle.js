@@ -30,6 +30,7 @@ class EndlessBattleEngine {
     this.word     = wordObj;   // { word, phonemes, hint }
     this.sprites  = sprites || {};
     this.audio    = audio;
+    audio?.preloadWord?.(wordObj);
     this.W        = logicalW || canvas.clientWidth  || 480;
     this.H        = logicalH || canvas.clientHeight || 700;
     this.onDone   = onDone;   // callback(result:'perfect'|'good'|'miss'|'timeout', timeUsed)
@@ -152,6 +153,7 @@ class EndlessBattleEngine {
 
   _hearTile(i) {
     if (!this.audio) return;
+    if (this.word.chunkWord && this.audio.playPart?.(this.word, i)) return;
     if (this.word.compound) this.audio.playWord(this.word.phonemes[i]);
     else if (this.word.sight || this.word.chunkWord) this.audio.sfxCoin();
     else this.audio.playPhoneme(PHONICS_DATA.soundOf(this.word, i));

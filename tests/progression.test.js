@@ -82,3 +82,55 @@ test('guided success can earn game credit without being recorded as mastery', ()
   t.recordBlend(1, 'cat', true, true, ['c','a','t'], { independent: true });
   assert.deepEqual(Array.from(t.getMasteredWords(1)), ['cat']);
 });
+
+test('sky trail and guardian rewards survive refresh and cannot be bought', () => {
+  const { ProgressTracker } = loadScript('js/progressTracker.js', { capture: ['ProgressTracker'] });
+  const p = new ProgressTracker();
+  p.addRiceGrains(9999);
+  for (const item of ['hat-sakura','hat-night','sword-jade','sword-solar']) {
+    assert.equal(p.buyItem(item), false);
+    assert.equal(p.ownsItem(item), false);
+  }
+  assert.equal(p.recordSkyTrail(1), false);
+  for (const id of [1,6,11]) {
+    p.completeStage(id, 50);
+    assert.ok(p.recordSkyTrail(id));
+    assert.equal(p.recordSkyTrail(id), false);
+    assert.equal(p.ownsItem('hat-night'), id === 11);
+  }
+  p.completeStage(10, 100);
+  p.equip('hat','hat-night');
+  p.equip('sword','sword-jade');
+  const reloaded = new ProgressTracker();
+  assert.equal(reloaded.getEquipped().hat,'hat-night');
+  assert.equal(reloaded.getEquipped().sword,'sword-jade');
+  assert.equal(reloaded.ownsItem('sword-solar'), false);
+  reloaded.completeStage(30, 100);
+  assert.ok(reloaded.ownsItem('sword-solar'));
+});
+
+test('target sounds transfer across words without changing the fixed review order or mastery', () => {
+  const p = tracker();
+  const { PHONICS_DATA } = loadScript('js/phonicsData.js');
+  const rng = Object.create(Math);
+  rng.random = () => .60;
+  const { CombatEngine } = loadScript('js/combat/combatEngine.js', { PHONICS_DATA, Math:rng });
+  const e = Object.assign(Object.create(CombatEngine.prototype), {
+    progress:p, stage:{ activities:['first'] }, _wordVisits:new Map(), _wordMisses:new Map(),
+  });
+  const words = ['ship','chip'].map(name => PHONICS_DATA.getStage(13).words.find(w => w.word === name));
+  assert.equal(e._pickWord(words).word, 'chip');
+  e._wordVisits.clear();
+  const shop = PHONICS_DATA.getStage(13).words.find(w => w.word === 'shop');
+  p.recordSoundPractice(e._practiceKey(shop, 'first'), false);
+  assert.equal(e._pickWord(words).word, 'ship');
+  assert.equal(e._pickWord(words).word, 'chip');
+  assert.equal(p.soundPriority('o'), 0);
+  assert.equal(p.soundPriority('p'), 0);
+  p.recordSoundPractice('sh', true);
+  assert.equal(p.soundPriority('sh'), 1);
+  assert.equal(Object.keys(p.getPhonemeStats()).length, 0);
+  e._pool = [words[1],words[0]];
+  assert.equal(e._pickWord(words).word, 'chip');
+  assert.equal(e._practiceKey(PHONICS_DATA.getStage(16).words[0], 'vowel-pattern'), 'long_a');
+});

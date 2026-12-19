@@ -1202,7 +1202,7 @@ class SlashGame {
     const stars = this._previewStage ? 0 : this.progress.getStars(stage.id);
     set('campaignMeta', won
       ? (this._previewStage ? 'Preview complete. No progress or rewards saved.'
-        : [stars ? `${stars} of 3 stars` : '', earned ? `+${earned} rice` : ''].filter(Boolean).join(' · '))
+        : [stars ? `${stars} of 3 stars` : '', earned ? `+${earned} rice` : '', stage.id % 5 === 1 ? 'Replay for the sky trail!' : ''].filter(Boolean).join(' · '))
       : retry ? 'Your power-up and full hearts are ready.'
         : stage.lessonBlocks ? 'Guardian review: four short parts. Each one tells you what to do.'
           : `Collect sounds to power up against ${stage.bossName}.`);
@@ -1237,7 +1237,7 @@ class SlashGame {
       caption.textContent = won ? 'First try' : 'Tap to hear';
       words.append(caption);
       for (const word of samples) {
-        const hear = button(word, () => this.audio.playWord(word), false, words);
+        const hear = button(word, () => { this.audio.stopSpeech(); this.audio.playWord(word); }, false, words);
         hear.setAttribute('aria-label', `Hear “${word}”`);
         WordPictures.insert(hear, word, WordPictures.fallbackFor(word));
       }
@@ -1757,7 +1757,12 @@ class SlashGame {
     const score = battleScore + runnerScore;
     // A previewed stage is someone else's link, not this player's progress.
     const before = this.progress.getRiceGrains();
+    const firstClear = !this._previewStage && !this.progress.getStage(this.stageId).completedAt;
     if (!this._previewStage) this.progress.completeStage(this.stageId, score);
+    if (firstClear) {
+      const blade = SHOP_ITEMS.swords.find(item => item.clear === this.stageId);
+      if (blade) this._queueAchievementPopup({ emoji:blade.emoji, name:blade.name, desc:'Equip in the shop' });
+    }
 
     const clearSec = !this._stageRetried && this._stageStartedAt
       ? (Date.now() - this._stageStartedAt - (this.battle?.firstSoundDemoMs || 0)) / 1000 : null;
@@ -3223,7 +3228,7 @@ class SlashGame {
     UI.chip(ctx, `${this.progress.getRiceGrains()} rice`, 12, 12);
     // Tabs
     const tabs = ['swords','hats','companions','powerups'];
-    const tabLabels = { swords:'⚔️ Swords', hats:'🎩 Hats', companions:'🐾 Pals', powerups:'💊 Power' };
+    const tabLabels = { swords:'⚔️ Swords', hats:'🎩 Gear', companions:'🐾 Pals', powerups:'💊 Power' };
     const tabW = W / tabs.length;
     this._shopTabRects = [];
     tabs.forEach((tab, i) => {
@@ -3295,6 +3300,7 @@ class SlashGame {
       if (isEquip) { btnLabel = '✓ ON'; btnCol = '#FFD700'; }
       else if (item.consumable && owned && pcount > 0) { btnLabel = 'BUY MORE'; btnCol = '#FF80FF'; }
       else if (owned) { btnLabel = 'EQUIP'; btnCol = '#00CCFF'; }
+      else if (item.clear || item.trails) { btnLabel = 'LOCKED'; btnCol = '#bea788'; }
       else if (item.price === 0) { btnLabel = 'FREE'; btnCol = '#00FF88'; }
       else { btnLabel = `🌾 ${item.price}`; btnCol = this.progress.canAfford(item.price) ? '#FF6B35' : '#555'; }
       ctx.fillStyle = btnCol + '33'; ctx.strokeStyle = btnCol; ctx.lineWidth = 1.5;
@@ -3322,6 +3328,10 @@ class SlashGame {
         const equipped = this.progress.getEquipped();
         const isEquip = Object.values(equipped).includes(item.id);
         if (isEquip) return; // already on
+        if (!owned && (item.clear || item.trails)) {
+          this._queueAchievementPopup({ emoji:item.emoji, name:item.name, desc:item.desc });
+          return;
+        }
         if (owned && !item.consumable) {
           // Equip
           const cat = SHOP_ITEMS.swords.find(i=>i.id===item.id) ? 'sword' :

@@ -140,3 +140,39 @@ test('completion waits for the decoded final pickup and respects a stage change'
   await next;
   assert.deepEqual(said, ['cake']);
 });
+
+test('the UK pack covers all learning modes, including position-specific syllables', () => {
+  const dir = 'assets/audio/uk/';
+  const index = JSON.parse(readFileSync(dir + 'index.json'));
+  const expected = new Set();
+  for (const w of [...PHONICS_DATA.stageList.flatMap(s => s.words), ...PHONICS_DATA.getEndlessWords(Infinity),
+    ...PHONICS_DATA.dailySets.flatMap(s => s.wordObjs)]) {
+    expected.add('word_' + w.word);
+    if (w.chunkWord) w.phonemes.forEach((part, i) =>
+      expected.add(w.compound ? 'word_' + part : 'beat_' + w.word + '-' + (i + 1)));
+  }
+  assert.deepEqual(new Set(Object.keys(index)), expected);
+  const end = {};
+  for (const [key, [bank, offset, length]] of Object.entries(index)) {
+    assert.equal(offset, end[bank] || 0, key);
+    assert.ok(length > 0);
+    end[bank] = offset + length;
+  }
+  for (const [bank, size] of Object.entries(end)) assert.equal(readFileSync(dir + 'voice-' + bank + '.bin').length, size);
+  assert.notDeepEqual(index['beat_banana-2'], index['beat_banana-3']);
+});
+
+test('recorded syllables and the complete word play sequentially, including repeated spellings', () => {
+  const a = Object.create(AudioManager.prototype);
+  a.ctx = { currentTime: 1 };
+  a.buffers = {};
+  const played = [];
+  a._playBuffer = (key, volume, at) => { played.push([key, at]); return true; };
+  const banana = PHONICS_DATA.getStage(28).words.find(w => w.word === 'banana');
+  const keys = ['beat_banana-1','beat_banana-2','beat_banana-3','word_banana'];
+  keys.forEach(key => { a.buffers[key] = { duration: .44 }; });
+  banana.phonemes.forEach((_, i) => a.playPart(banana, i));
+  a.playWord('banana');
+  assert.deepEqual(played.map(([key]) => key), keys);
+  assert.ok(played.every(([, at], i) => !i || at - played[i - 1][1] > .44));
+});

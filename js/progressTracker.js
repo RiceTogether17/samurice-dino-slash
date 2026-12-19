@@ -10,6 +10,8 @@
 // ── SHOP CATALOG ─────────────────────────────────────────────
 const SHOP_ITEMS = {
   swords: [
+    { id:'sword-jade', name:'Jade Moon', emoji:'🌙', desc:'Clear World 2', clear:10, colour:'#48f4cf' },
+    { id:'sword-solar', name:'Sunburst', emoji:'🌅', desc:'Clear World 6', clear:30, colour:'#ff8b38' },
     { id:'sword-basic',   name:'Rice Stalk',    price:0,    emoji:'🌾', desc:'For looks only' },
     { id:'sword-golden',  name:'Golden Grain',  price:300,  emoji:'⚔️', desc:'For looks only' },
     { id:'sword-fire',    name:'Flame Fang',    price:600,  emoji:'🔥', desc:'For looks only' },
@@ -18,6 +20,8 @@ const SHOP_ITEMS = {
     { id:'sword-rainbow', name:'Rainbow Blade', price:1500, emoji:'🌈', desc:'For looks only' },
   ],
   hats: [
+    { id:'hat-sakura', name:'Petal Cape', emoji:'🌸', desc:'Win 1 sky trail', trails:1, colour:'#ff89b4' },
+    { id:'hat-night', name:'Night Cape', emoji:'🌌', desc:'Win 3 sky trails', trails:3, colour:'#837aff' },
     { id:'hat-none',      name:'No Hat',        price:0,    emoji:'😐', desc:'Classic samurai look' },
     { id:'hat-ninja',     name:'Ninja Wrap',    price:200,  emoji:'🥷', desc:'Stealthy rice ninja' },
     { id:'hat-crown',     name:'Rice Crown',    price:500,  emoji:'👑', desc:'Royally riced out' },
@@ -79,6 +83,36 @@ const RECORD_BOOK_SIZE = 10;
 // ─────────────────────────────────────────────────────────────
 // PROGRESS TRACKER CLASS
 // ─────────────────────────────────────────────────────────────
+// Keep cosmetics behind the character so they never cover the face or note.
+window.TrailGear = {
+  blade(gear) {
+    return SHOP_ITEMS.swords.find(i => i.id === gear?.sword)?.colour;
+  },
+  cape(ctx, gear, x, feet, size, facing, age) {
+    const colour = SHOP_ITEMS.hats.find(i => i.id === gear?.hat)?.colour;
+    if (!colour) return;
+    const wave = window.REDUCED_MOTION ? 0 : .08 * Math.sin(age * .14);
+    ctx.save();
+    ctx.translate(x, feet);
+    ctx.scale(size * facing, size);
+    ctx.fillStyle = colour;
+    ctx.strokeStyle = '#3f2739';
+    ctx.lineWidth = .035;
+    ctx.beginPath();
+    ctx.moveTo(-.18, -.61);
+    ctx.bezierCurveTo(-.52, -.6, -.62, -.25 + wave, -1.02, -.38 + wave);
+    ctx.lineTo(-.89, -.21 + wave);
+    ctx.lineTo(-.99, -.13 + wave);
+    ctx.quadraticCurveTo(-.61, .02, -.2, -.2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff4ba';
+    ctx.beginPath();
+    ctx.arc(-.68, -.26 + wave * .6, .05, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+};
+
 class ProgressTracker {
   constructor() {
     this._key = 'samurice_progress_v3';
@@ -259,7 +293,32 @@ class ProgressTracker {
 
   // ── Shop ─────────────────────────────────────────────────────
   canAfford(price)  { return this.getRiceGrains() >= price; }
-  ownsItem(itemId)  { return this.data.ownedItems.includes(itemId); }
+  ownsItem(itemId) {
+    const item = SHOP_ITEMS.swords.find(i => i.id === itemId) || SHOP_ITEMS.hats.find(i => i.id === itemId);
+    if (item?.clear) return !!this.getStage(item.clear).completedAt;
+    if (item?.trails) return Object.keys(this.data.skyTrails || {}).length >= item.trails;
+    return this.data.ownedItems.includes(itemId);
+  }
+
+  recordSkyTrail(id) {
+    if (!this.getStage(id).completedAt || id % 5 !== 1) return false;
+    this.data.skyTrails ||= {};
+    if (this.data.skyTrails[id]) return false;
+    this.data.skyTrails[id] = true;
+    this._save();
+    return true;
+  }
+
+  // This practice signal is separate from the parent-facing attainment data.
+  recordSoundPractice(key, correct) {
+    if (!key) return;
+    const scores = this.data.soundPractice ||= {};
+    scores[key] = Math.min(5, Math.max(0, (scores[key] || 0) + (correct ? -1 : 2)));
+    this._save();
+  }
+
+  soundPriority(key) { return this.data.soundPractice?.[key] || 0; }
+
 
   buyItem(itemId) {
     const allItems = [
@@ -267,7 +326,7 @@ class ProgressTracker {
       ...SHOP_ITEMS.companions, ...SHOP_ITEMS.powerups,
     ];
     const item = allItems.find(i => i.id === itemId);
-    if (!item) return false;
+    if (!item || item.clear || item.trails) return false;
     if (item.consumable) {
       if (!this.spendRiceGrains(item.price)) return false;
       this.data.inventoryPowerups[itemId] = (this.data.inventoryPowerups[itemId] || 0) + 1;
