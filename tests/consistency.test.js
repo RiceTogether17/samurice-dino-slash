@@ -318,3 +318,24 @@ test('campaign braking improves stopping distance without retuning the jump arc'
   assert.equal(one.vy, two.vy);
   assert.equal(one.vx, two.vx);
 });
+
+test('late runner pickups speak each sight word once and never read syllable fragments', () => {
+  const { RunnerEngine, makeSoundGateQuestion } = load(null);
+  for (const [id, name, expected] of [
+    [21, 'said', ['said']], [26, 'tiger', ['tiger']], [27, 'cupcake', ['cup','cake','cupcake']],
+    [28, 'banana', ['banana']], [29, 'crash', ['c','r','a','sh','crash']], [30, 'cake', ['c','long_a','k','cake']],
+  ]) {
+    const e = new RunnerEngine(canvas, stage(id), {}, null, 390, 844, {}, null);
+    const heard = [];
+    e.audio = { sfxCoin: noop, playWord: w => heard.push(w), playPickupPhoneme: s => heard.push(s) };
+    const wordId = e.stage.words.findIndex(w => w.word === name);
+    for (const tile of PHONICS_DATA.getRunnerCoinTiles(e.stage.words[wordId])) {
+      e._onCoinCollect({ ...tile, wordId, word: name, sx: 100, worldY: 300 });
+    }
+    assert.deepEqual(heard, expected, name);
+  }
+  const gate = makeSoundGateQuestion(stage(30), PHONICS_DATA);
+  const target = stage(30).words.find(w => w.word === gate.target);
+  assert.ok(target.chunkWord && !target.compound);
+  assert.equal(gate.labels[gate.correct], target.phonemes.length + ' syllables');
+});

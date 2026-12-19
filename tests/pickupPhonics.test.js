@@ -66,3 +66,77 @@ test('cold sound pickups wait for decode, play recorded components in order, and
   await miss;
   assert.equal(played.length, 4, 'silence is preferable to the wrong letter name');
 });
+
+test('mixed boss vocabulary never changes the sound units of an expert blend', () => {
+  for (const id of [29, 30]) {
+    const words = PHONICS_DATA.getStage(id).words;
+    const sounds = name => Array.from(PHONICS_DATA.soundsOf(words.find(w => w.word === name)));
+    assert.deepEqual(sounds('crash'), ['c','r','a','sh']);
+    assert.deepEqual(sounds('blend'), ['b','l','e','n','d']);
+    assert.deepEqual(words.filter(w => w.chunkWord && ['cake','frog','jump','light','the','crash','blend'].includes(w.word)).length, 0);
+  }
+  const boss = PHONICS_DATA.getStage(30).words;
+  assert.ok(boss.find(w => w.word === 'robot').chunkWord);
+  assert.ok(boss.find(w => w.word === 'cupcake').compound);
+});
+
+test('daily and endless words resolve to the intended recordings or whole words', () => {
+  const words = [...PHONICS_DATA.getEndlessWords(3000), ...PHONICS_DATA.dailySets.flatMap(s => s.wordObjs)];
+  for (const w of words) {
+    if (w.sight || w.chunkWord) continue;
+    for (const key of clips(...PHONICS_DATA.soundsOf(w))) {
+      assert.ok(samples.has('phonemes/' + key + '.mp3'), w.word + ' → ' + key);
+    }
+  }
+  for (const [name, expected] of Object.entries({
+    rice: ['r','long_i','s'], nose: ['n','long_o','z'], fuse: ['f','long_u','z'],
+    shout: ['sh','ow','t'], what: ['w','o','t'], rose: ['r','long_o','z'], cake: ['c','long_a','k'],
+  })) {
+    for (const w of words.filter(x => x.word === name)) assert.deepEqual(clips(...PHONICS_DATA.soundsOf(w)), expected);
+  }
+  const { EndlessBattleEngine } = loadScript('js/endlessBattle.js', { capture: ['EndlessBattleEngine'], PHONICS_DATA });
+  const heard = [];
+  const audio = { playPhoneme: p => heard.push(p), sfxCoin: () => heard.push('beat') };
+  for (const name of ['said', 'come', 'have', 'banana', 'tiger', 'cake']) {
+    const word = words.find(w => w.word === name);
+    EndlessBattleEngine.prototype._hearTile.call({ audio, word }, 1);
+  }
+  assert.deepEqual(heard, ['beat','beat','beat','beat','beat','long_a']);
+});
+
+test('examples model natural words then count syllables or say real compound parts', () => {
+  const { AudioManager: Manager } = loadScript('js/audioManager.js', {
+    capture: ['AudioManager'], setTimeout: fn => fn(),
+  });
+  const heard = [];
+  const a = Object.assign(Object.create(Manager.prototype), {
+    _speak(word, rate, pitch, end) { heard.push(word); end(); },
+    playWord(word) { heard.push(word); }, _tone() { heard.push('beat'); },
+  });
+  for (const id of [26, 27, 28]) a.playChunkExample(PHONICS_DATA.getStage(id).words[0], () => true);
+  assert.deepEqual(heard, ['robot','beat','beat','cupcake','cup','cake','volcano','beat','beat','beat']);
+});
+
+test('completion waits for the decoded final pickup and respects a stage change', async () => {
+  const waits = [], said = [];
+  const { AudioManager: Manager } = loadScript('js/audioManager.js', {
+    capture: ['AudioManager'], setTimeout: (fn, ms) => waits.push({ fn, ms }),
+  });
+  const a = Object.assign(Object.create(Manager.prototype), {
+    ctx: { currentTime: 1 }, playWord: w => said.push(w),
+    _pickupPhonemes: Promise.resolve().then(() => { a._pickupPhonemeAt = 1.5; }),
+  });
+  let active = true;
+  const run = a.playAfterPickups('cake', () => active);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(waits[0].ms, 500);
+  assert.deepEqual(said, []);
+  waits[0].fn();
+  await run;
+  const next = a.playAfterPickups('rose', () => active);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  active = false;
+  waits[1].fn();
+  await next;
+  assert.deepEqual(said, ['cake']);
+});

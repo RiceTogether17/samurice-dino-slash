@@ -403,6 +403,28 @@ class AudioManager {
     return this._pickupPhonemes;
   }
 
+  // Wait for the last coin to decode and its scheduled recording to end.
+  async playAfterPickups(word, current) {
+    await this._pickupPhonemes;
+    if (!current() || this.muted) return;
+    const remaining = (this._pickupPhonemeAt || 0) - (this.ctx?.currentTime || 0);
+    if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining * 1000));
+    if (current() && !this.muted) this.playWord(word);
+  }
+
+  // No syllable recordings are shipped. Model natural stress in the
+  // whole word, then mark each printed syllable with one audible beat.
+  playChunkExample(word, current) {
+    this.stopSpeech();
+    this._speak(word.word, 0.75, 1, () => {
+      word.phonemes.forEach((part, i) => setTimeout(() => {
+        if (!current() || this.muted) return;
+        if (word.compound) this.playWord(part);
+        else this._tone(660, 'sine', 0.12, 0.3);
+      }, 180 + i * 530));
+    });
+  }
+
   // ── PUBLIC: Play a full word ─────────────────────────────────
   playWord(word) {
     if (this.muted) return;

@@ -2383,7 +2383,10 @@ function generateRunnerLevel(stageData, canvasH, sprites) {
 // ─────────────────────────────────────────────────────────────
 // The same stage skill is practised once more without awarding mastery.
 function makeSoundGateQuestion(stage, data) {
-  const words = stage.words, skill = stage.activities?.[0];
+  const skill = stage.activities?.[0];
+  const words = skill === 'syllable-split' ? stage.words.filter(w => w.chunkWord && !w.compound)
+    : skill === 'compound-split' ? stage.words.filter(w => w.compound)
+      : skill === 'sight-word' ? stage.words.filter(w => w.sight) : stage.words;
   if (!words?.length) return null;
   const ordered = words.slice(stage.id % words.length).concat(words.slice(0, stage.id % words.length));
   const display = text => String(text).replaceAll('_', '-');
@@ -3625,10 +3628,15 @@ class RunnerEngine {
   // ── Coin collection logic ────────────────────────────────────
   _onCoinCollect(coin) {
     if (this.audio) this.audio.sfxCoin();
-    if (coin.sight) this.audio?.playWord(coin.word);
-    else if (coin.chunk) this.audio?.playWord(coin.phoneme);
-    else if (this.audio?.playPickupPhoneme) this.audio.playPickupPhoneme(coin.sound || coin.phoneme);
-    else this.audio?.playPhoneme(coin.sound || coin.phoneme);
+    // Sight words are spoken once by completion. The coin chime marks
+    // a syllable beat. Only genuine compound parts are independent words.
+    const word = this.stage.words[coin.wordId];
+    if (word.compound) this.audio?.playWord(coin.phoneme);
+    else if (!word.sight && !word.chunkWord) {
+      const sound = coin.sound || coin.phoneme;
+      if (this.audio?.playPickupPhoneme) this.audio.playPickupPhoneme(sound);
+      else this.audio?.playPhoneme(sound);
+    }
     this.collectedPhonemes.push({ phoneme: coin.phoneme, wordId: coin.wordId, phIdx: coin.phIdx });
     this.collectedCoinIds.add(`${coin.wordId}-${coin.phIdx}`);
 
@@ -3654,7 +3662,9 @@ class RunnerEngine {
       // Words reward protection, never a surprise change in jump reach.
       this.player.shieldActive = true;
       this.audio?.sfxBoost?.();
-      this.audio?.playWord?.(word.word);
+      if (this.audio?.playAfterPickups && !word.chunkWord && !word.sight) {
+        this.audio.playAfterPickups(word.word, () => !this.done && !this._paused);
+      } else this.audio?.playWord?.(word.word);
       // Big particle burst
       for (let i = 0; i < 6; i++) {
         this.particles.push(new RunnerParticle(
@@ -6299,9 +6309,8 @@ Object.assign(RunnerEngine.prototype, {
     if (!gate || !this.audio || this._paused) return;
     const seq = ++this._gateAudioSeq;
     if (gate.sounds.length) {
-      gate.sounds.forEach((sound, i) => setTimeout(() => {
-        if (this._gateAudioSeq === seq && !this.done && !this._paused) this.audio.playPhoneme?.(sound);
-      }, i * 460));
+      this.audio.playBlendSequence?.(gate.sounds, null,
+        () => this._gateAudioSeq === seq && !this.done && !this._paused);
     } else this.audio.speak?.(gate.voice);
   },
   _gatePlace(center) {

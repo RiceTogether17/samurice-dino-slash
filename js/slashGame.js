@@ -1269,6 +1269,7 @@ class SlashGame {
         const current = () => card.open && this.state === 'stage-brief'
           && this.stageId === stage.id && id === playId && model.contains(caption);
         if (task === 'blend') this.audio.playBlendSequence(sounds, demo.word, current);
+        else if (chunks) this.audio.playChunkExample(demo, current);
         else if (task === 'rhyme') this.audio.speak(line);
         else if (task === 'sight-word') this.audio.playWord(demo.word);
         else {
@@ -1278,10 +1279,6 @@ class SlashGame {
             if (task === 'segment-it') this.audio.playBlendSequence(sounds, null, current);
             else if (task === 'vowel-pattern') {
               this.audio.playPhoneme(demo.vowelPattern.sound);
-            } else if (chunks) {
-              demo.phonemes.forEach((chunk, i) => {
-                setTimeout(() => { if (current()) this.audio.playWord(chunk); }, i * 530);
-              });
             } else this.audio.playPhoneme(sounds[pos]);
           }, 640);
         }
