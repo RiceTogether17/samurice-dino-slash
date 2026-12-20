@@ -317,6 +317,7 @@
      Canvas = all game rendering (title, runner, menus, etc.)
      #battleOverlay = interactive phoneme tiles (HTML, for touch)
 ═══════════════════════════════════════════════════════════════ -->
+<div id="fullscreenHint" class="fullscreen-hint" role="status" aria-atomic="true"></div>
 <div id="slashScreen" class="screen">
     <div id="slashWrapper">
         <!-- Main game canvas -->
@@ -626,15 +627,30 @@ document.addEventListener('DOMContentLoaded', function() {
     _updateRewardsDot();
     _closeRewards();
   });
-  document.getElementById('slashFsBtn')?.addEventListener('click', () => Input.toggleFullscreen());
+  document.getElementById('slashFsBtn')?.addEventListener('click', _toggleGameFullscreen);
   document.getElementById('slashPauseBtn')?.addEventListener('click', () => _slashPause());
   // Flappy game controls
   document.getElementById('flappyBackBtn')?.addEventListener('click', () => {
     exitFlappy();
     if (window._engagementEngine) window._engagementEngine.refresh();
   });
-  document.getElementById('flappyFsBtn')?.addEventListener('click', () => Input.toggleFullscreen());
+  document.getElementById('flappyFsBtn')?.addEventListener('click', _toggleGameFullscreen);
 });
+
+let _fullscreenHintTimer;
+function _toggleGameFullscreen() {
+  const hint = document.getElementById('fullscreenHint');
+  clearTimeout(_fullscreenHintTimer);
+  hint.textContent = '';
+  Input.toggleFullscreen(() => {
+    const installed = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+    const phone = /iPhone|iPod/.test(navigator.userAgent);
+    hint.textContent = installed ? 'You’re already playing as a Home Screen app.'
+      : phone ? 'To hide Safari’s toolbar: Share → Add to Home Screen → Open as Web App.'
+        : 'Fullscreen isn’t available in this browser.';
+    _fullscreenHintTimer = setTimeout(() => { hint.textContent = ''; }, 8500);
+  });
+}
 
 function _syncFsIcons() {
   const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);

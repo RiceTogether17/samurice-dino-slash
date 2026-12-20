@@ -545,6 +545,23 @@ body {
 .slash-fs-btn:active   { transform: scale(0.9); }
 .slash-fs-btn:hover    { background: rgba(255,215,0,0.3); border: 1px solid rgba(255,215,0,0.5); }
 
+.fullscreen-hint {
+    position: fixed;
+    z-index: 10000;
+    inset: max(60px, calc(env(safe-area-inset-top) + 54px))
+        max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+    width: fit-content;
+    margin-inline: auto;
+    padding: 9px 13px;
+    border-radius: 9px;
+    color: #fff;
+    background: #172638;
+    font: 600 14px/1.35 system-ui, sans-serif;
+    text-align: center;
+    pointer-events: none;
+}
+.fullscreen-hint:empty { padding: 0; }
+
 /* ── Flappy screen fullscreen button ─────────────────────── */
 .fd-fs {
     top: 10px;
