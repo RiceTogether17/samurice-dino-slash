@@ -379,3 +379,39 @@ test('all six sky trails can be cleared using normal jumps and survive a resize'
     assert.equal(turned.player._standingOn.skyStep, 2);
   }
 });
+
+test('Daily practice waits in relaxed mode and extends the clock without changing Endless', () => {
+  for (const relaxed of [true, false]) {
+    const { EndlessBattleEngine } = loadScript('js/endlessBattle.js', {
+      capture: ['EndlessBattleEngine'], PHONICS_DATA, Settings: { relaxed: () => relaxed },
+      document: { addEventListener: noop },
+    });
+    class Battle extends EndlessBattleEngine {
+      _buildOverlay() {}
+      _showResult() { this._state = 'result'; }
+    }
+    const make = daily => new Battle(canvas, {}, { word: 'hope', phonemes: ['h','o','pe'] },
+      {}, null, 390, 844, noop, false, 0, daily);
+    const daily = make(true), endless = make(false);
+    assert.deepEqual([...daily._labels], ['h','o_e','p']);
+    endless.update(4.6);
+    assert.equal(endless._result, 'timeout');
+    daily.update(17.9);
+    assert.equal(daily._state, 'blend');
+    daily.update(100);
+    assert.equal(daily._result, relaxed ? null : 'timeout');
+  }
+});
+
+test('portrait camera shows more trail without rescaling controls or altering the jump', () => {
+  const { RunnerEngine } = load(null);
+  const phone = new RunnerEngine(canvas, stage(2), {}, null, 390, 844, {}, null);
+  const wide = new RunnerEngine(canvas, stage(2), {}, null, 1200, 844, {}, null);
+  assert.ok(phone._viewWidth > 1.4 * phone.W);
+  assert.equal(wide._viewWidth, 1200);
+  assert.equal(phone.W, 390);
+  assert.equal(phone.player.h, wide.player.h);
+  phone.player.jump();
+  wide.player.jump();
+  assert.equal(phone.player.vy, wide.player.vy);
+});

@@ -86,16 +86,11 @@
       this._rikuShake = 0;
       this._flash = 0;
       this._slashFx = [];
-      this._floaters = [];
       this._shards = [];
       this._banner = null;
       this._specialFx = 0;
       this._nextRoundAt = 0;
-      // Impact feedback. A hit used to be a 14-frame wobble and a small
-      // number that faded before you could read it — you could lose health
-      // without ever seeing why. Every hit now stops the world for a moment,
-      // flashes the sprite, knocks it back, and leaves a number up long
-      // enough to read.
+      // Brief hit-stop and knock-back keep the impact visible without numbers.
       this._freeze = 0;          // hit-stop frames
       this._bossFlash = 0;
       this._rikuFlash = 0;
@@ -237,7 +232,10 @@
       this._readyBtn.addEventListener('click', () => {
         if (this._dismissPrimer(true)) this.canvas.focus?.({ preventScroll: true });
       });
-      this._hearBtn.addEventListener('click', () => this._speakTarget());
+      this._hearBtn.addEventListener('click', () => {
+        if (this._round) this._round.replayed = true;
+        this._speakTarget();
+      });
       this._hintBtn.addEventListener('click', () => this._useHint());
       this._jumpBtn = this.overlay.querySelector('.cb-jump');
       this._primerHear = this.overlay.querySelector('.cb-primer-hear');
@@ -334,6 +332,88 @@
       });
       hear.focus({ preventScroll: true });
       speak();
+    }
+
+    // Rehearse on a separate example. These controls never call _apply,
+    // so a child can try as often as needed without spending a heart.
+    _showPractice(intro) {
+      if (!this.overlay) return;
+      const examples = {
+        first: ['Sun. Tap the first sound.', ['s','u','n'], [0]],
+        last: ['Cat. Tap the last sound.', ['c','a','t'], [2]],
+        middle: ['Pig. Tap the middle sound.', ['p','i','g'], [1]],
+        'letter-sound': ['Tap the letter for the first sound in moon.', ['s','m'], [1]],
+        rhyme: ['Which word rhymes with cat?', ['dog','hat'], [1]],
+        'oral-blend': ['Sun. Tap the sounds in order.', ['n','s','u'], [1,2,0]],
+        blend: ['Tap each sound in sun, then say the word.', ['s','u','n'], [0,1,2]],
+        'segment-it': ['Ship. Tap both gaps between the sounds.', ['sh','│','i','│','p'], [1,3]],
+        'compound-split': ['Sunset. Tap between the two little words.', ['sun','│','set'], [1]],
+        'syllable-split': ['Rabbit. Tap between the two beats.', ['rab','│','bit'], [1]],
+        'sight-word': ['Find the whole word said.', ['sand','said'], [1]],
+        'vowel-pattern': ['Hope. Tap the letters for long O.', ['o','o_e'], [1]],
+      };
+      const example = examples[this._round.skill];
+      if (!example) return;
+      const [line, labels, steps] = example;
+      const demo = document.createElement('section');
+      demo.className = 'cb-demo cb-practice';
+      demo.setAttribute('aria-label', 'Practise with Giri');
+      demo.innerHTML = `<div class="cb-demo-art"><img src="assets/sprites/giri.webp" alt="Giri"><strong></strong></div>
+        <p class="cb-demo-title" role="status"></p>
+        <div class="cb-demo-choices"></div>
+        <div class="cb-demo-actions"><button type="button" class="cb-btn">Hear Giri</button>
+        <button type="button" class="cb-btn cb-demo-next">Start this part</button></div>`;
+      demo.querySelector('strong').textContent = this._lessonIntro ? intro : 'Try with Giri';
+      const title = demo.querySelector('p');
+      const choices = demo.querySelector('.cb-demo-choices');
+      const [hear, start] = demo.querySelectorAll('button');
+      title.textContent = line;
+      let next = 0;
+      const live = () => !this._paused && !this._destroyed && this._demo === demo;
+      const speak = () => { if (live()) this.audio?.speakCue?.(title.textContent); };
+      const split = labels.includes('│');
+      labels.forEach((label, index) => {
+        const active = !split || label === '│';
+        const tile = document.createElement(active ? 'button' : 'span');
+        tile.className = 'cb-demo-tile';
+        tile.textContent = label;
+        choices.append(tile);
+        if (!active) return;
+        tile.type = 'button';
+        if (split) tile.setAttribute('aria-label', 'Cut after ' + labels[index - 1]);
+        tile.onclick = () => {
+          if (!live()) return;
+          if (index !== steps[next]) {
+            title.textContent = 'Try the glowing tile.';
+            speak();
+            return;
+          }
+          this.audio?.stopSpeech?.();
+          tile.disabled = true;
+          delete tile.dataset.demoCue;
+          const sound = this._round.skill === 'vowel-pattern' ? 'long_o' : label;
+          const spokenTile = !split && (sound.length === 1 || sound === 'long_o');
+          if (spokenTile) this.audio?.playPhoneme?.(sound);
+          else this.audio?.sfxCoin?.();
+          if (++next < steps.length) {
+            title.textContent = line;
+            choices.children[steps[next]].dataset.demoCue = '';
+          } else {
+            choices.querySelectorAll('button').forEach(b => { b.disabled = true; });
+            title.textContent = 'Well done! Tap Start this part.';
+            start.focus({ preventScroll: true });
+            setTimeout(speak, spokenTile ? 600 : 0);
+          }
+        };
+      });
+      choices.children[steps[0]].dataset.demoCue = '';
+      hear.onclick = speak;
+      start.onclick = () => { if (live() && this._dismissPrimer(true)) this.canvas.focus?.({ preventScroll: true }); };
+      this.overlay.dataset.firstSoundDemo = '';
+      this.overlay.append(demo);
+      this._demo = demo;
+      this._practiceStart = Date.now();
+      this._primerLine = this._lessonIntro ? intro + ' ' + line : line;
     }
 
     _bindInput() {
@@ -497,7 +577,8 @@
       this._attemptInRound = 0;
 
       const newLesson = lesson && lesson.index !== this._lessonIndex;
-      if (newLesson || !this._seenPatterns.has(this._pattern.id)) {
+      const teach = !this._pool && !this._firstSoundPilot && !this._seenPatterns.has('try-' + this._round.skill);
+      if (newLesson || teach || !this._seenPatterns.has(this._pattern.id)) {
         this.state = 'primer';
         this._primerAge = 0;
         this._lessonIntro = !!newLesson;
@@ -513,20 +594,30 @@
               : this._pattern.howTo;
         const intro = newLesson ? `Part ${lesson.index + 1} of ${this._lessonBlocks.length}. ${lesson.title}. Get ${lesson.rounds} right.` : move;
         this._primerLine = newLesson ? `${intro} ${move}` : move;
+        if (teach) this._showPractice(intro);
         this._say(intro, 'neutral', 9000);
         this.audio?.speakCue?.(this._primerLine);
         return;
       }
       this.state = 'duel';
-      this._say(this._pattern.instruction(this._round), 'neutral', 2600);
       this._updateWordAudio();
       this._cueTarget(320);
     }
 
     _cueTarget(delay) {
       const round = this._round;
+      const pilot = this._firstSoundPilot && round.skill === 'first';
+      const text = pilot ? `${round.word.word}. What sound comes first in ${round.word.word}?`
+        : this._pattern.instruction(round);
+      this._say(text, 'neutral', 4600);
+      const attempts = this._attempts;
+      const live = () => !this._destroyed && !this._paused && this._round === round && this.state === 'duel'
+        && this._attempts === attempts && !round.hintUsed && !round.choicePreviewed && !round.replayed;
       setTimeout(() => {
-        if (this._round === round && this.state === 'duel' && !round.printBlend && !round.choicePreviewed) this._speakTarget();
+        if (!live()) return;
+        const target = () => { if (live() && !round.printBlend) this._speakTarget(); };
+        if (pilot || !this.audio?.speakCue) target();
+        else this.audio.speakCue(text, target);
       }, delay);
     }
 
@@ -587,6 +678,13 @@
 
     _dismissPrimer(explicit = false) {
       if (this.state !== 'primer' || this._paused || (!explicit && this._primerAge < 20)) return false;
+      if (this._demo) {
+        this._markPatternSeen('try-' + this._round.skill);
+        this.practiceMs = (this.practiceMs || 0) + Date.now() - this._practiceStart;
+        this._demo.remove();
+        this._demo = null;
+        delete this.overlay.dataset.firstSoundDemo;
+      }
       this._markPatternSeen(this._pattern.id);
       this.state = 'duel';
       this._lessonIntro = false;
@@ -595,7 +693,6 @@
       this.audio?.stopSpeech?.();
       if (this._hintBtn) this._hintBtn.hidden = false;
       if (this._hearBtn) this._hearBtn.hidden = false;
-      this._say(this._pattern.instruction(this._round), 'neutral', 2600);
       this._updateWordAudio();
       this._cueTarget(200);
       return true;
@@ -699,18 +796,6 @@
       if (!opts.storm) this._flash = Math.max(this._flash, 0.18 + weight * 0.35);
 
       const spot = who === 'boss' ? L.boss : L.riku;
-      this._floaters.push({
-        text: `-${amount}`,
-        x: spot.x + (who === 'boss' ? -10 : 10),
-        y: spot.y - spot.size * 0.72,
-        vx: (Math.random() - 0.5) * 1.2,
-        vy: -2.4 - weight,
-        age: 0,
-        // Long enough to actually read: about a second and a half.
-        life: 92,
-        tone: who === 'boss' ? 'dmg' : 'hurt',
-        crit: !!opts.crit,
-      });
       if (!opts.storm && !root.REDUCED_MOTION) this._burst({ x: spot.x, y: spot.y - spot.size * 0.5 });
     }
 
@@ -804,7 +889,6 @@
         phonemes: word.phonemes || [],
         word: word.word,
       });
-      this._say(reply.text, reply.stage === 'coach' ? 'coach' : 'reteach', 4200);
       const nudge = {
         first: 'Listen to the start of the word.',
         last: 'Listen to the end of the word.',
@@ -818,10 +902,8 @@
         'syllable-split': 'Say the word. Listen for its beats.',
         'compound-split': 'Listen for the two smaller words.',
       };
-      if (!this._pool) {
-        this.audio?.speakCue?.(reply.stage === 'reteach' ? 'Watch the answer.'
-          : nudge[skill] || 'Try once more.');
-      }
+      const cue = reply.stage === 'reteach' ? 'Watch the answer.' : nudge[skill] || 'Try once more.';
+      this._say(cue, reply.stage === 'coach' ? 'coach' : 'reteach', 4200);
 
       if (reply.stage === 'reteach') {
         // The second miss costs health and ends the round with the answer
@@ -868,7 +950,6 @@
       if (clean) {
         const was = this._charge;
         this._charge = Math.min(this._chargeMax, this._charge + 1);
-        this._showBanner('PERFECT!', '#7CFF9B');
         if (was < this._chargeMax && this._charge >= this._chargeMax) {
           this._showBanner('RICE STORM READY — tap Riku!', '#FF7043');
           this.audio?.sfxStarPower?.();
@@ -882,8 +963,7 @@
       // Only a first-attempt answer moves a word up the ladder. Getting it
       // right after being told the answer is worth praise, not promotion.
       this._ladder()?.grade(word.word, clean, { stage: this.stage.id, maxBox: guidedMode ? 2 : undefined });
-      this._say(root.Coach.praise({ skill, word: word.word, phonemes: word.phonemes || [],
-                                    correct: result.expected }), 'praise', 3000);
+      this._say(this._round?.printBlend ? word.word : 'Well done!', 'praise', 900);
       this._endRound(true);
     }
 
@@ -897,14 +977,13 @@
     _startGuardianWave() {
       this.state = 'guardian-wave';
       this._wave = { start: this._age, jumpAt: null, finishAt: null };
-      if (this._floaters) this._floaters.length = 0;
       this._banner = null;
       this.cancelPointer();
       if (this._hearBtn) this._hearBtn.hidden = true;
       if (this._hintBtn) this._hintBtn.hidden = true;
       if (this._jumpBtn) { this._jumpBtn.hidden = false; this._jumpBtn.disabled = true; }
-      this._say('Watch the ground. Jump when the wave starts!', 'warn', 4500);
-      this.audio?.speakCue?.('Watch the ground. Jump when the wave starts!');
+      this._say('Get ready to jump!', 'warn', 4500);
+      this.audio?.speakCue?.('Get ready to jump!');
     }
 
     _jumpGuardianWave() {
@@ -924,14 +1003,16 @@
       const age = this._age - w.start;
       if (w.finishAt === null) {
         if (age >= 60 && this._jumpBtn) this._jumpBtn.disabled = false;
-        if (!this.relaxed && age >= 105) {
-          this._hit('riku', 12);
+        if (age >= (this.relaxed ? 168 : 105)) {
+          if (!this.relaxed) this._hit('riku', 12);
+          else if (!root.REDUCED_MOTION) this._rikuKnock = -18;
           w.finishAt = this._age + 30;
           if (this._jumpBtn) this._jumpBtn.disabled = true;
           this._say('Jump when the wave starts.', 'coach', 1600);
           this._checkLose();
         } else if (age === 60) {
-          this._say('Jump!', 'warn', 1600);
+          this._say('Jump!', 'warn', 2000);
+          this.audio?.speakCue?.('Jump!');
         }
         return;
       }
@@ -983,11 +1064,6 @@
       for (let i = this._slashFx.length - 1; i >= 0; i--) {
         if (++this._slashFx[i].age > this._slashFx[i].life) this._slashFx.splice(i, 1);
       }
-      for (let i = this._floaters.length - 1; i >= 0; i--) {
-        const f = this._floaters[i];
-        f.age++; f.y -= 1.1;
-        if (f.age > f.life) this._floaters.splice(i, 1);
-      }
       for (let i = this._shards.length - 1; i >= 0; i--) {
         const p = this._shards[i];
         p.age++; p.x += p.vx; p.y += p.vy; p.vy += 0.28; p.vx *= 0.98;
@@ -1023,7 +1099,10 @@
           else if (this.rikuHp <= 0) this._checkLose();
           else if (this.stage.isBoss && this._lessonBlocks && this._lessonForRound()?.index !== this._lessonIndex
                    && this._lessonForRound()?.index % 2 === 1) this._startGuardianWave();
-          else this._nextRound();
+          else if (!this._pool && !this.stage.isBoss && this.stage.focusedLesson && this._correctBlends && !this._practiceWaveDone) {
+            this._practiceWaveDone = true;
+            this._startGuardianWave();
+          } else this._nextRound();
         }
         return;
       }
@@ -1053,11 +1132,10 @@
         this._pattern.draw(this._round, ctx,
           { ...L, relaxed: this.relaxed, phase: this._bossPhase, age: this._age });
       }
-      if (this.state === 'primer') this._drawPrimer(ctx, L);
+      if (this.state === 'primer' && !this._demo) this._drawPrimer(ctx, L);
       if (this.state === 'boss-defeated') this._drawVictory(ctx, L);
       this._drawShards(ctx);
       this._drawSlashes(ctx);
-      this._drawFloaters(ctx);
       this._drawHud(ctx, L);
       this._drawCharge(ctx, L);
       if (this._banner) this._drawBanner(ctx, L);
@@ -1101,7 +1179,7 @@
       const w = this._wave;
       if (w) {
         const age = this._age - w.start;
-        const travel = w.jumpAt === null ? (this.relaxed ? Math.min(0.38, (age - 60) / 45) : (age - 60) / 45)
+        const travel = w.jumpAt === null ? (age - 60) / (this.relaxed ? 108 : 45)
           : Math.min(1, (this._age - w.jumpAt + 18) / 38);
         const x = L.boss.x + (L.riku.x - L.boss.x - 18) * Math.max(0, Math.min(1, travel));
         ctx.save();
@@ -1502,57 +1580,6 @@
      * faded linearly from frame zero, so the number was already half gone by
      * the time the eye found it.
      */
-    _drawFloaters(ctx) {
-      for (const f of this._floaters) {
-        const t = f.age / f.life;
-        let scale;
-        if (f.age < 6) scale = 0.4 + (f.age / 6) * 1.05;        // punch in
-        else if (f.age < 14) scale = 1.45 - ((f.age - 6) / 8) * 0.45;  // settle
-        else scale = 1.0;
-        const alpha = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;      // hold, then go
-
-        const size = (f.crit ? 40 : 30) * scale;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, alpha);
-        // Keep the number on screen. Fighters stand near the edges, so a
-        // number anchored to one — "CRITICAL" especially — ran off it.
-        ctx.font = `900 ${size}px "Nunito", system-ui`;
-        const half = Math.max(ctx.measureText(f.text).width,
-                              f.crit ? ctx.measureText('CRITICAL').width * 0.42 * 2.4 : 0) / 2;
-        const x = Math.min(Math.max(f.x, half + 10), this.W - half - 10);
-        ctx.translate(x, Math.max(f.y, size * 0.8 + 66));
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        // Heavy outline so a number stays readable over any painted arena.
-        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.lineWidth = size * 0.22;
-        ctx.strokeText(f.text, 0, 0);
-        const grad = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
-        if (f.tone === 'hurt') {
-          grad.addColorStop(0, '#FFB4A8'); grad.addColorStop(1, '#E53935');
-        } else if (f.crit) {
-          grad.addColorStop(0, '#FFF6C2'); grad.addColorStop(1, '#FF8F00');
-        } else {
-          grad.addColorStop(0, '#FFF3C4'); grad.addColorStop(1, '#FFB300');
-        }
-        ctx.fillStyle = grad;
-        ctx.fillText(f.text, 0, 0);
-        if (f.crit && f.age < 40) {
-          ctx.font = `900 ${size * 0.42}px "Nunito", system-ui`;
-          ctx.strokeText('CRITICAL', 0, size * 0.72);
-          ctx.fillStyle = '#FFD54F';
-          ctx.fillText('CRITICAL', 0, size * 0.72);
-        }
-        ctx.restore();
-      }
-    }
-
-    /**
-     * A white-tinted copy of a sprite, cached per source, used for the hit
-     * flash. Re-tinting every frame would mean a full-sprite composite per
-     * hit frame; this pays for it once.
-     */
     /**
      * A flat-coloured copy of a sprite, cached per sprite *and per colour*.
      *
@@ -1620,20 +1647,6 @@
       bar(L.W - marginR - barW, bp, Math.max(0, this._bossHpShown / this.bossMaxHp),
           '#FF7043', '#B71C1C',
           this.stage.bossName || 'Boss', true);
-
-      // Combo meter — the reason to keep a run of correct sounds going.
-      if (this._streak > 1) {
-        // Left-aligned under Riku's health, not centred: the middle of the
-        // screen belongs to whatever status line the active pattern draws.
-        ctx.save();
-        ctx.font = '900 18px "Nunito", system-ui';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#FFD700';
-        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4;
-        const t = `COMBO x${this._streak}`;
-        ctx.strokeText(t, marginL, 84); ctx.fillText(t, marginL, 84);
-        ctx.restore();
-      }
 
       if (this._round && this._pattern && this.state === 'duel') {
         ctx.save();
@@ -1847,6 +1860,9 @@
 
     // ── Messaging ────────────────────────────────────────────
     _say(text, tone = 'neutral', ms = 2500) {
+      if (['coach', 'reteach', 'hint'].includes(tone) || (tone === 'praise' && !this._round?.printBlend)) {
+        this.audio?.speakCue?.(text);
+      }
       this._feedback = { text, tone, until: this._age + Math.round(ms / 16.7) };
       if (this._coachEl) {
         this._coachEl.textContent = text;
@@ -1876,7 +1892,8 @@
       this.cancelPointer();
       this._paused = !this._paused;
       if (this._demo) this.overlay.dataset.firstSoundDemo = this._paused ? 'paused' : '';
-      if (this._paused) this.audio?.stopSpeech?.();
+      if (this._paused) this.audio?.speakCue?.('Paused. Resume, or quit to map.');
+      else this.audio?.stopSpeech?.();
     }
     _stopBlendTimer() { /* no timers to stop: pacing is frame-driven */ }
 

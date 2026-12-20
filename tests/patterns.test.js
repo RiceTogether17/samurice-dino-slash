@@ -186,7 +186,7 @@ test('the skills actually spread across different mechanics', () => {
     `expected the campaign to exercise several mechanics, saw: ${[...used].join(', ')}`);
 });
 
-test('a letter-sound question names the sound, and the answer is not always the middle', () => {
+test('a letter-sound question plays the sound, and the answer is not always the middle', () => {
   // Reported from play: the prompt said "letter-sound sound" and only the
   // middle letter counted. The question must say what to find, and the
   // right answer must be wherever that sound is.
@@ -195,7 +195,10 @@ test('a letter-sound question names the sound, and the answer is not always the 
   for (const r of [0, 0.4, 0.9]) {
     const round = P.soundStrike.build(word, { which: 'letter-sound', phase: 1, rng: () => r });
     const ph = round.phonemes[round.answerIdx];
-    assert.match(P.soundStrike.instruction(round), new RegExp(`Which letter makes the /${ph}/ sound\\?`));
+    assert.equal(P.soundStrike.instruction(round), 'Which letter makes this sound?');
+    const heard = [];
+    P.soundStrike.speak(round, { playPhoneme: sound => heard.push(sound) });
+    assert.deepEqual(heard, [ph]);
     assert.doesNotMatch(P.soundStrike.instruction(round), /letter-sound/);
     // Striking that letter is right; striking the middle when it is not asked is wrong.
     const hit = round.runes.find(t => t.ph === ph);

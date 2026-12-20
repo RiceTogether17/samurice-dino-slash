@@ -178,8 +178,7 @@ class RunnerPlayer {
     this.canDoubleJump = false;
     this._doubleJumpUsed = false;
     // Power-up state
-    this.powerUp = null;    // 'rice-bowl' | 'chili' | 'shield-item' | 'star' | null
-    this._powerUpTimer = 0;
+    this.powerUp = null;
     // Advanced movement
     this._coyoteFrames      = 0;   // frames remaining where late jump is allowed
     this._jumpBuffer        = 0;   // frames remaining for buffered jump input
@@ -238,8 +237,7 @@ class RunnerPlayer {
 
   // Move horizontally based on input keys; called before physics
   applyInput(keys, levelW) {
-    const chiliBoost = (this.powerUp === 'chili' || this.powerUp === 'rice-rocket') ? 1.35 : 1;
-    const boost = (this.boostFrames > 0 ? 1.5 : 1) * chiliBoost;
+    const boost = (this.boostFrames > 0 ? 1.5 : 1);
     // Keep jump reach, top speed and air steering intact. On the campaign trails,
     // brake sooner on the ground so stopping on a small step is deliberate.
     const groundedTrail = this.trailControls && this.onGround && !this._onIcyPlatform;
@@ -341,9 +339,7 @@ class RunnerPlayer {
     if (this.invincible > 0)  this.invincible--;
     if (this._hurtPose > 0) this._hurtPose--;
     if (this._landSquash > 0) this._landSquash--;
-    if (this._powerUpTimer > 0) this._powerUpTimer--;
-    if (this._powerUpTimer === 0 && ['chili','rice-rocket','rhyme-cape','glyph-boots'].includes(this.powerUp)) { this.powerUp = null; }
-    if (this._starTimer > 0)   { this._starTimer--;   if (this._starTimer === 0 && (this.powerUp === 'star' || this.powerUp === 'boss-star')) this.powerUp = null; }
+    if (this._starTimer > 0 && --this._starTimer === 0) this.powerUp = null;
     if (this._jumpBuffer > 0)  this._jumpBuffer--;
     if (this._slashFrames > 0)   this._slashFrames--;
     if (this._slashCooldown > 0) this._slashCooldown--;
@@ -1709,7 +1705,7 @@ class QuestionBlock {
 
 // ─────────────────────────────────────────────────────────────
 // POWER-UP ITEM — emerges from question block and bounces
-// Types: 'rice-bowl' (+1 HP), 'chili' (speed boost 8s), 'shield-item' (one-hit shield)
+// Shield, double jump or temporary star power.
 // ─────────────────────────────────────────────────────────────
 class PowerUpItem {
   constructor(worldX, worldY, type, spriteKey = null, label = '') {
@@ -1784,15 +1780,11 @@ class PowerUpItem {
 
     ctx.save();
     // Glow (star power gets rainbow pulse)
-    if (this.type === 'star' || this.type === 'boss-star') {
+    if (this.type === 'star') {
       const hue = (this._age * 8) % 360;
       ctx.shadowColor = `hsl(${hue},100%,65%)`;
     } else {
-      ctx.shadowColor = this.type === 'rice-bowl'   ? '#FF4081' :
-                        this.type === 'chili'       ? '#FF6D00' :
-                        this.type === 'rice-rocket' ? '#4FC3F7' :
-                        this.type === 'rhyme-cape'  ? '#EC407A' :
-                        this.type === 'glyph-boots' ? '#8BC34A' : '#00B0FF';
+      ctx.shadowColor = this.type === 'glyph-boots' ? '#8BC34A' : '#00B0FF';
     }
     ctx.shadowBlur  = 14;
 
@@ -1804,13 +1796,7 @@ class PowerUpItem {
       ctx.font         = `${Math.round(h * 0.85)}px serif`;
       ctx.textAlign    = 'center';
       ctx.textBaseline = 'middle';
-      const icon = this.type === 'rice-bowl' ? '🍚' :
-                   this.type === 'chili'      ? '🌶️' :
-                   this.type === 'star'       ? '⭐' :
-                   this.type === 'rice-rocket'? '🚀' :
-                   this.type === 'rhyme-cape' ? '🦸' :
-                   this.type === 'glyph-boots'? '🥾' :
-                   this.type === 'boss-star'  ? '⭐' : '🛡️';
+      const icon = this.type === 'star' ? '⭐' : this.type === 'glyph-boots' ? '🥾' : '🛡️';
       ctx.fillText(icon, x + w / 2, y + h / 2 + bob);
     }
 
@@ -2585,6 +2571,17 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
 // RUNNER ENGINE — main class
 // ─────────────────────────────────────────────────────────────
 class RunnerEngine {
+  get _tip() { return this._currentTip; }
+  set _tip(tip) {
+    this._currentTip = tip;
+    if (tip?.text && !tip.quiet) this.audio?.speakCue?.(tip.text.replace('+1', 'one extra').replace('+500', 'five hundred points'));
+  }
+
+  // Expand the visible world on a tall phone. Physics and controls stay at
+  // their original scale. The camera and rendering share the same bounds.
+  get _worldScale() { return Math.max(0.65, Math.min(1, 1.45 * this.W / this.H)); }
+  get _viewWidth() { return this.W / this._worldScale; }
+
   constructor(canvas, stageData, sprites, audio, logicalW, logicalH, spriteSheets, progress = null) {
     this.canvas     = canvas;
     this.ctx        = canvas.getContext('2d');
@@ -2847,8 +2844,8 @@ class RunnerEngine {
     const pin = this.soundFork && this.W < this.H ? .16 : R_PLAYER_SCR;
     const pinX = Math.round(this.W * pin);
     const centred = this.soundGate && ['hold', 'pick', 'bounce'].includes(this.soundGate.state);
-    const desired = centred ? this.soundGate.x - this.W / 2 : this.player.worldX - pinX;
-    this.camOffset = Math.max(0, Math.min(desired, this.levelW - this.W));
+    const desired = centred ? this.soundGate.x - this._viewWidth / 2 : this.player.worldX - pinX;
+    this.camOffset = Math.max(0, Math.min(desired, this.levelW - this._viewWidth));
     this.player.screenX = this.player.worldX - this.camOffset;
 
     const spd = Math.abs(this.player.vx);
@@ -2879,7 +2876,7 @@ class RunnerEngine {
 
     // All platforms for physics
     const allPlat = [...this.platforms, ...this.movingPlatforms];
-    const visPlat = allPlat.filter(p => p.isVisible(this.W));
+    const visPlat = allPlat.filter(p => p.isVisible(this._viewWidth));
     this.player.update(this.groundY, visPlat);
     this._updateSoundFork();
     if (this._sky) this._updateSkyTrail();
@@ -2939,9 +2936,9 @@ class RunnerEngine {
         this.player._groundPoundLanded = false;
         // Clear all power-up state so bonuses don't carry over after death
         this.player.powerUp      = null;
-        this.player._powerUpTimer = 0;
         this.player._starTimer   = 0;
         this.player.shieldActive = false;
+        this.player.canDoubleJump = !!this._equippedEffects.runnerDoubleJump;
         this.player.boostFrames  = 0;
         this._tip = { text: this._checkpointWorldX != null ? 'Back at the checkpoint' : 'Try that stretch again', age: 0 };
         return;
@@ -2998,7 +2995,7 @@ class RunnerEngine {
           this.particles.push(new RunnerParticle(qb.sx + qb.w / 2, qb.sy - 10, `+${R_SCORE_BLOCK}`, '#FFF176', -3));
         } else if (reward === 'powerup') {
           const quest = this.stage.quest || {};
-          const t = quest.runnerType || ['rice-bowl', 'chili', 'shield-item', 'star'][this.stage.id % 4];
+          const t = quest.runnerType || 'shield-item';
           const pu = new PowerUpItem(qb.worldX + qb.w / 2, qb.worldY - 36, t, quest.iconKey || null, quest.powerUp || 'Power-up');
           pu.sprites = this.sprites;
           pu._groundY = this.groundY;
@@ -3220,7 +3217,7 @@ class RunnerEngine {
   _drawThorns(ctx) {
     for (const t of this.thorns) {
       const sx = t.x - this.camOffset;
-      if (sx > this.W || sx + t.w < 0) continue;
+      if (sx > this._viewWidth || sx + t.w < 0) continue;
       const tip = this._thornTipY(t);
       const stalks = Math.max(2, Math.round(t.w / 46));
       for (let i = 0; i < stalks; i++) {
@@ -3298,7 +3295,7 @@ class RunnerEngine {
       this._checkpointWorldX = Math.round(old._checkpointWorldX * s);
     }
     const op = old.player, p = this.player;
-    for (const k of ['hp', 'shieldActive', 'powerUp', 'canDoubleJump', '_facing', '_hurtPose', '_runCycle', 'damageTaken']) {
+    for (const k of ['hp', 'shieldActive', 'powerUp', '_starTimer', 'invincible', 'canDoubleJump', '_facing', '_hurtPose', '_runCycle', 'damageTaken']) {
       if (k in op) p[k] = op[k];
     }
     // Stand Riku on solid ground at the same point of the journey; if that
@@ -3309,7 +3306,7 @@ class RunnerEngine {
     if (sameTrailStep != null || skyStep != null) {
       const step = this.platforms.find(q => skyStep != null ? q.skyStep === skyStep : q.trailStep === sameTrailStep);
       if (step) {
-        this.camOffset = Math.max(0, Math.min(x - this.W * R_PLAYER_SCR, this.levelW - this.W));
+        this.camOffset = Math.max(0, Math.min(x - this.W * R_PLAYER_SCR, this.levelW - this._viewWidth));
         this._setDown(x);
         p.y = step.worldY - p.h;
         p._standingOn = step;
@@ -3317,7 +3314,7 @@ class RunnerEngine {
         return;
       }
     }
-    this.camOffset = Math.max(0, Math.min(x - Math.round(this.W * R_PLAYER_SCR), this.levelW - this.W));
+    this.camOffset = Math.max(0, Math.min(x - Math.round(this.W * R_PLAYER_SCR), this.levelW - this._viewWidth));
     for (let guard = 0; guard <= this.pits.length; guard++) {
       const hit = this.pits.find(q => x < q.x + q.w && x + p.w > q.x);
       if (!hit) break;
@@ -3376,9 +3373,8 @@ class RunnerEngine {
       'Oops! Hold jump to leap farther', 'Down the shaft! Jump right at the edge',
       'Brr! Jump from the very edge', 'Too hot! Hold jump to leap farther',
     ][(this.stage.world || 1) - 1];
-    this._tip = { text, age: 0 };
     pit._falls = (pit._falls || 0) + 1;
-    if (pit._falls % 3 === 1) this.audio?.speak?.(text.replace(/—/g, ','));
+    this._tip = { text, age: 0, quiet: pit._falls % 3 !== 1 };
     if (pit._falls >= 3) this._giriHelpAtGap(pit);
   }
 
@@ -3399,7 +3395,6 @@ class RunnerEngine {
       const text = grove.fells ? 'Slash the tall bamboo to make a bridge!'
         : 'Too tall to jump. Slash the bamboo!';
       this._tip = { text, age: 0, kind: grove.fells ? 'timber' : 'grove' };
-      this.audio?.speak?.(text);
     }
     const r = p.slashRect();
     if (!r) return;
@@ -3576,77 +3571,22 @@ class RunnerEngine {
   // ── Power-up collection ───────────────────────────────────────
   _onPowerUpCollect(pu) {
     this.score += R_SCORE_POWERUP;
-    const questLabel = pu.label || this.stage.quest?.powerUp || 'Power-up';
-    if (pu.type === 'echo-ears') {
-      this.player.shieldActive = true;
-      this.player.invincible = Math.max(this.player.invincible, 180);
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, `👂 ${questLabel}!`, '#00E5FF', -5));
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY - 22, 'hear every sound', '#B3E5FC', -4));
-      this.fx.spawn('spark', pu.sx, pu.worldY, 12);
-      if (this.audio) this.audio.sfxBoost();
-    } else if (pu.type === 'rice-rocket') {
-      this.player.powerUp = 'rice-rocket';
-      this.player._powerUpTimer = 480;
-      this.player.activateBoost();
-      this.player.vy = Math.min(this.player.vy, -10);
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, `🚀 ${questLabel}!`, '#4FC3F7', -5));
-      if (this.audio) this.audio.sfxBoost();
-    } else if (pu.type === 'rhyme-cape') {
-      this.player.powerUp = 'rhyme-cape';
-      this.player._powerUpTimer = 600;
-      this.player.canDoubleJump = true;
-      this.player.boostFrames = Math.max(this.player.boostFrames, 180);
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, `🦸 ${questLabel}!`, '#EC407A', -5));
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY - 22, 'double jump unlocked', '#F8BBD0', -4));
-      if (this.audio) this.audio.sfxBoost();
+    if (pu.type === 'star') {
+      this.player.powerUp = 'star';
+      this.player._starTimer = R_STAR_DUR;
+      this.player.invincible = Math.max(this.player.invincible, R_STAR_DUR);
+      this._tip = { text: 'Star! Run through enemies!', age: 0 };
+      this.audio?.sfxStarPower?.();
     } else if (pu.type === 'glyph-boots') {
-      this.player.powerUp = 'glyph-boots';
-      this.player._powerUpTimer = 600;
       this.player.canDoubleJump = true;
+      this._tip = { text: 'Double jump! Tap jump twice!', age: 0 };
+      this.audio?.sfxBoost?.();
+    } else {
       this.player.shieldActive = true;
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, `🥾 ${questLabel}!`, '#8BC34A', -5));
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY - 22, 'stomp safely', '#DCEDC8', -4));
-      if (this.audio) this.audio.sfxBoost();
-    } else if (pu.type === 'boss-star') {
-      this.player.powerUp    = 'boss-star';
-      this.player._starTimer = R_STAR_DUR;
-      this.player.invincible = R_STAR_DUR;
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, `⭐ ${questLabel}!`, '#FFD700', -6));
-      for (let i = 0; i < 5; i++) {
-        this.particles.push(new RunnerParticle(
-          pu.sx + (Math.random() - 0.5) * 60,
-          pu.worldY + (Math.random() - 0.5) * 30,
-          ['✨','🌟','💫'][i % 3], '#FFD700', -4 - Math.random() * 3));
-      }
-      if (this.audio) this.audio.sfxStarPower();
-    } else if (pu.type === 'rice-bowl') {
-      this.player.hp = Math.min(this.player.hp + 1, 5); // +1 HP up to 5
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, '❤️ +1 HP!', '#FF4081', -5));
-      this.fx.spawn('rice', pu.sx, pu.worldY, 8);
-      if (this.audio) this.audio.sfxBoost();
-    } else if (pu.type === 'chili') {
-      this.player.powerUp = 'chili';
-      this.player._powerUpTimer = 480; // 8 seconds
-      this.player.activateBoost();
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, '🌶️ SPEED UP!', '#FF6D00', -5));
-      if (this.audio) this.audio.sfxBoost();
-    } else if (pu.type === 'shield-item') {
-      this.player.shieldActive = true;
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, '🛡️ SHIELD!', '#00B0FF', -5));
-      if (this.audio) this.audio.sfxBoost();
-    } else if (pu.type === 'star') {
-      this.player.powerUp    = 'star';
-      this.player._starTimer = R_STAR_DUR;
-      this.player.invincible = R_STAR_DUR;
-      this.particles.push(new RunnerParticle(pu.sx, pu.worldY, '⭐ STAR POWER!', '#FFD700', -6));
-      for (let i = 0; i < 5; i++) {
-        this.particles.push(new RunnerParticle(
-          pu.sx + (Math.random() - 0.5) * 60,
-          pu.worldY + (Math.random() - 0.5) * 30,
-          ['✨','🌟','💫'][i % 3], '#FFD700', -4 - Math.random() * 3));
-      }
-      if (this.audio) this.audio.sfxStarPower();
+      this._tip = { text: 'Shield! One free hit!', age: 0 };
+      this.audio?.sfxBoost?.();
     }
+    this.fx.spawn('spark', pu.sx, pu.worldY, 12);
   }
 
   // ── Coin collection logic ────────────────────────────────────
@@ -3724,51 +3664,57 @@ class RunnerEngine {
 
     this._drawBackground(ctx);
     if (window.UI) UI.atmosphere(ctx, this.stage, this.W, this.H, this._age);
+    const scale = this._worldScale;
+    ctx.save();
+    ctx.scale(scale, 1);
     this._drawGround(ctx);
+    ctx.restore();
+    ctx.translate(0, this.groundY * (1 - scale));
+    ctx.scale(scale, scale);
     if (this.terrain.length) this._drawTerrain(ctx);
 
     // Spring pads (drawn behind platforms)
     for (let i = 0; i < this.springs.length; i++) {
       const sp = this.springs[i];
-      if (sp.isVisible(this.W)) sp.draw(ctx);
+      if (sp.isVisible(this._viewWidth)) sp.draw(ctx);
     }
 
     // Checkpoint flag
     const checkpointScale = this.player.k || 1;
-    if (this.checkpoint && this.checkpoint.isVisible(this.W, checkpointScale)) {
+    if (this.checkpoint && this.checkpoint.isVisible(this._viewWidth, checkpointScale)) {
       this.checkpoint.draw(ctx, this.groundY, this.sprites, checkpointScale);
     }
 
     // Moving platforms
     for (let i = 0; i < this.movingPlatforms.length; i++) {
       const mp = this.movingPlatforms[i];
-      if (mp.isVisible(this.W)) mp.draw(ctx, this.sprites.tiles);
+      if (mp.isVisible(this._viewWidth)) mp.draw(ctx, this.sprites.tiles);
     }
 
     // Static platforms
     const tileSprites = this.sprites.tiles;
     for (let i = 0; i < this.platforms.length; i++) {
       const p = this.platforms[i];
-      if (p.isVisible(this.W)) p.draw(ctx, tileSprites);
+      if (p.isVisible(this._viewWidth)) p.draw(ctx, tileSprites);
     }
 
     // Question blocks
     for (let i = 0; i < this.questionBlocks.length; i++) {
       const qb = this.questionBlocks[i];
-      if (qb.isVisible(this.W)) qb.draw(ctx, this.sprites);
+      if (qb.isVisible(this._viewWidth)) qb.draw(ctx, this.sprites);
     }
     if (this.thorns.length) this._drawThorns(ctx);
 
     // Coins
     for (let i = 0; i < this.coins.length; i++) {
       const c = this.coins[i];
-      if (!c.collected && c.isVisible(this.W)) c.draw(ctx, this.sprites['phonics-coin']);
+      if (!c.collected && c.isVisible(this._viewWidth)) c.draw(ctx, this.sprites['phonics-coin']);
     }
 
     // Power-up items
     for (let i = 0; i < this.powerUps.length; i++) {
       const pu = this.powerUps[i];
-      if (!pu.collected && pu.isVisible(this.W)) pu.draw(ctx);
+      if (!pu.collected && pu.isVisible(this._viewWidth)) pu.draw(ctx);
     }
 
     // Ground minions + new enemy types
@@ -3783,7 +3729,7 @@ class RunnerEngine {
     // Flag and one low-pressure phonics decision.
     this._drawSoundGate(ctx);
     this._drawSoundFork(ctx);
-    if (this.flag.sx < this.W + 100 && this.flag.sx > -100) {
+    if (this.flag.sx < this._viewWidth + 100 && this.flag.sx > -100) {
       if (this._bossGate) this._drawDojoGate(ctx); else this.flag.draw(ctx, this.groundY, this.sprites, this.player.k || 1);
     }
 
@@ -4065,7 +4011,7 @@ class RunnerEngine {
 
   _drawGround(ctx) {
     const gy = this.groundY;
-    const W  = this.W;
+    const W  = this._viewWidth;
     const gc = this.stage.groundColor || '#5a8a3c';
 
     // Dirt — vertical gradient reads as depth instead of a flat slab
@@ -4167,7 +4113,7 @@ class RunnerEngine {
       if (t.bamboo && t._felling != null) { this._drawFelling(ctx, t); continue; }
       if (t.bamboo) { this._drawBamboo(ctx, t); continue; }
       const sx = t.x - this.camOffset;
-      if (sx > this.W || sx + t.w < 0) continue;
+      if (sx > this._viewWidth || sx + t.w < 0) continue;
       const top = this.groundY - t.up;
       if (t.icy && t.up === 0) {
         drawIceCap(ctx, sx, top, t.w, this.player.k);
@@ -4298,7 +4244,8 @@ class RunnerEngine {
       ctx.fillStyle = this.checkpoint.activated ? '#80f6b0' : '#ffedb5';
       ctx.fillRect(14 + this.checkpoint.worldX / this.flag.worldX * meterW - 1, meterY - 1, 3, 5);
     }
-    if (p.shieldActive || p.powerUp) UI.chip(ctx, p.shieldActive ? 'Shield ready' : 'Power active', 12, this._hudBottom() + 8, { size: 11 });
+    const active = p.powerUp ? 'Star' : p.shieldActive ? 'Shield ready' : p.canDoubleJump ? 'Double jump' : '';
+    if (active) UI.chip(ctx, active, 12, this._hudBottom() + 8, { size: 11 });
     ctx.restore();
 
     // ── Pause overlay (drawn after HUD so it covers everything)
@@ -4317,21 +4264,16 @@ class RunnerEngine {
       ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, 18, 6); ctx.fill();
 
       const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-      const isRocket = p.powerUp === 'rice-rocket';
-      const isCape = p.powerUp === 'rhyme-cape';
-      grad.addColorStop(0,   p.powerUp === 'chili' ? '#FF6D00' : isRocket ? '#4FC3F7' : isCape ? '#EC407A' : '#FFD700');
-      grad.addColorStop(0.5, p.powerUp === 'chili' ? '#FF8F00' : isRocket ? '#81D4FA' : isCape ? '#F48FB1' : '#FF6F00');
-      grad.addColorStop(1,   p.powerUp === 'chili' ? '#FF6D00' : isRocket ? '#0288D1' : isCape ? '#AD1457' : '#FFD700');
+      grad.addColorStop(0, '#FFD700');
+      grad.addColorStop(0.5, '#FF6F00');
+      grad.addColorStop(1, '#FFD700');
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.roundRect(bx, by, bw * pct, 14, 4); ctx.fill();
 
       ctx.fillStyle   = '#fff';
       ctx.font        = 'bold 15px "Nunito", "Comic Sans MS", system-ui';
       ctx.textAlign   = 'center';
-      const boostLabel = p.powerUp === 'chili' ? '🌶️ CHILI RUSH!' :
-                         p.powerUp === 'rice-rocket' ? '🚀 RICE ROCKET!' :
-                         p.powerUp === 'rhyme-cape' ? '🦸 RHYME CAPE!' :
-                         p.powerUp === 'glyph-boots' ? '🥾 GLYPH BOOTS!' : '⚡ SPEED UP!';
+      const boostLabel = '⚡ SPEED UP!';
       ctx.fillText(boostLabel, this.W / 2, by - 7);
     }
 
@@ -4389,6 +4331,8 @@ class RunnerEngine {
   // ── Pause ─────────────────────────────────────────────────────
   _togglePause() {
     this._paused = !this._paused;
+    if (this._paused) this.audio?.speakCue?.('Paused. Resume, or quit to map.');
+    else this.audio?.stopSpeech?.();
     if (this._paused) {
       // Clear held keys so player doesn't resume moving when unpaused
       this.keys.left  = false;
@@ -5348,6 +5292,8 @@ class EndlessRunnerEngine {
   // hidden tab both called this, and it did not exist (a TypeError).
   _togglePause() {
     this._paused = !this._paused;
+    if (this._paused) this.audio?.speakCue?.('Paused. Resume, or quit to map.');
+    else this.audio?.stopSpeech?.();
     if (this._paused) this.player.releaseJump?.();
   }
 
@@ -6152,7 +6098,7 @@ const R_GATE_INTRO  = 170;   // frames of the boss's arrival before the fight
 const R_GIRI_SHOW   = 260;   // frames a Giri line stays up
 
 Object.assign(RunnerEngine.prototype, {
-  _gateWidth() { return Math.min(this.W * 0.28, 112 * this.player.k); },
+  _gateWidth() { return Math.min(this._viewWidth * 0.28, 112 * this.player.k); },
   _forkClue() {
     const f = this.soundFork, p = this.player;
     if (!f?.cueWord) return null;
@@ -6227,7 +6173,7 @@ Object.assign(RunnerEngine.prototype, {
     const k = this.H / 520;
     ctx.save();
     for (const ledge of this.platforms) {
-      if (ledge.skyStep == null || ledge.broken || !ledge.isVisible(this.W)) continue;
+      if (ledge.skyStep == null || ledge.broken || !ledge.isVisible(this._viewWidth)) continue;
       const lit = this._sky.won || (this._sky.lit & (1 << ledge.skyStep));
       ctx.save();
       ctx.translate(ledge.sx + ledge.w / 2, ledge.sy - 32 * k);
@@ -6275,7 +6221,6 @@ Object.assign(RunnerEngine.prototype, {
       // No penalty or interruption. Make it clear there was another route.
       if (this.stage.id === 1) {
         this._tip = { text: 'Try the high path next time!', age: 0 };
-        this.audio?.speakCue?.('Try the high path next time!');
       }
     }
   },
@@ -6307,7 +6252,7 @@ Object.assign(RunnerEngine.prototype, {
       const x = worldX - this.camOffset, size = Math.min(60, 44 * k);
       if (!label) return;
       const w = word ? size * 2 : Math.max(size, Math.min(135, label.length * 11 + 18)), h = size * .95;
-      if (x + w < 0 || x - w > this.W) return;
+      if (x + w < 0 || x - w > this._viewWidth) return;
       const y = baseY - ((elevated ? 19 * k : this.player.h * .54) + h * .5);
       ctx.save();
       if (!elevated) {
@@ -6328,9 +6273,9 @@ Object.assign(RunnerEngine.prototype, {
       ctx.fillText(label, x + (word ? size*.43 : 0), y, w - (word ? size * .75 : 10));
       ctx.restore();
     };
-    if (f.prompt && Math.abs(f.x1 - this.camOffset - this.W * .5) <= this.W * .52) {
+    if (f.prompt && Math.abs(f.x1 - this.camOffset - this._viewWidth * .5) <= this._viewWidth * .52) {
       ctx.save();
-      const px = Math.max(57, Math.min(this.W - 57, f.x1 - this.camOffset));
+      const px = Math.max(57, Math.min(this._viewWidth - 57, f.x1 - this.camOffset));
       const py = this.groundY - this.player.h * .54 - 45*k;
       ctx.fillStyle = '#292116';
       ctx.beginPath(); ctx.roundRect(px - 53, py - 15, 106, 20, 6); ctx.fill();
@@ -6356,7 +6301,7 @@ Object.assign(RunnerEngine.prototype, {
     // when Reduced Motion skips the pop.
     const sx = (f.trail ? f.x + 22*k : f.to - 115*k) - this.camOffset;
     const base = this.groundY - (f.revealUp || f.up);
-    if (sx < -60*k || sx > this.W + 60*k) return;
+    if (sx < -60*k || sx > this._viewWidth + 60*k) return;
     ctx.save();
     ctx.translate(sx, base);
     if (f.trail) {
@@ -6459,7 +6404,7 @@ Object.assign(RunnerEngine.prototype, {
     const gate = this.soundGate;
     if (!gate) return;
     const cx = gate.x - this.camOffset;
-    if (cx < -this.W * .5 || cx > this.W * 1.5) return;
+    if (cx < -this._viewWidth * .5 || cx > this._viewWidth * 1.5) return;
     const gap = this._gateWidth(), w = gap * 1.3, h = w * 1.04, y = this.groundY - h;
     const torii = this.sprites?.['torii-gate'], sign = this.sprites?.['gate-sign'];
     ctx.save();
@@ -6496,7 +6441,7 @@ Object.assign(RunnerEngine.prototype, {
         ctx.drawImage(giri, cx - s / 2, gy - s - 12, s, s);
       }
       const label = gate.misses ? gate.hint : gate.prompt;
-      const width = Math.min(this.W - 24, 530);
+      const width = Math.min(this._viewWidth - 24, 530);
       ctx.fillStyle = '#382817f4';
       ctx.beginPath(); ctx.roundRect(cx - width / 2, gy, width, 49, 10); ctx.fill();
       ctx.fillStyle = '#fff6da';
@@ -6552,7 +6497,6 @@ Object.assign(RunnerEngine.prototype, {
         this._tip = { text: 'You found the secret dojo!', age: 0 };
         this.audio?.sfxCheckpoint?.();
         this.progress?.recordSecret?.(this.stage.id);
-        this._giriSay('A secret room! I always knew you were nosy.', 'secret');
       }
     }
     if (!this._giriOn) return;

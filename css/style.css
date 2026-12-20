@@ -3456,3 +3456,55 @@ button.cb-demo-tile { cursor: pointer; touch-action: manipulation; }
 @media (max-height: 410px) and (orientation: landscape) {
   .cb-demo { gap: 6px; padding: 8px; }
 }
+
+.endless-battle-overlay.daily-practice.active {
+  max-height: none;
+  inset: 0;
+  justify-content: safe center;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse at center, #254763ed, #091932ef);
+  gap: clamp(8px, 3dvh, 28px);
+  padding: 10px;
+}
+.daily-practice > * { flex-shrink: 0; }
+.daily-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 520px);
+  gap: 10px;
+  text-align: center;
+  color: #fff9d9;
+  font-size: clamp(16px, 3dvh, 24px);
+}
+.daily-controls button {
+  background: #173052;
+  border: 2px solid #ffd66e;
+  color: white;
+  font: bold 16px system-ui;
+  min-height: 44px;
+  border-radius: 16px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.daily-practice .ebe-hint { --word-picture-size: clamp(48px, 18dvh, 145px); }
+.daily-practice .ebe-blank { min-width: 44px; width: auto; padding-inline: 4px; }
+.cb-practice .cb-demo-tile { width: auto; min-width: 44px; padding: 5px 8px; }
+.cb-practice .cb-demo-choices { gap: 5px; }
+.cb-practice .cb-demo-tile:disabled { color: #94ffb8; background: #163c36; opacity: 1; }
+.cb-practice .cb-demo-art img { width: 54px; height: 54px; }
+@media (max-width: 380px) {
+  .cb-practice .cb-demo-tile { font-size: 1.2rem; padding-inline: 4px; }
+  .cb-practice .cb-demo-actions { gap: 4px; }
+  .cb-practice .cb-demo-actions .cb-btn { padding-inline: 8px; }
+}
+.daily-art { display: flex; align-items: center; gap: 14px; }
+.daily-art > img { width: clamp(62px, 18dvh, 145px); }
+.daily-practice .ebe-tile { font-size: clamp(22px, 4dvh, 30px); min-width: clamp(48px, 15vw, 72px); height: clamp(50px, 9dvh, 76px); }
+@media (max-height: 410px) {
+  .daily-practice .daily-art > img { width: 52px; }
+  .daily-practice .ebe-hint { --word-picture-size: 50px; font-size: 40px; }
+  .endless-battle-overlay.daily-practice.active { gap: 8px; }
+}

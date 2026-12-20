@@ -104,17 +104,15 @@ const _QUEST_VERBS = [
 ];
 
 const _POWER_UPS = [
-  { name: 'Echo Ears', iconKey: 'power-echo-ears', runnerType: 'echo-ears' },
-  { name: 'Rice Rocket', iconKey: 'power-rice-rocket', runnerType: 'rice-rocket' },
-  { name: 'Rhyme Cape', iconKey: 'power-rhyme-cape', runnerType: 'rhyme-cape' },
-  { name: 'Glyph Boots', iconKey: 'power-glyph-boots', runnerType: 'glyph-boots' },
-  { name: 'Boss Star', iconKey: 'power-boss-star', runnerType: 'boss-star' },
+  { name: 'Shield', iconKey: 'power-echo-ears', runnerType: 'shield-item' },
+  { name: 'Double Jump', iconKey: 'power-glyph-boots', runnerType: 'glyph-boots' },
+  { name: 'Star', iconKey: 'power-boss-star', runnerType: 'star' },
 ];
 
 PHONICS_DATA.buildStageQuest = function(stage) {
   const localIdx = Math.max(0, (stage.local || 1) - 1);
   const verb = _QUEST_VERBS[localIdx] || 'Master';
-  const power = _POWER_UPS[localIdx] || { name: 'Mastery Star', iconKey: 'power-boss-star', runnerType: 'boss-star' };
+  const power = _POWER_UPS[stage.isBoss ? 2 : localIdx % 2];
   const target = stage.isBoss ? 'beat the boss gate' : 'open the next path tile';
   const samples = (stage.words || [])
     .slice(0, 3)
@@ -1044,6 +1042,12 @@ PHONICS_DATA.getRunnerCoinTiles = function (w) {
       : phIdx === vowel + 1 ? phoneme[0] : phoneme;
     return { phoneme, label, sound: sounds[phIdx] || phoneme, phIdx, chunk: Boolean(w.chunkWord) };
   });
+};
+
+// Keep spelling and audio indices intact when a vowel spans two letters.
+PHONICS_DATA.tileLabels = function (word) {
+  if (word.sight || word.chunkWord) return word.phonemes.slice();
+  return PHONICS_DATA.getRunnerCoinTiles(word).map(t => t.label);
 };
 
 // Campaign helpers (stageId is the global 1..30 id)

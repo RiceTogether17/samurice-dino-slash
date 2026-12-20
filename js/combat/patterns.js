@@ -82,7 +82,7 @@
     ctx.font = `700 ${Math.round(r * 0.9)}px "Andika", system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, 0, 2);
+    ctx.fillText(text, 0, 2, 1.82 * r);
     ctx.restore();
   }
 
@@ -112,7 +112,8 @@
         id: `r${i}`, ph, idx: i, slot: slots[i],
         alive: true, hitFx: 0, x: 0, y: 0, drift: 0,
       }));
-      return { word, phonemes, runes, nextIdx: 0, cursor: 0, printBlend, skill: printBlend ? 'blend' : 'oral-blend',
+      const labels = root.PHONICS_DATA?.tileLabels?.(word) || phonemes;
+      return { word, phonemes, labels, runes, nextIdx: 0, cursor: 0, printBlend, skill: printBlend ? 'blend' : 'oral-blend',
                speed: 0.10 + (ctx.phase - 1) * 0.05 };
     },
 
@@ -199,7 +200,9 @@
       ctx.textAlign = 'center';
       // Show the word filling in, with a slot for every sound still to come,
       // so the child can see how far through the blend they are.
-      const built = round.phonemes.slice(0, round.nextIdx).join('');
+      const labels = round.labels;
+      const built = round.nextIdx === labels.length ? round.word.word
+        : labels.slice(0, round.nextIdx).join(labels.some(l => l.includes('_')) ? ' · ' : '');
       const todo = round.phonemes.slice(round.nextIdx).map(() => '_').join(' ');
       const track = (built + (built && todo ? ' ' : '') + todo) || '_';
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -214,7 +217,7 @@
       for (const t of round.runes) {
         if (!t.alive) continue;
         const isNext = t.idx === round.nextIdx;
-        drawRune(ctx, t.x, t.y, r, t.ph, {
+        drawRune(ctx, t.x, t.y, r, labels[t.idx], {
           state: t.wrongFx > 0 ? 'wrong' : (round.revealed && isNext) || t.hinted > 0 ? 'next' : 'idle',
           glow: t.hinted > 0 || (round.revealed && isNext),
           scale: t.wrongFx > 0 ? 1 + t.wrongFx * 0.01 : 1,
@@ -236,7 +239,7 @@
       const ph = word.phonemes || [];
       // Only meaningful when the sounds actually spell the word: sight words
       // like "to" (/t/ /oo/) have no letter boundary to cut at.
-      return ph.length >= 2 && ph.join('') === String(word.word).toLowerCase();
+      return !root.PHONICS_DATA?.tileLabels?.(word).some(l => l.includes('_')) && ph.length >= 2 && ph.join('') === String(word.word).toLowerCase();
     },
 
     build(word, ctx = {}) {
@@ -437,6 +440,7 @@
     build(word, ctx) {
       const phonemes = word.phonemes.slice();
       const which = ctx.which || 'first';
+      const labels = root.PHONICS_DATA?.tileLabels?.(word) || phonemes;
       if (which === 'vowel-pattern') {
         const answer = word.vowelPattern.text;
         const alternatives = {
@@ -468,7 +472,7 @@
       // Use a shuffled bank, not the spelled word in order.
       const choices = shuffle(indices);
       const runes = choices.map((i, slot) => ({
-        id: `s${i}`, ph: phonemes[i], idx: i,
+        id: `s${i}`, ph: phonemes[i], label: labels[i], idx: i,
         angle: (slot / choices.length) * TAU, wrongFx: 0,
         x: 0, y: 0,
       }));
@@ -487,7 +491,7 @@
         const D = root.PHONICS_DATA;
         const snd = D && D.soundOf ? D.soundOf(round.word, round.answerIdx) : round.phonemes[round.answerIdx];
         const m = /^long_([aeiou])$/.exec(snd);
-        return m ? `Which letters make the long ${m[1]} sound?` : `Which letter makes the /${snd}/ sound?`;
+        return m ? `Which letters make the long ${m[1]} sound?` : `Which letter makes this sound?`;
       }
       return `Strike the ${w} sound in "${round.word.word}".`;
     },
@@ -582,7 +586,7 @@
       for (const t of sorted) {
         const depth = portrait ? 1 : 0.86 + ((t.y - cy) / (rad * 0.55)) * 0.14;
         const show = round.revealed || round.hinted > 0;
-        drawRune(ctx, t.x, t.y, r, t.ph.replace('_', '…'), {
+        drawRune(ctx, t.x, t.y, r, t.label || t.ph, {
           state: t.wrongFx > 0 ? 'wrong'
                : (show && t.idx === round.answerIdx) ? 'next' : 'idle',
           glow: (show && t.idx === round.answerIdx),

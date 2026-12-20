@@ -45,7 +45,7 @@ const SHOP_ITEMS = {
 
 // ── ACHIEVEMENTS ─────────────────────────────────────────────
 const ACHIEVEMENTS = [
-  { id:'first-blend',   name:'First Blend!',      desc:'Complete your first word blend',             emoji:'⚔️' },
+  { id:'first-blend',   name:'First Win!',        desc:'Get your first answer right',             emoji:'⚔️' },
   { id:'combo-5',       name:'Combo Starter',      desc:'Hit a 5-combo streak',                       emoji:'🔥' },
   { id:'combo-10',      name:'Combo Warrior',      desc:'Hit a 10-combo streak',                      emoji:'💥' },
   { id:'combo-20',      name:'Combo Legend',       desc:'Hit a 20-combo streak',                      emoji:'🌟' },
@@ -609,13 +609,13 @@ class ProgressTracker {
     this._save();
   }
 
-  completeStage(stageId, score) {
+  completeStage(stageId, score, run = null) {
     const s = this.getStage(stageId);
     s.attempts++; s.bestScore = Math.max(s.bestScore, score); s.completedAt = Date.now();
-    const acc = s.totalBlends > 0 ? s.correctBlends / s.totalBlends : 0;
-    if      (acc >= 0.9) s.stars = 3;
-    else if (acc >= 0.7) s.stars = Math.max(s.stars, 2);
-    else if (acc >= 0.5) s.stars = Math.max(s.stars, 1);
+    const acc = run ? run.accuracy : (s.totalBlends ? s.correctBlends / s.totalBlends : 0);
+    const trail = !run || (run.finished && run.coinShare >= 1 / 3);
+    const earned = acc >= 0.9 && trail ? 3 : acc >= 0.7 ? 2 : run || acc >= 0.5 ? 1 : 0;
+    s.stars = Math.max(s.stars || 0, earned);
     this.data.stages[stageId] = s;
     const totalStages = (typeof PHONICS_DATA !== 'undefined' && PHONICS_DATA.stageCount) || 6;
     if (stageId < totalStages) this.unlockStage(stageId + 1);
