@@ -82,3 +82,18 @@ test('a word built by the auto-blend power-up is not recorded as the child blend
   SlashGame.prototype._onEndlessBattleDone.call(game, 'perfect', 1.2);
   assert.equal(t.data.totalWordsBlended, 1, 'a real blend still counts');
 });
+
+test('the third star needs a full trail and sound accuracy together, and best stars survive retries', () => {
+  const t = tracker();
+  t.completeStage(1, 40, { accuracy: 1, finished: false, coinShare: 0 });
+  assert.equal(t.getStars(1), 2);
+  t.completeStage(1, 50, { accuracy: 1, finished: true, coinShare: 0.3 });
+  assert.equal(t.getStars(1), 2);
+  t.completeStage(1, 55, { accuracy: 0.89, finished: true, coinShare: 1 });
+  assert.equal(t.getStars(1), 2);
+  t.completeStage(1, 60, { accuracy: 0.9, finished: true, coinShare: 1 / 3 });
+  assert.equal(t.getStars(1), 3);
+  const restored = tracker(t.data);
+  restored.completeStage(1, 0, { accuracy: 0.4, finished: false, coinShare: 0 });
+  assert.equal(restored.getStars(1), 3);
+});

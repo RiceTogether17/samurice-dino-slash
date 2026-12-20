@@ -22,8 +22,8 @@
 // ============================================================
 
 class EndlessBattleEngine {
-  // timeLimit: seconds (default 4)
-  constructor(canvas, overlay, wordObj, sprites, audio, logicalW, logicalH, onDone, autoBlend = false, slowMoBonus = 0) {
+  // Daily has its own pace. Endless keeps the short gate timer.
+  constructor(canvas, overlay, wordObj, sprites, audio, logicalW, logicalH, onDone, autoBlend = false, slowMoBonus = 0, daily = false) {
     this.canvas   = canvas;
     this.ctx      = canvas.getContext('2d');
     this.overlay  = overlay;
@@ -38,7 +38,10 @@ class EndlessBattleEngine {
     this._slowMoBonus = Math.max(0, slowMoBonus || 0);
 
     // Endless runner slow-mo power-up grants more blend time at the gate battle.
-    this.timeLimit  = 4.5 + this._slowMoBonus;
+    this.daily = daily;
+    this.untimed = daily && Settings.relaxed();
+    this._labels = PHONICS_DATA.tileLabels(wordObj);
+    this.timeLimit = daily ? 18 : 4.5 + this._slowMoBonus;
     this._timeLeft  = this.timeLimit;
     this._age       = 0;
     this._built     = [];   // phonemes tapped so far
@@ -67,7 +70,14 @@ class EndlessBattleEngine {
       setTimeout(() => this._doAutoBlend(), 200);
     } else {
       // Speak word prompt
-      if (audio) setTimeout(() => audio.playWord(wordObj.word), 250);
+      if (audio) setTimeout(() => {
+        const play = () => {
+          if (this._state === 'blend' && !this._built.length && !this._replayed) audio.playWord(wordObj.word);
+        };
+        if (this._replayed) return;
+        if (daily && audio.speakCue && this._state === 'blend' && !this._built.length) audio.speakCue('Tap the sounds in order.', play);
+        else play();
+      }, 250);
     }
   }
 
@@ -76,11 +86,37 @@ class EndlessBattleEngine {
     ov.innerHTML = '';
     ov.className = 'battle-overlay endless-battle-overlay active';
 
+    if (this.daily) {
+      ov.classList.add('daily-practice');
+      const controls = document.createElement('div');
+      controls.className = 'daily-controls';
+      controls.innerHTML = '<button type="button">Back</button><strong>Tap the sounds in order.</strong><button type="button">Hear it</button>';
+      controls.firstElementChild.onclick = () => {
+        if (this._state !== 'blend') return;
+        this.audio?.stopSpeech?.();
+        this._result = 'cancel';
+        this._dismiss();
+      };
+      controls.lastElementChild.onclick = () => {
+        if (this._state !== 'blend') return;
+        this._replayed = true;
+        this.audio?.stopSpeech?.();
+        this.audio?.playWord(this.word.word);
+      };
+      ov.appendChild(controls);
+    }
+
     // Same optional cue as the word card; never make it a requirement.
     const hint = document.createElement('div');
     hint.className = 'ebe-hint';
     WordPictures.insert(hint, this.word.word, this.word.hint, { hideEmpty: true });
-    ov.appendChild(hint);
+    if (this.daily) {
+      const art = document.createElement('div');
+      art.className = 'daily-art';
+      art.innerHTML = '<img src="assets/sprites/giri.webp" alt="Giri">';
+      art.appendChild(hint);
+      ov.appendChild(art);
+    } else ov.appendChild(hint);
 
     // Word being built (blanks)
     this._blanksEl = document.createElement('div');
@@ -95,7 +131,7 @@ class EndlessBattleEngine {
     timerFill.className = 'ebe-timer-fill';
     this._timerFillEl = timerFill;
     this._timerBarEl.appendChild(timerFill);
-    ov.appendChild(this._timerBarEl);
+    if (!this.untimed) ov.appendChild(this._timerBarEl);
 
     // Phoneme tiles
     this._tilesEl = document.createElement('div');
@@ -111,7 +147,7 @@ class EndlessBattleEngine {
 
   _renderBlanks() {
     const html = this.word.phonemes.map((ph, i) => {
-      const filled = this._built[i];
+      const filled = this._built[i] && this._labels[i];
       return filled
         ? `<span class="ebe-blank ebe-blank-filled">${filled}</span>`
         : `<span class="ebe-blank"></span>`;
@@ -136,15 +172,16 @@ class EndlessBattleEngine {
       const btn = document.createElement('button');
       const _isUsedEbe = this._usedIdx.has(i);
       btn.className = 'ebe-tile' + (_isUsedEbe ? ' ebe-tile-used' : '');
-      btn.textContent = ph;
+      const label = this._labels[i];
+      btn.textContent = label;
       btn.setAttribute('role', 'button');
-      btn.setAttribute('aria-label', `Sound ${ph}${_isUsedEbe ? ', used' : ''}`);
+      btn.setAttribute('aria-label', `Sound ${label}${_isUsedEbe ? ', used' : ''}`);
       btn.setAttribute('aria-disabled', _isUsedEbe ? 'true' : 'false');
-      btn.setAttribute('title', `${ph} — press '${ph[0]}' key`);
+      btn.setAttribute('title', `${label} — press '${ph[0]}' key`);
       if (!this._usedIdx.has(i)) {
         const tap = (e) => { e.preventDefault(); this._onTap(ph, i, btn); };
         btn.addEventListener('click', tap);
-        btn.addEventListener('mouseenter', () => this._hearTile(i));
+        btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this._hearTile(i); });
       }
       this._tilesEl.appendChild(btn);
       this._tileEls[i] = btn;
@@ -163,6 +200,10 @@ class EndlessBattleEngine {
     if (this._state !== 'blend') return;
     if (this._usedIdx.has(idx)) return;
 
+    if (this.daily) {
+      this._replayed = true;
+      this.audio?.stopSpeech?.();
+    }
     this._hearTile(idx);
 
     const expected = this.word.phonemes[this._built.length];
@@ -211,7 +252,7 @@ class EndlessBattleEngine {
     // (result 'assisted')
     if (this._autoBlend) { this._result = 'assisted'; this._showResult(false); return; }
     const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
-    const isPerfect = timeUsed < this.timeLimit * 0.5 && this._wrongCount === 0;
+    const isPerfect = (this.untimed || timeUsed < this.timeLimit * 0.5) && this._wrongCount === 0;
     this._result = isPerfect ? 'perfect' : 'good';
     this._showResult(isPerfect);
   }
@@ -289,10 +330,20 @@ class EndlessBattleEngine {
       this._resultEl.className = 'ebe-result ebe-result-good';
     }
 
+    if (this.daily) {
+      this._resultEl.textContent = isMiss ? 'Let’s try that one again.' : this.word.word;
+      if (isMiss) this.audio?.speakCue?.(this._resultEl.textContent);
+      this._tilesEl.style.display = 'none';
+    }
     // Also pronounce the word
     if (this.audio && !isMiss) {
       if (this.word.sight || this.word.chunkWord) this.audio.playWord(this.word.word);
-      else this.audio.playBlendSequence(PHONICS_DATA.soundsOf(this.word), this.word.word);
+      else {
+        const blend = () => this.audio.playBlendSequence(PHONICS_DATA.soundsOf(this.word), this.word.word,
+          () => this._state === 'result');
+        if (this.daily) setTimeout(blend, 450);
+        else blend();
+      }
     }
 
     // Hide tiles
@@ -300,7 +351,8 @@ class EndlessBattleEngine {
     this._timerBarEl.style.display = 'none';
 
     // Schedule dismiss
-    setTimeout(() => this._dismiss(), isPerfect ? 1800 : 1200);
+    const dailyDelay = isMiss ? 2300 : 1700 + this._labels.length * 620;
+    setTimeout(() => this._dismiss(), this.daily ? dailyDelay : isPerfect ? 1800 : 1200);
   }
 
   _dismiss() {
@@ -310,7 +362,8 @@ class EndlessBattleEngine {
       this._kbHandler = null;
     }
     const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
-    this.overlay.classList.remove('active');
+    this.overlay.classList.remove('active', 'daily-practice', 'endless-battle-overlay', 'ebe-shake');
+    this.overlay.classList.add('hidden');
     this.overlay.innerHTML = '';
     if (this.onDone) this.onDone(this._result, timeUsed);
   }
@@ -342,10 +395,7 @@ class EndlessBattleEngine {
     const autoNext = (i) => {
       if (i >= this.word.phonemes.length) { this._finish(); return; }
       const ph = this.word.phonemes[i];
-      // Find tile that hasn't been used
-      const btn = Object.values(this._tileEls).find(
-        b => b.textContent.toLowerCase() === ph && !b.classList.contains('ebe-tile-used')
-      );
+      const btn = this._tileEls[i];
       if (btn) {
         this._built.push(ph);
         this._usedIdx.add(i);
@@ -361,7 +411,7 @@ class EndlessBattleEngine {
 
   update(dt) {
     this._age++;
-    if (this._state === 'blend') {
+    if (this._state === 'blend' && !this.untimed) {
       this._timeLeft -= dt;
       // Update timer bar
       const pct = Math.max(0, this._timeLeft / this.timeLimit);

@@ -1200,9 +1200,12 @@ class SlashGame {
     const results = this._battleResults;
     const earned = results?.riceEarned || 0;
     const stars = this._previewStage ? 0 : this.progress.getStars(stage.id);
+    const starTip = stars < 3 ? 'For 3 stars, reach the flag with a third of the sounds and get 90% right.'
+      : stage.id % 5 === 1 ? 'Replay for the sky trail!' : '';
+    if (won && !this._previewStage && starTip) this.audio?.speakCue?.(starTip);
     set('campaignMeta', won
       ? (this._previewStage ? 'Preview complete. No progress or rewards saved.'
-        : [stars ? `${stars} of 3 stars` : '', earned ? `+${earned} rice` : '', stage.id % 5 === 1 ? 'Replay for the sky trail!' : ''].filter(Boolean).join(' · '))
+        : [stars ? `${stars} of 3 stars` : '', earned ? `+${earned} rice` : '', starTip].filter(Boolean).join(' · '))
       : retry ? 'Your power-up and full hearts are ready.'
         : stage.lessonBlocks ? 'Guardian review: four short parts. Each one tells you what to do.'
           : `Collect sounds to power up against ${stage.bossName}.`);
@@ -1248,7 +1251,8 @@ class SlashGame {
       const demo = stage.words[0];
       const sounds = PHONICS_DATA.soundsOf(demo);
       const pos = task === 'first' ? 0 : task === 'last' ? sounds.length - 1 : 1;
-      const shown = sounds.map(sound => `/${sound}/`).join(' ');
+      const labels = PHONICS_DATA.tileLabels(demo);
+      const shown = labels.join(' · ');
       const rhyme = stage.words[1]?.word;
       const chunks = task === 'syllable-split' || task === 'compound-split';
       const spelling = demo.vowelPattern?.text.replace('_', '…');
@@ -1258,8 +1262,7 @@ class SlashGame {
             : task === 'vowel-pattern' ? `${demo.word} → ${spelling}`
               : task === 'sight-word' ? `Read “${demo.word}” as one word.`
                 : chunks ? `${demo.word} → ${demo.phonemes.join(' · ')}`
-                  : stage.guidedSoundChoices ? `${demo.word} → ${demo.phonemes[pos]}`
-                    : `${demo.word} → /${sounds[pos]}/`;
+                  : `${demo.word} → ${labels[pos]}`;
       const caption = document.createElement('span');
       caption.textContent = `${Settings.giri() ? 'Giri’s example' : 'Example'}: ${line}`;
       model.append(caption);
@@ -1327,6 +1330,7 @@ class SlashGame {
     this._bossCheckpoint = {
       stageId: this.stageId,
       coins: runner.getCollectedPhonemes(),
+      finished: runner.outcome === 'flag',
       coinShare: runner.coins.length ? collected / runner.coins.length : 0,
       trailCharge: runner.soundFork?.choice === 'upper',
     };
@@ -1439,6 +1443,10 @@ class SlashGame {
       'Collect a glowing phoneme coin.',
       'Nice! You are ready to slash dinos!'
     ];
+    if (t.spokenStep !== t.step && !this.runner?._paused) {
+      t.spokenStep = t.step;
+      this.audio?.speakCue?.(hints[t.step].replace('▶', ''));
+    }
     const panelW = Math.min(420, W - 28);
     const panelH = 78;
     const px = (W - panelW) / 2;
@@ -1758,14 +1766,18 @@ class SlashGame {
     // A previewed stage is someone else's link, not this player's progress.
     const before = this.progress.getRiceGrains();
     const firstClear = !this._previewStage && !this.progress.getStage(this.stageId).completedAt;
-    if (!this._previewStage) this.progress.completeStage(this.stageId, score);
+    if (!this._previewStage) this.progress.completeStage(this.stageId, score, {
+      finished: !!this._bossCheckpoint?.finished,
+      coinShare: this._bossCheckpoint?.coinShare || 0,
+      accuracy: (this.battle?.getAccuracyPercent?.() || 0) / 100,
+    });
     if (firstClear) {
       const blade = SHOP_ITEMS.swords.find(item => item.clear === this.stageId);
       if (blade) this._queueAchievementPopup({ emoji:blade.emoji, name:blade.name, desc:'Equip in the shop' });
     }
 
     const clearSec = !this._stageRetried && this._stageStartedAt
-      ? (Date.now() - this._stageStartedAt - (this.battle?.firstSoundDemoMs || 0)) / 1000 : null;
+      ? (Date.now() - this._stageStartedAt - (this.battle?.firstSoundDemoMs || 0) - (this.battle?.practiceMs || 0)) / 1000 : null;
     const runnerTookHit = this._runnerDamageTaken > 0;
     const battleTookHit = this.battle ? this.battle.rikuHp < this.battle.rikuMaxHp : false;
     const masteryResult = {
@@ -2383,11 +2395,13 @@ class SlashGame {
       // Timeout: still go to battle with what was collected
       this._captureBossCheckpoint();
       const { coins } = this._bossCheckpoint;
+      const count = `You found ${coins.length} ${coins.length === 1 ? 'sound' : 'sounds'}.`;
+      this.audio?.speakCue?.(`Time’s up! ${count}`);
       this._startTransition(
-        `⏱ Time’s up! You found ${coins.length} sounds.`,
+        `⏱ Time’s up!\n${count}`,
         () => this._startBattle(coins),
-        100,
-        true,  // show boss cinematic
+        180,
+        true,  // allow time for the spoken sound count
       );
     }
     if (this.runner) { this.runner.destroy(); this.runner = null; }
@@ -2488,7 +2502,7 @@ class SlashGame {
       const size = i === 0 ? Math.min(28, W * 0.062) : Math.min(20, W * 0.044);
       ctx.font = `bold ${size}px "Nunito", "Comic Sans MS", system-ui`;
       ctx.fillStyle = i === 0 ? '#FFD700' : '#fff';
-      ctx.fillText(line, textX, H / 2 + (i - (lines.length - 1) / 2) * (size + 10));
+      ctx.fillText(line, textX, H / 2 + (i - (lines.length - 1) / 2) * (size + 10), textX * 1.85);
     });
     ctx.restore();
   }
@@ -3364,6 +3378,7 @@ class SlashGame {
     this._dailySet = set;
     this._dailyWords = set.wordObjs || [];
     this._dailyIdx = 0;
+    this._dailyRetry = false;
     this._dailyBlended= 0;
     this._dailyBattle = null;
     // Daily modifier: every other day is a Golden Day with double rice.
@@ -3374,8 +3389,7 @@ class SlashGame {
   }
   _updateDaily() {
     if (this._dailyBattle) {
-      const dt = 1/60;
-      this._dailyBattle.update(dt);
+      this._dailyBattle.update(this._frameDtSec || 1 / 60);
       this._drawDailyBg();
       this._dailyBattle.drawFX();
       if (this._dailyBattle.isDone()) { /* handled by callback */ }
@@ -3478,7 +3492,7 @@ class SlashGame {
     const btnRect = { x: (W - btnW) / 2, y: Math.min(y, H - 64 - btnH - 8), w: btnW, h: btnH };
     UI.card(ctx, btnRect, {
       label: completed ? 'Claim your reward'
-           : this._dailyIdx < this._dailyWords.length ? 'Blend the next word' : 'All done',
+           : this._dailyIdx < this._dailyWords.length ? (this._dailyRetry ? 'Try again' : 'Blend the next word') : 'All done',
       primary: true, labelSize: 15, chevron: !completed,
     });
     this._dailyActionRect = { ...btnRect, completed };
@@ -3487,6 +3501,7 @@ class SlashGame {
     this._dailyBackRect = { x: W / 2 - 80, y: H - 52, w: 160, h: 46 };
   }
   _clickDaily(mx, my) {
+    if (this._dailyBattle) return;
     if (this._dailyBackRect) {
       const r = this._dailyBackRect;
       if (mx >= r.x && mx <= r.x+r.w && my >= r.y && my <= r.y+r.h) {
@@ -3508,25 +3523,22 @@ class SlashGame {
         this.canvas, document.getElementById('battleOverlay'),
         word, this.sprites, this.audio, this.W, this.H,
         (result) => {
+          this._dailyBattle = null;
+          if (result === 'cancel') return;
           const success = result === 'perfect' || result === 'good';
           this.progress.recordBlend(null, word.word, success, result === 'perfect');
           if (success) {
             this._dailyBlended++;
             this.progress.recordDailyWord();
             this._dailyIdx++;
-          } else {
-            // Failed word goes to the back of the queue instead of being
-            // skipped forever — the day always stays completable.
-            const missed = this._dailyWords.splice(this._dailyIdx, 1)[0];
-            if (missed) this._dailyWords.push(missed);
           }
-          this._dailyBattle = null;
+          this._dailyRetry = !success;
           if (this._dailyBlended >= this._dailyWords.length) {
             let earned = this.progress.completeDaily();
             if (earned > 0 && this._dailyGolden) { this.progress.addRiceGrains(earned); earned *= 2; }
             if (earned > 0) this._queueAchievementPopup({ emoji: this._dailyGolden ? '✨' : '🏆', name: this._dailyGolden ? 'GOLDEN Daily!' : 'Daily Complete!', desc:`+${earned} Rice Grains!` });
           }
-        }
+        }, false, 0, true
       );
     }
   }
@@ -3688,6 +3700,7 @@ class SlashGame {
   }
   // ── ACHIEVEMENT POPUP SYSTEM ──────────────────────────────────
   _tickAchievementPopup() {
+    if (this.state === 'battle' || this.state === 'review' || this._dailyBattle) return;
     if (!this._achPopupQueue) this._achPopupQueue = [];
 
     // Poll progress tracker every frame so unlocks are never missed,
@@ -3722,6 +3735,7 @@ class SlashGame {
     if (this.audio) this.audio.sfxAchievement();
   }
   _drawAchievementPopup() {
+    if (this.state === 'battle' || this.state === 'review' || this._dailyBattle) return;
     if (!this._achPopup) return;
     const p = this._achPopup;
     const ctx = this.ctx, W = this.W;

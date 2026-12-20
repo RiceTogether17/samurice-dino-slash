@@ -102,7 +102,7 @@ test('a discovered upper trail grants one charge without answering a word', () =
   assert.equal(engine.bossHp, 200);
 });
 
-test('guardian jump protects the skill count, and Relaxed Mode waits without damage', () => {
+test('guardian jump protects the skill count, and Relaxed Mode nudges without damage', () => {
   for (const relaxed of [true, false]) {
     const engine = Object.assign(Object.create(CombatEngine.prototype), {
       relaxed, _age: 100, _lessonSolved: 3, rikuHp: 100, _jumpBtn: {}, canvas: {},
@@ -119,7 +119,8 @@ test('guardian jump protects the skill count, and Relaxed Mode waits without dam
     assert.equal(engine._lessonSolved, 3);
     if (relaxed) {
       assert.equal(engine.rikuHp, 100);
-      assert.equal(engine._jumpGuardianWave(), true);
+      assert.ok(engine._rikuKnock < 0);
+      assert.equal(engine._jumpGuardianWave(), false);
     } else {
       assert.equal(engine.rikuHp, 88);
       assert.equal(engine._jumpGuardianWave(), false);
@@ -143,4 +144,19 @@ test('retired Auto-Blend purchases are refunded once without changing other inve
   assert.equal(migrated.getPowerupCount('pu-autoblend'), 0);
   assert.equal(migrated.buyItem('pu-autoblend'), false);
   assert.equal(new ProgressTracker().getRiceGrains(), 290);
+});
+
+test('all campaigns use three boost types and the same split vowel labels as Daily and Endless', () => {
+  const D = PHONICS_DATA;
+  assert.deepEqual([...new Set(D.stageList.map(s => s.quest.runnerType))].sort(), ['glyph-boots', 'shield-item', 'star']);
+  const banks = [D.stageList.flatMap(s => s.words), D.dailySets.flatMap(s => s.wordObjs), D.getEndlessWords(3000)];
+  for (const words of banks) {
+    const split = words.filter(w => ['hope', 'rope', 'bone'].includes(w.word));
+    assert.ok(split.length);
+    for (const w of split) {
+      assert.deepEqual([...D.tileLabels(w)], [w.word[0], 'o_e', w.word[2]]);
+      assert.deepEqual([...D.soundsOf(w)], [w.word[0], 'long_o', w.word[2]]);
+      assert.equal(w.phonemes.join(''), w.word);
+    }
+  }
 });
