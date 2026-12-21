@@ -329,12 +329,16 @@ class ParentDashboard {
     const report = lines.join('\n');
 
     const btn = document.getElementById('shareReportBtn');
-    if (navigator.clipboard) {
+    // The clipboard can refuse (no permission, an insecure page, an
+    // iPhone in some modes): then show the report to copy by hand rather
+    // than doing nothing.
+    const byHand = () => prompt('Copy your progress report:', report);
+    if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(report).then(() => {
         if (btn) { btn.textContent = '✅ Copied to clipboard!'; setTimeout(() => { btn.textContent = '📤 Share Progress Report'; }, 2800); }
-      });
+      }, byHand);
     } else {
-      prompt('Copy your progress report:', report);
+      byHand();
     }
   }
 

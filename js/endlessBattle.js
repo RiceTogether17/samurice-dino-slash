@@ -355,7 +355,20 @@ class EndlessBattleEngine {
     setTimeout(() => this._dismiss(), this.daily ? dailyDelay : isPerfect ? 1800 : 1200);
   }
 
+  // Leaving the game mid-battle: stop listening, and stop the timers that are
+  // still due from finishing a battle nobody is playing (they would record
+  // a blend and resume a run that has gone).
+  destroy() {
+    this._destroyed = true;
+    this._state = 'done';
+    if (this._kbHandler) {
+      document.removeEventListener('keydown', this._kbHandler);
+      this._kbHandler = null;
+    }
+  }
+
   _dismiss() {
+    if (this._destroyed) return;
     this._state = 'done';
     if (this._kbHandler) {
       document.removeEventListener('keydown', this._kbHandler);
@@ -393,6 +406,7 @@ class EndlessBattleEngine {
   _doAutoBlend() {
     // Auto-complete all phonemes in order
     const autoNext = (i) => {
+      if (this._destroyed) return;
       if (i >= this.word.phonemes.length) { this._finish(); return; }
       const ph = this.word.phonemes[i];
       const btn = this._tileEls[i];

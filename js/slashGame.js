@@ -1829,6 +1829,11 @@ class SlashGame {
     if (this.runner) { this.runner.destroy(); this.runner = null; }
     if (this.battle) { this.battle.destroy(); this.battle = null; }
     if (this.review) { this.review.destroy(); this.review = null; }
+    // Endless and the daily practice were left running: their key handlers
+    // outlived the game, so Space on the home screen still made Riku jump.
+    this.endlessBattle?.destroy(); this.endlessBattle = null;
+    this._dailyBattle?.destroy(); this._dailyBattle = null;
+    this._stopEndlessRunner();
     this.audio.stopMusic();
     this._hideDpad();
     this.overlay.classList.remove('active');
