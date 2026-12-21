@@ -135,3 +135,25 @@ Autopilot (all 30 stages × 4 sizes; rhythm and clumsy run 8 times each):
 3. Commission Giri art that matches the established design; the hook is ready.
 4. Mark found secrets on the world map.
 5. Resolve the vertical budget: either a camera that scrolls vertically on tall stages, or a smaller Riku.
+
+## Bug sweep, 2026-12-21
+Main at fb2f05a (after PR #114) was checked as follows:
+- **Lint, unit tests (267/267) and smoke:** all passed.
+- **Autopilot:** all 30 stages at 900×520 and 740×360.
+  - `sighted` cleared 60/60.
+  - `clumsy` cleared 480/480.
+  - `idle` and `hold-right` cleared 0.
+- **Random crawl:** random taps and keys on every screen and mode (home and its panels, Dino Dash in all four modes, map, shop, daily, review, onboarding, campaign runner and battles across worlds, Endless and its battles) at 1280×720, 390×844 and 844×390.
+- **Full stage-1 run:** run, battle, win card, next stage.
+- **Phone turns:** sideways and back, mid-game, in each mode.
+
+Fixed:
+- **Endless ignored the keyboard and taps.**
+  - Cause: binding the on-screen jump button reused the AbortController that held the keyboard, canvas-tap and mouse listeners. Binding the button aborted them, so Space, P and tapping the track did nothing; only the jump button worked.
+  - Fix: the button now has its own controller.
+- **Leaving the game left Endless running.**
+  - Cause: `exit()` never stopped an Endless run, an Endless battle or the daily practice battle. Their key handlers and timers kept going after the player went home.
+  - Fix: `EndlessBattleEngine` now has `destroy()`, and `exit()` stops all three.
+- **Share Progress Report failed silently when the browser refused the clipboard.** It now shows the report so it can be copied by hand.
+
+Three smoke checks cover the Endless fixes. The crawl found no other errors.
