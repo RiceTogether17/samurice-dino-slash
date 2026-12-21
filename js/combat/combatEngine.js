@@ -40,6 +40,10 @@
   /** Frames the hurt and swing poses are held — long enough to actually see. */
   const HURT_POSE_FRAMES = 34;
   const SWING_POSE_FRAMES = 16;
+  const FINALE = 120;
+  const accents = ['#ffca41', '#8deb70', '#ff91bd', '#68e5e0', '#91deff', '#ff733b'];
+  const unit = x => Math.max(0, Math.min(1, x));
+  const ease = x => unit(x) ** 2 * (3 - 2 * unit(x));
   const STORM_FRAMES = 40;      // presentation only; does not delay the next action
   const STORM_WINDUP = 9;
   const STORM_RECOVER = 24;
@@ -1037,7 +1041,15 @@
     _win() {
       if (this.done) return;
       this.state = 'boss-defeated';
-      this._defeatFrames = 120;
+      this._defeatFrames = FINALE;
+      this._banner = null;
+      if (this._coachEl) {
+        this._coachEl.textContent = '';
+        this._coachEl.hidden = true;
+      }
+      for (const control of [this._hearBtn, this._hintBtn, this._listen, this._jumpBtn, this._readyBtn, this._primerHear]) {
+        if (control) control.hidden = true;
+      }
       this.audio?.sfxVictory?.();
     }
 
@@ -1127,13 +1139,21 @@
     draw() {
       const ctx = this.ctx;
       const L = this._layout();
-      this._drawArena(ctx, L);
+      // Only the scenery and fighters move. All touch targets stay in screen space.
+      ctx.save();
+      const arena = this._arenaCamera(ctx, L);
+      this._drawArena(ctx, arena);
+      ctx.restore();
       if (this.state === 'duel' && this._round && this._pattern) {
         this._pattern.draw(this._round, ctx,
           { ...L, relaxed: this.relaxed, phase: this._bossPhase, age: this._age });
       }
       if (this.state === 'primer' && !this._demo) this._drawPrimer(ctx, L);
-      if (this.state === 'boss-defeated') this._drawVictory(ctx, L);
+      if (this.state === 'boss-defeated') {
+        this._drawVictory(ctx, L);
+        if (this._paused) this._drawPause(ctx, L);
+        return;
+      }
       this._drawShards(ctx);
       this._drawSlashes(ctx);
       this._drawHud(ctx, L);
@@ -1183,6 +1203,71 @@
       ctx.restore();
     }
 
+    _arenaCamera(ctx, L) {
+      if (root.REDUCED_MOTION || root.LOW_FX) return L;
+      let zoom = 0, pivot = .5;
+      if (this._wave) {
+        const age = this._age - this._wave.start;
+        zoom = .11 * ease(age / 60) * (1 - ease((age - 60) / 18));
+        pivot = .91;
+      } else if (this.state === 'boss-defeated') {
+        const f = FINALE - this._defeatFrames;
+        zoom = .14 * ease(f / 17) * (1 - ease((f - 17) / 12)) + .18 * ease((f - 36) / 40);
+        pivot = .1 + .4 * ease((f - 17) / 16);
+      }
+      if (!zoom) return L;
+      ctx.translate(-zoom * L.W * pivot, -zoom * L.H * .62);
+      ctx.scale(1 + zoom, 1 + zoom);
+      // Dolly the background farther than the foreground. Reserve room
+      // for the full silhouette at both edges during the push-in.
+      const inset = zoom * L.W / (1 + zoom);
+      return {
+        ...L,
+        riku: { ...L.riku, x: L.riku.x + inset * pivot },
+        boss: { ...L.boss, x: L.boss.x - inset * (1 - pivot) },
+      };
+    }
+
+    _arenaLight(ctx, L, colour) {
+      if (root.LOW_FX || root.REDUCED_MOTION) return;
+      const t = this._age / 90;
+      ctx.save();
+      const beam = ctx.createLinearGradient(0, 0, 0, L.floorY);
+      beam.addColorStop(0, colour + '38');
+      beam.addColorStop(1, colour + '00');
+      ctx.fillStyle = beam;
+      for (let i = 0; i < 5; i++) {
+        const x = L.W * (.13 + i * .24 + .045 * Math.sin(t + i));
+        ctx.beginPath();
+        ctx.moveTo(x, 0); ctx.lineTo(x + L.W * .035, 0);
+        ctx.lineTo(x - L.W * .12, L.floorY); ctx.lineTo(x - L.W * .26, L.floorY);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Radiating blades of light, clipped by the canvas. Use simulation time
+    // throughout so pausing or repainting never advances the effects.
+    _rays(ctx, x, y, radius, colour, alpha) {
+      if (alpha <= 0) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = alpha;
+      const fan = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+      fan.addColorStop(0, '#fffce0'); fan.addColorStop(.42, colour); fan.addColorStop(1, colour + '00');
+      ctx.fillStyle = fan;
+      const count = root.LOW_FX ? 10 : 20;
+      if (!root.REDUCED_MOTION) ctx.rotate(this._age * .009);
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        ctx.moveTo(0, 0); ctx.lineTo(radius, -radius * .045);
+        ctx.lineTo(radius, radius * (i % 2 ? .025 : .10));
+        ctx.rotate(2 * Math.PI / count);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+
     _drawArena(ctx, L) {
       const key = `${this.stage.arenaBg || this.stage.bg || 'none'}@${L.W}x${L.H}`;
       const sp = this.sprites[this.stage.arenaBg] || this.sprites[this.stage.bg];
@@ -1209,6 +1294,8 @@
         ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, L.H);
       }
 
+      const colour = accents[this.stage.world - 1] || accents[0];
+      this._arenaLight(ctx, L, colour);
       if (root.UI) root.UI.atmosphere(ctx, this.stage, L.W, L.H, this._age);
 
       if (!sp?.naturalWidth) this._paintPlatform(ctx, L);
@@ -1216,18 +1303,36 @@
       const w = this._wave;
       if (w) {
         const age = this._age - w.start;
-        const travel = w.jumpAt === null ? (age - 60) / (this.relaxed ? 108 : 45)
-          : Math.min(1, (this._age - w.jumpAt + 18) / 38);
-        const x = L.boss.x + (L.riku.x - L.boss.x - 18) * Math.max(0, Math.min(1, travel));
+        const duration = this.relaxed ? 108 : 45;
+        const charging = age < 60;
+        // Continue from the actual launch position even on a last-frame jump.
+        const start = w.jumpAt === null ? age : w.jumpAt - w.start;
+        const progress = unit((start - 60) / duration);
+        const travel = w.jumpAt === null ? progress :
+          progress + (1.22 - progress) * ease((this._age - w.jumpAt) / 34);
+        const x = L.boss.x + (L.riku.x - L.boss.x) * travel;
+        if (charging && !root.REDUCED_MOTION) {
+          this._rays(ctx, L.boss.x, L.floorY - L.boss.size * .4, L.boss.size * 1.6, colour, age / 100);
+        }
         ctx.save();
         ctx.translate(x, L.floorY - 3);
-        const charging = age < 60;
-        const size = Math.min(1, L.H / 430) * (charging ? .4 + .6 * age / 60 : 1);
+        if (w.finishAt !== null) ctx.globalAlpha = unit((w.finishAt - this._age) / 18);
+        const size = Math.min(1, L.H / 430, L.W / 480) * (charging ? .4 + .6 * age / 60 : 1);
         ctx.scale(size, size);
+        if (!charging && !root.REDUCED_MOTION) {
+          ctx.fillStyle = colour;
+          for (let i = 0; i < (root.LOW_FX ? 3 : 9); i++) {
+            const t = ((age + i * 7) % 19) / 19;
+            const y = -8 - (i % 4 + 1) * 13 * Math.sin(t * Math.PI);
+            ctx.fillRect(16 + t * 122, y, 28 * (1 - t), 3);
+          }
+          ctx.strokeStyle = colour; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(20, -5, 52, Math.PI, Math.PI * 1.55); ctx.stroke();
+        }
         const flare = ctx.createRadialGradient(0, -10, 0, 0, -10, 55);
-        flare.addColorStop(0, '#fff6a1'); flare.addColorStop(.42, '#ff7722c9'); flare.addColorStop(1, '#ff3c0000');
+        flare.addColorStop(0, '#fff6a1'); flare.addColorStop(.42, colour + 'cc'); flare.addColorStop(1, '#ff3c0000');
         ctx.fillStyle = flare; ctx.fillRect(-56, -66, 112, 112);
-        ctx.fillStyle = '#fa491e'; ctx.strokeStyle = '#ffda62'; ctx.lineWidth = 2;
+        ctx.fillStyle = colour; ctx.strokeStyle = '#fff4b0'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(-30, 0);
         ctx.quadraticCurveTo(-20, -26, 16, -40);
         ctx.quadraticCurveTo(-3, -19, 32, -24);
@@ -1238,10 +1343,21 @@
         ctx.lineTo(-6, -6); ctx.lineTo(30, -4); ctx.lineTo(0, 0); ctx.fill();
         ctx.restore();
       }
+      const final = this.state === 'boss-defeated';
+      const frame = final ? (root.REDUCED_MOTION ? FINALE : FINALE - this._defeatFrames) : 0;
+      if (final) {
+        ctx.fillStyle = 'rgba(15,8,39,' + (.48 * ease(frame / 16)) + ')';
+        ctx.fillRect(0, 0, L.W, L.H);
+        this._rays(ctx, L.W / 2, L.floorY - L.riku.size * .55, L.H * .86, colour, .62 * ease((frame - 36) / 28));
+      }
       const jumping = w && w.jumpAt !== null;
       const jumpLift = jumping ? Math.max(0, Math.sin(Math.PI * (this._age - w.jumpAt) / 42)) * L.riku.size * .5 : 0;
       const riku = { ...L.riku, y: L.riku.y - jumpLift };
-      if (this._specialFx > 0 && !root.REDUCED_MOTION) {
+      if (final) {
+        const dash = ease((frame - 15) / 14);
+        riku.x += (L.W / 2 - riku.x) * dash;
+        riku.y -= Math.sin(dash * Math.PI) * riku.size * .35;
+      } else if (this._specialFx > 0 && !root.REDUCED_MOTION) {
         const age = STORM_FRAMES - this._specialFx;
         const t = Math.min(1, Math.max(0, (age - STORM_WINDUP) / 12));
         const dash = Math.sin(t * Math.PI / 2) * Math.min(1, this._specialFx / 16);
@@ -1270,8 +1386,13 @@
       // with motion effects disabled, and don't require alternate boss art.
       const windup = w && this._age - w.start < 60;
       const boss = windup ? { ...L.boss, size: L.boss.size * (root.REDUCED_MOTION ? .95 : .92 - .06 * Math.sin((this._age - w.start) / 60 * Math.PI)) } : L.boss;
+      if (frame >= 52) return;
+      ctx.save();
+      ctx.globalAlpha = 1 - ease((frame - 31) / 21);
       this._drawFighter(ctx, boss, this.sprites[this._resolveBossSpriteKey()],
                         this._bossShake, this._bossFlash, this._bossKnock, WHITE_TINT);
+      ctx.restore();
+      if (frame >= 20) this._finishingCut(ctx, L, frame, colour);
 
       if (this._flash > 0) {
         ctx.fillStyle = `rgba(255,255,255,${this._flash})`;
@@ -1415,6 +1536,11 @@
      * the damage numbers taught.
      */
     _resolveRikuSpriteKey() {
+      if (this.state === 'boss-defeated' && !root.REDUCED_MOTION) {
+        const f = FINALE - this._defeatFrames;
+        const pose = f < 15 ? 'riku-windup' : f < 35 ? 'riku-strike' : f < 48 ? 'riku-recover' : null;
+        if (pose && this.sprites[pose]?.naturalWidth) return pose;
+      }
       if (this.state === 'boss-defeated' && this.sprites['riku-victory']?.naturalWidth) return 'riku-victory';
       if (this._rikuHurtHold > 0 && this.sprites['riku-hurt']) return 'riku-hurt';
       if (this._specialFx > 0) {
@@ -1444,9 +1570,10 @@
       // phase pose the moment the art moved to WebP.
       const m = src.match(/\/([A-Za-z0-9_-]+)\.[A-Za-z0-9]+(?:$|[?#])/);
       const species = (m ? m[1] : '').replace(/-(attack|hurt)$/, '');
-      if (this._bossShake > 6 && species && this.sprites[`${species}-hurt${sfx}`]) return `${species}-hurt${sfx}`;
-      if (this.state === 'duel' && species && this.sprites[`${species}-attack${sfx}`]
-          && this._age % 240 < 40) return `${species}-attack${sfx}`;
+      if ((this._bossShake > 6 || (this.state === 'boss-defeated' && this._defeatFrames <= FINALE - 29)) && species && this.sprites[`${species}-hurt${sfx}`]) return `${species}-hurt${sfx}`;
+      if (species && this.sprites[`${species}-attack${sfx}`]
+          && ((this.state === 'duel' && this._age % 240 < 40)
+            || (this._wave && this._age - this._wave.start >= 44))) return `${species}-attack${sfx}`;
       if (!tint && species && this.sprites[species]) return species;
       return this.stage.bossFile;
     }
@@ -1875,46 +2002,55 @@
     }
 
     /** The boss falling is the one moment that earns the full celebration. */
-    _drawVictory(ctx, L) {
-      const t = 1 - this._defeatFrames / 120;
+    _finishingCut(ctx, L, frame, colour) {
+      const t = unit((frame - 20) / 11);
       ctx.save();
-      ctx.globalAlpha = Math.min(0.55, t * 1.2);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, L.W, L.H);
-      ctx.globalAlpha = 1;
-
-      if (!this._confetti) {
-        this._confetti = Array.from({ length: root.LOW_FX ? 24 : 70 }, () => ({
-          x: Math.random() * L.W, y: -Math.random() * L.H,
-          vy: 2 + Math.random() * 3.4, vx: (Math.random() - 0.5) * 2,
-          w: 5 + Math.random() * 8, h: 4 + Math.random() * 6,
-          rot: Math.random() * Math.PI, rotV: (Math.random() - 0.5) * 0.2,
-          c: ['#FFD700', '#FF4081', '#00E5FF', '#76FF03', '#FF9800', '#fff'][Math.floor(Math.random() * 6)],
-        }));
+      ctx.globalAlpha = 1 - ease((frame - 31) / 20);
+      ctx.translate(.38 * L.W, L.floorY - L.riku.size * .15);
+      ctx.scale(.66 * L.W * t, L.boss.size * t);
+      for (const [width, ink] of [[.29, colour], [.13, '#fffde5']]) {
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(.6, -.05, 1, -1);
+        ctx.quadraticCurveTo(.64, -.05 + width, 0, 0);
+        ctx.fill();
       }
-      for (const c of this._confetti) {
-        c.y += c.vy; c.x += c.vx; c.rot += c.rotV;
-        if (c.y > L.H + 20) { c.y = -20; c.x = Math.random() * L.W; }
-        ctx.save();
-        ctx.translate(c.x, c.y); ctx.rotate(c.rot);
-        ctx.fillStyle = c.c;
-        ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
-        ctx.restore();
-      }
+      ctx.restore();
+      this._rays(ctx, L.boss.x, L.floorY - L.boss.size * .52,
+        L.boss.size * 2 * ease((frame - 27) / 16), colour,
+        ease((frame - 27) / 5) * (1 - ease((frame - 35) / 16)));
+    }
 
-      const pop = Math.min(1, t * 4);
-      ctx.translate(L.W / 2, L.H * 0.42);
-      ctx.scale(0.6 + pop * 0.4, 0.6 + pop * 0.4);
+    _drawVictory(ctx, L) {
+      const f = root.REDUCED_MOTION ? FINALE : FINALE - this._defeatFrames;
+      if (f < 40) return;
+      const colour = accents[this.stage.world - 1] || accents[0];
+      ctx.save();
+      if (!root.REDUCED_MOTION) {
+        for (let i = 0; i < (root.LOW_FX ? 14 : 54); i++) {
+          const t = unit((f - 40 - i % 13) / 72);
+          const x = L.W * (.5 + (i % 2 ? 1 : -1) * (.14 + .48 * ((i * 17 % 53) / 53)) * t);
+          const y = L.H * (.62 - (2 + i % 7 * .21) * t + 2.6 * t * t);
+          ctx.save(); ctx.translate(x, y); ctx.rotate(i + t * 8);
+          ctx.fillStyle = [colour, '#ffdc65', '#fff8df'][i % 3];
+          ctx.fillRect(-4, -2, 8, 4); ctx.restore();
+        }
+      }
+      const pop = ease((f - 40) / 14);
+      ctx.globalAlpha = pop;
+      ctx.translate(L.W / 2, L.H * .28);
+      const scale = Math.min(1.35, L.W / 410, L.H / 410) * (.78 + pop * .22);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = '#27132e'; ctx.strokeStyle = colour; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-193, -39); ctx.lineTo(192, -44);
+      ctx.lineTo(170, 0); ctx.lineTo(189, 48); ctx.lineTo(-188, 52);
+      ctx.lineTo(-171, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.font = '900 46px "Nunito", system-ui';
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      ctx.strokeText('BOSS DOWN!', 0, 0);
-      ctx.fillStyle = '#FFD700';
-      ctx.fillText('BOSS DOWN!', 0, 0);
-      ctx.font = '900 20px "Nunito", system-ui';
-      ctx.fillStyle = '#EAF2FF';
-      ctx.fillText(`Best streak x${this._bestStreak}  ·  ${this.getAccuracyPercent()}% accurate`, 0, 40);
+      ctx.font = '900 42px "Nunito", system-ui';
+      ctx.fillStyle = '#ffdf66'; ctx.fillText('BOSS DOWN!', 0, 7, 320);
+      ctx.font = '800 18px "Nunito", system-ui';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(`Best streak x${this._bestStreak}  ·  ${this.getAccuracyPercent()}% accurate`, 0, 36, 320);
       ctx.restore();
     }
 
