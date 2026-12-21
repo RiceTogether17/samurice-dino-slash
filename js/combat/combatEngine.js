@@ -1530,13 +1530,74 @@
       ctx.restore();
     }
 
+    _drawStormPortrait(ctx, L, b, opacity) {
+      // Give the wind-up its own signature card, without moving the existing
+      // dash/impact beats or drawing over the answer tiles or touch buttons.
+      const wide = L.W >= L.H;
+      const w = Math.min(wide ? L.W * 0.28 : L.W * 0.68, 244);
+      const h = Math.min(60, Math.round(L.H * 0.13));
+      const x = wide ? Math.max(12, L.W * 0.022) : (L.W - w) * 0.5;
+      const y = wide ? Math.round(L.H * 0.86) - h * 0.5 : L.field.y + L.field.h + 10;
+      const pose = this.sprites['riku-windup'] || this.sprites['riku-idle'];
+      if (w < 140 || h < 30 || !pose?.complete || !pose.naturalWidth) return false;
+      const edge = h * 0.25;
+      const shape = () => {
+        ctx.beginPath();
+        ctx.moveTo(x + edge, y);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x + w - edge, y + h);
+        ctx.lineTo(x, y + h);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      shape();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#211C2F';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#5F3841';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w * 0.40, y);
+      ctx.lineTo(x + w * 0.33, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.fill();
+      // Zoom on the face using the approved pose and never mirror the art.
+      // Clip the portrait to its own side so it cannot obscure the label.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w * 0.39, h);
+      ctx.clip();
+      this._drawFighter(ctx, { x: x + w * 0.22, y: y + h * 1.55,
+        size: h * 1.45, maxWidth: w * 0.57 }, pose, 0);
+      ctx.restore();
+      ctx.font = `900 ${Math.min(23, h * 0.42)}px "Nunito", system-ui`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = b.color;
+      ctx.fillText(b.text, x + w * 0.69, y + h * 0.52, w * 0.51);
+      ctx.restore();
+      shape();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#DCA869';
+      ctx.stroke();
+      ctx.restore();
+      return true;
+    }
+
     _drawBanner(ctx, L) {
       const b = this._banner;
       const t = b.age / b.life;
       const pop = t < 0.2 ? t / 0.2 : 1;
       ctx.save();
       if (b.style === 'storm') {
-        ctx.globalAlpha = Math.min(1, t * 14 + 0.42, (1 - t) * 2.7);
+        const opacity = Math.min(1, t * 14 + 0.42, (1 - t) * 2.7);
+        if (!root.REDUCED_MOTION && this._drawStormPortrait(ctx, L, b, opacity)) {
+          ctx.restore();
+          return;
+        }
+        ctx.globalAlpha = opacity;
         const y = L.W >= L.H ? L.H * .87 : L.field.y + L.field.h + 27;
         ctx.translate(L.W / 2, y);
         const w = Math.min(171, L.W * 0.46), h = 13;
