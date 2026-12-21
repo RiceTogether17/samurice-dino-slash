@@ -1143,6 +1143,46 @@
     }
 
     // ── Rendering ────────────────────────────────────────────
+    // Painted once into the arena cache. The front rail meets the fighters'
+    // feet, with perspective seams leading back towards the vanishing point.
+    _paintPlatform(ctx, { W, H, floorY: y }) {
+      const accent = ['#ffc653', '#6ff5ac', '#ff98b5', '#5de3ce', '#95e7ff', '#ff6632'][this.stage.world - 1] || '#ffd283';
+      const rise = Math.min(28, H * .046);
+      ctx.save();
+      const wood = ctx.createLinearGradient(0, y - rise, 0, H);
+      wood.addColorStop(0, '#40223a');
+      wood.addColorStop(rise / (H - y + rise), '#a3573a');
+      wood.addColorStop(.38, '#372036');
+      wood.addColorStop(1, '#100f24');
+      ctx.fillStyle = wood;
+      ctx.fillRect(0, y - rise, W, H - y + rise);
+      ctx.strokeStyle = '#2b1826'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = -W; x <= W; x += 62) {
+        ctx.moveTo(W / 2 + x * .84, y - rise);
+        ctx.lineTo(W / 2 + x, y + 5);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#211328'; ctx.fillRect(0, y + 3, W, H - y);
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, y - rise, W, 1);
+      ctx.fillRect(0, y + 1, W, 3);
+      ctx.globalAlpha = .35; ctx.fillRect(0, y + 7, W, 1);
+      // Overlapping scales under the rail echo a traditional wave motif.
+      ctx.strokeStyle = accent; ctx.lineWidth = 1; ctx.globalAlpha = .14;
+      for (let row = 0; row < 3; row++) {
+        ctx.beginPath();
+        for (let x = -20 + row % 2 * 20; x < W + 20; x += 40) {
+          for (let radius = 6; radius <= 18; radius += 6) {
+            ctx.moveTo(x - radius, y + 26 + row * 13);
+            ctx.arc(x, y + 26 + row * 13, radius, Math.PI, Math.PI * 2);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     _drawArena(ctx, L) {
       const key = `${this.stage.arenaBg || this.stage.bg || 'none'}@${L.W}x${L.H}`;
       const sp = this.sprites[this.stage.arenaBg] || this.sprites[this.stage.bg];
@@ -1159,6 +1199,7 @@
           veil.addColorStop(0.45, 'rgba(8,20,32,0.16)');
           veil.addColorStop(1, 'rgba(8,20,32,0.65)');
           g.fillStyle = veil; g.fillRect(0, 0, L.W, L.H);
+          this._paintPlatform(g, L);
           this._bgCache = c; this._bgKey = key;
         }
         ctx.drawImage(this._bgCache, 0, 0);
@@ -1170,11 +1211,7 @@
 
       if (root.UI) root.UI.atmosphere(ctx, this.stage, L.W, L.H, this._age);
 
-      // Ground line the fighters stand on.
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(0, L.floorY, L.W, L.H - L.floorY);
-      ctx.fillStyle = this.stage.groundColor || '#2E7D32';
-      ctx.fillRect(0, L.floorY, L.W, 6);
+      if (!sp?.naturalWidth) this._paintPlatform(ctx, L);
 
       const w = this._wave;
       if (w) {
@@ -1183,11 +1220,22 @@
           : Math.min(1, (this._age - w.jumpAt + 18) / 38);
         const x = L.boss.x + (L.riku.x - L.boss.x - 18) * Math.max(0, Math.min(1, travel));
         ctx.save();
-        ctx.fillStyle = '#fff0ac';
-        ctx.strokeStyle = '#e9a23b';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(x, L.floorY - 4, age < 60 ? 19 : 28, age < 60 ? 6 : 10, 0, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
+        ctx.translate(x, L.floorY - 3);
+        const charging = age < 60;
+        const size = Math.min(1, L.H / 430) * (charging ? .4 + .6 * age / 60 : 1);
+        ctx.scale(size, size);
+        const flare = ctx.createRadialGradient(0, -10, 0, 0, -10, 55);
+        flare.addColorStop(0, '#fff6a1'); flare.addColorStop(.42, '#ff7722c9'); flare.addColorStop(1, '#ff3c0000');
+        ctx.fillStyle = flare; ctx.fillRect(-56, -66, 112, 112);
+        ctx.fillStyle = '#fa491e'; ctx.strokeStyle = '#ffda62'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-30, 0);
+        ctx.quadraticCurveTo(-20, -26, 16, -40);
+        ctx.quadraticCurveTo(-3, -19, 32, -24);
+        ctx.lineTo(12, -9); ctx.lineTo(54, -8); ctx.lineTo(30, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff8c6';
+        ctx.beginPath(); ctx.moveTo(-24, 0); ctx.quadraticCurveTo(-14, -15, 0, -20);
+        ctx.lineTo(-6, -6); ctx.lineTo(30, -4); ctx.lineTo(0, 0); ctx.fill();
         ctx.restore();
       }
       const jumping = w && w.jumpAt !== null;
@@ -1679,6 +1727,7 @@
       const bar = (x, pct, ghost, c1, c2, label, right) => {
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
         ctx.beginPath(); ctx.roundRect(x - 3, 39, barW + 6, 24, 13); ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffda89'; ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.07)';
         ctx.beginPath(); ctx.roundRect(x, 42, barW, 18, 9); ctx.fill();
 
@@ -1709,7 +1758,7 @@
           '#FF7043', '#B71C1C',
           this.stage.bossName || 'Boss', true);
 
-      if (this._round && this._pattern && this.state === 'duel') {
+      if (this._round && this._pattern && this.state === 'duel' && (L.W >= 620 || this._activeLesson)) {
         ctx.save();
         ctx.font = 'bold 15px "Nunito", system-ui';
         ctx.textAlign = 'center';
@@ -1718,9 +1767,9 @@
           ? `Part ${this._activeLesson.index + 1}/${this._lessonBlocks.length} · ${this._activeLesson.solved}/${this._activeLesson.rounds}`
           : this._round.printBlend ? 'Blend the sounds' : this._pattern.title;
         const w = ctx.measureText(label).width;
-        ctx.beginPath(); ctx.roundRect(L.W / 2 - w / 2 - 12, 8, w + 24, 22, 11); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(L.W / 2 - w / 2 - 12, 4, w + 24, 22, 11); ctx.fill();
         ctx.fillStyle = '#EAF2FF';
-        ctx.fillText(label, L.W / 2, 24);
+        ctx.fillText(label, L.W / 2, 20);
         ctx.restore();
       }
     }

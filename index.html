@@ -121,20 +121,17 @@
         </div>
     </div>
 
-    <!-- ── Hero: title lockup + mascot ── -->
-    <div class="mc-hero">
-        <div class="mc-lockup">
-            <p class="mc-kicker">Phonics&nbsp;·&nbsp;Action&nbsp;·&nbsp;Adventure</p>
-            <h1 class="mc-title">
-                <span class="mc-title-main">SAMURICE</span>
-                <span class="mc-title-rule"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20.5 17.5 5c.6-.6 1.6-.6 2.2 0l.3.3c.6.6.6 1.6 0 2.2L4.5 23l-3 .5.5-3Z"/><path d="M15.5 7 19 10.5"/></svg><i></i></span>
-                <span class="mc-title-sub">Dino Slash</span>
-            </h1>
-        </div>
-        <img src="assets/sprites/riku-title.webp" class="mc-mascot" alt="Riku the Samurice" onerror="this.onerror=null;this.src='assets/sprites/riku-idle.webp'">
+    <div class="mc-duel" aria-hidden="true">
+        <div class="mc-sun"></div>
+        <img class="mc-rex" src="assets/dinosaurs/trex-attack.webp" alt="">
+        <img class="mc-riku" src="assets/sprites/riku-title.webp" alt="">
+        <svg viewBox="0 0 500 380" class="mc-arc">
+            <path fill="#ffb11a" d="M2 344Q380 310 484 36Q419 315 2 344"/>
+            <path fill="#fff7ce" d="M4 343Q375 311 484 36Q393 295 4 343M109 354Q292 331 389 248Q323 328 109 354"/>
+            <path fill="#fff4a8" d="M349 232l9 19 29-4-23 16 4 21-14-15-26 3 21-12zM175 59l4 12 12 4-12 4-4 12-4-12-12-4 12-4zM401 219l5 9 9 3-10 3-4 11-3-11-10-3 10-3z"/>
+        </svg>
     </div>
-
-    <p class="mc-journey-note">6 worlds &nbsp; / &nbsp; 30 adventures &nbsp; / &nbsp; Learn at your pace</p>
+    <h1 class="mc-logo"><img src="assets/icons/slash-logo.svg" alt="Samurice Dino Slash"></h1>
 
     <!-- ── Primary action ── -->
     <div class="mc-cta-wrap">
@@ -339,12 +336,12 @@
         <!-- In endless mode, left/right are hidden; only JUMP shown -->
         <div id="runnerControls" class="runner-controls hidden">
             <div class="dpad-move">
-                <button class="dpad-btn" id="dpadLeft" aria-label="Move left">◀</button>
-                <button class="dpad-btn" id="dpadRight" aria-label="Move right">▶</button>
+                <button class="dpad-btn" id="dpadLeft" aria-label="Move left"><svg viewBox="0 0 32 32"><path d="M23 3 6 16l17 13z"/></svg></button>
+                <button class="dpad-btn" id="dpadRight" aria-label="Move right"><svg viewBox="0 0 32 32"><path d="M9 3l17 13L9 29z"/></svg></button>
             </div>
             <div class="dpad-actions">
-                <button class="dpad-btn dpad-slash" id="dpadSlash" aria-label="Slash">⚔<br><span>SLASH</span></button>
-                <button class="dpad-btn dpad-jump" id="dpadJump" aria-label="Jump">▲<br><span>JUMP</span></button>
+                <button class="dpad-btn dpad-slash" id="dpadSlash" aria-label="Slash"><svg viewBox="0 0 32 32"><path d="M10 19 23 4l7-2-2 7-15 13zM6 17l9 9-2 2-9-9zM3 26l5-5 3 3-5 5z"/></svg><span>SLASH</span></button>
+                <button class="dpad-btn dpad-jump" id="dpadJump" aria-label="Jump"><svg viewBox="0 0 32 32"><path d="m2 19 14-16 14 16-10-3v8h-8v-8zm10 8h8v3h-8z"/></svg><span>JUMP</span></button>
             </div>
         </div>
         <!-- Battle overlay: phoneme tiles + word builder.

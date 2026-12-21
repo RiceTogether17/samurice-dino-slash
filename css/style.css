@@ -2948,85 +2948,6 @@ button, [role="button"], a, input, .mc-btn, .dpad-btn {
 .mc-petals span:nth-child(8) { left: 88%; animation-duration: 20s; animation-delay: -8s; width: 7px; height: 7px; }
 .mc-petals span:nth-child(9) { left: 95%; animation-duration: 17s; animation-delay: -18s; }
 
-/* ── Hero: title lockup + mascot ───────────────────────────── */
-.mc-hero {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    /* Bottom-aligned: centring a short mascot against a three-line lockup
-       pushed it into the wordmark. */
-    align-items: flex-end;
-    justify-content: center;
-    gap: clamp(14px, 3.4vw, 40px);
-}
-.mc-lockup { text-align: center; }
-
-.mc-kicker {
-    margin: 0 0 4px;
-    font-size: clamp(0.58rem, 1.5vw, 0.72rem);
-    font-weight: 800;
-    letter-spacing: 0.30em;
-    text-transform: uppercase;
-    color: var(--gold);
-    opacity: 0.95;
-}
-.mc-title { margin: 0; line-height: 0.94; }
-.mc-title-main {
-    display: block;
-    font-size: clamp(2.4rem, 8.4vw, 4.4rem);
-    font-weight: 900;
-    letter-spacing: 0.06em;
-    color: var(--rice);
-    /* A cut edge rather than a soft blur: the art is crisp, so the type is. */
-    text-shadow:
-        0 2px 0 var(--lacquer-dk),
-        0 4px 0 rgba(0, 0, 0, 0.45),
-        0 10px 26px rgba(0, 0, 0, 0.6);
-}
-.mc-title-rule {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    margin: 5px auto 3px;
-    width: min(320px, 74%);
-}
-.mc-title-rule i {
-    flex: 1;
-    height: 2px;
-    background: linear-gradient(to right, transparent, var(--gold), transparent);
-}
-.mc-title-rule svg {
-    width: 18px; height: 18px;
-    fill: none;
-    stroke: var(--gold);
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    flex: none;
-}
-.mc-title-sub {
-    display: block;
-    font-size: clamp(1.05rem, 3.6vw, 1.75rem);
-    font-weight: 800;
-    letter-spacing: 0.34em;
-    text-indent: 0.34em;
-    text-transform: uppercase;
-    color: #FFD9E4;
-    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
-}
-
-.mc-mascot {
-    width: clamp(70px, 13.5vw, 124px);
-    margin-bottom: 2px;
-    filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.55));
-    animation: mcBob 3.4s ease-in-out infinite;
-}
-@keyframes mcBob {
-    0%, 100% { transform: translateY(0)     rotate(-1.5deg); }
-    50%      { transform: translateY(-7px)  rotate(1.5deg);  }
-}
-
 /* ── Primary action ────────────────────────────────────────── */
 .mc-cta-wrap { position: relative; z-index: 2; }
 .mc-play-btn {
@@ -3124,14 +3045,8 @@ button, [role="button"], a, input, .mc-btn, .dpad-btn {
     letter-spacing: 0.02em;
 }
 
-/* Short landscape phones: drop the mascot rather than squeeze everything. */
-@media (max-height: 430px) and (orientation: landscape) {
-    .mc-mascot { display: none; }
-    #modeChooser { gap: 8px; padding-top: 48px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .mc-scene-img, .mc-petals span, .mc-mascot { animation: none; }
+    .mc-scene-img, .mc-petals span { animation: none; }
     .mc-petals { display: none; }
 }
 
@@ -3217,33 +3132,7 @@ button, [role="button"], a, input, .mc-btn, .dpad-btn {
 /* Journey edition: ink, jade and warm paper across the entry screens. */
 body { background: #101b25; }
 #modeChooser { --ink: #101b25; }
-.mc-scene-img { background-image: url('../assets/backgrounds/stage-1.jpg'); }
-.mc-scene-scrim {
-    background: linear-gradient(90deg, rgba(9,24,31,.94), rgba(9,24,31,.65) 48%, rgba(9,24,31,.1)), linear-gradient(0deg, rgba(9,24,31,.94), transparent 70%);
-}
-.mc-title-sub { color: #f2c14e; }
-.mc-title-main { letter-spacing: -.035em; }
-.mc-kicker { letter-spacing: .18em; }
-.mc-sec-btn { background: rgba(19,40,48,.9); border-color: #476068; }
-.mc-mascot { width: clamp(100px, 18vw, 180px); }
-.mc-journey-note { position: relative; z-index: 2; color: #c9d8d5; font-size: 13px; letter-spacing: .06em; }
 .mc-settings-panel, .mc-rewards-panel { background: #142731; color: #f7f1e4; border: 1px solid #64746b; }
-@media (min-width: 850px) and (min-height: 450px) {
-    #modeChooser.active { align-items: flex-start; padding-left: 8%; gap: 22px; }
-    .mc-hero { width: 48%; justify-content: flex-start; }
-    .mc-lockup { text-align: left; }
-    .mc-title-main { font-size: clamp(48px, 6.7vw, 88px); }
-    .mc-title-rule { margin-left: 0; }
-    .mc-title-sub { text-indent: 0; }
-    .mc-mascot { position: fixed; right: 8%; bottom: 12%; width: min(34vw, 400px); max-height: 72vh; object-fit: contain; }
-    .mc-cta-wrap, .mc-secondary { width: min(400px, 44%); }
-    .mc-play-btn { width: 100%; }
-    .mc-scene::after { content: ''; position: absolute; right: 8%; top: 13%; width: min(32vw, 420px); aspect-ratio: 1; border: 1px solid rgba(242,193,78,.4); border-radius: 50%; box-shadow: 0 0 0 22px rgba(242,193,78,.04), 0 0 0 44px rgba(242,193,78,.025); }
-}
-@media (max-height: 430px) {
-    #modeChooser.active { gap: 8px; padding-top: 48px; }
-    .mc-journey-note { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
     .screen.active { animation: none; }
     button { transition: none !important; }
@@ -3507,4 +3396,133 @@ button.cb-demo-tile { cursor: pointer; touch-action: manipulation; }
   .daily-practice .daily-art > img { width: 52px; }
   .daily-practice .ebe-hint { --word-picture-size: 50px; font-size: 40px; }
   .endless-battle-overlay.daily-practice.active { gap: 8px; }
+}
+
+/* Sakura courtyard. Keep the action and the menu in separate columns. */
+#modeChooser.active {
+  --menu: min(42vw, 77dvh, 480px);
+  padding: 5dvh 0 1dvh 5vw;
+  align-items: flex-start;
+  gap: min(3dvh, 22px);
+}
+
+#modeChooser .mc-scene-scrim {
+  background: linear-gradient(0deg,#210f29e6,transparent 44%), linear-gradient(90deg,#31142970, transparent 58%);
+}
+
+.mc-logo { width: var(--menu); margin: 0; z-index: 1; filter: drop-shadow(0 6px 3px #4714245e); }
+.mc-logo img { display: block; width: 100%; }
+.mc-duel {
+  position: absolute; right: 1%; top: 52%; transform: translateY(-50%);
+  width: min(53vw, 117dvh, 850px); aspect-ratio: 500/380; pointer-events: none;
+}
+.mc-duel > * { position: absolute; }
+.mc-duel img { filter: drop-shadow(0 3px 0 #ffe9a4) drop-shadow(0 12px 8px #54152870); }
+.mc-sun {
+  left: 19%; top: 3%; width: 68%; aspect-ratio: 1; border-radius: 50%;
+  background: repeating-conic-gradient(#fff4b640 0 7deg, transparent 7deg 18deg), linear-gradient(#fffac8, #fca846 58%,#f64623);
+  border: 3px solid #fff2bd; box-shadow: 0 0 0 7px #ffb25d80,0 0 0 9px #fff8ceaa,0 0 44px #ffd36e;
+}
+.mc-rex { right: 0; width: 62%; top: 0; }
+.mc-riku { left: 2%; width: 51%; bottom: 7%; transform: rotate(-6deg); }
+.mc-arc { width: 100%; inset: 0; filter: drop-shadow(0 1px 4px #ff8d05); }
+@media (prefers-reduced-motion: no-preference) {
+  .mc-rex { animation: rexIdle 4s ease-in-out infinite alternate; }
+  .mc-arc { animation: arcLight 3s ease-in-out infinite; }
+}
+@keyframes rexIdle { to { transform: translateY(-2%) rotate(2deg); } }
+@keyframes arcLight { 50% { opacity: .78; transform: translateY(1%); } }
+#modeChooser .mc-cta-wrap, #modeChooser .mc-secondary { width: var(--menu); }
+#modeChooser .mc-play-btn {
+  width: 86%; min-width: 0; padding: min(1.5dvh,14px) 8px; margin: auto; position: relative;
+  background: linear-gradient(#ff9338,#ff5026 48%,#e2321b 51%,#b81d25);
+  border: 3px solid #ffe988; border-radius: 20px;
+  box-shadow: inset 0 2px 0 #ffdb91, 0 0 0 3px #4f1821,0 6px 0 3px #481425,0 9px 18px #200e2380;
+  text-shadow: 0 2px #94211d;
+}
+#modeChooser .mc-play-btn:active { transform: translateY(4px); }
+.mc-play-name { font-size: clamp(22px,5.2dvh,38px); letter-spacing: .08em; }
+.mc-play-name::before { content: ''; display:inline-block; margin-right:.4em; border: .38em solid transparent; border-right:0; border-left:.59em solid #fff7bd; }
+.mc-play-sub { opacity: 1; font-size: clamp(10px,1.5dvh,13px); }
+.mc-cta-links { margin-top: 10px; gap: 8px; }
+#modeChooser .mc-modes-link {
+  background: #25162ee8; border: 1px solid #f3b568; padding: 5px 12px;
+  border-radius: 30px; color: #fff5d9; text-decoration: none; margin:0; min-height: 32px;
+}
+#modeChooser .mc-sec-btn {
+  padding: min(1.35dvh,12px) 2px; gap: 3px; border: 2px solid #ffc873;
+  box-shadow: inset 0 2px #ffffff45,0 4px #291528;
+  background: linear-gradient(#33516e,#1c243e);
+}
+#modeChooser .mc-sec-btn:nth-child(2) { background: linear-gradient(#92386a,#541f49); }
+#modeChooser .mc-sec-btn:nth-child(3) { background: linear-gradient(#246774,#183950); }
+#modeChooser .mc-sec-icon { width: clamp(20px,5.8dvh,36px); height: clamp(20px,5.8dvh,36px); }
+#modeChooser .mc-sec-icon svg { stroke: #ffdf7c; }
+#modeChooser .mc-sec-label { font-size:clamp(11px,1.8dvh,15px); }
+#modeChooser .mc-top-strip { padding: 8px 12px; }
+#modeChooser .mc-streak-chip, #modeChooser .mc-settings-btn, #modeChooser .mc-level-badge { background:#25162eef; border-color: #ffcc79; }
+@media (orientation: portrait) {
+  #modeChooser.active { --menu:min(89vw, 49dvh, 520px); align-items:center; padding: 6dvh 0 1dvh; gap: min(1.8dvh, 18px); }
+  .mc-duel { position: relative; top:auto; right:auto; transform:none; order:1; width: min(90vw,45dvh,520px); margin: -2dvh 0 -4dvh; }
+  .mc-logo { order:0; }
+  .mc-cta-wrap { order:2; }
+  .mc-secondary { order:3; }
+  #modeChooser .mc-landscape-tip { margin-top: 14px; }
+  .mc-cta-links { margin-top: 5px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #modeChooser.active { --menu: min(45vw, 84dvh); gap: 2.5dvh; padding: 10dvh 0 1dvh 5vw; }
+  #modeChooser .mc-play-sub { display:none; }
+  #modeChooser .mc-modes-link { min-height: 27px; padding: 3px 10px; font-size: 12px; }
+  #modeChooser .mc-cta-links { margin-top: 12px; }
+  #modeChooser .mc-logo { width: min(var(--menu), 78dvh); align-self: auto; margin-left: min(2vw, 3dvh); }
+}
+
+/* Match the lacquer and brass edges on touch and keyboard controls. */
+.runner-controls .dpad-btn, #slashWrapper .slash-pause-btn, #slashWrapper .slash-fs-btn, #slashWrapper .slash-exit-btn {
+  background: linear-gradient(#394669f5,#17152cf5); color: #fff8dc; border: 2px solid #ffda8a;
+  box-shadow: 0 3px 0 #30182b, inset 0 2px #ffffff44, 0 4px 10px #230c2252;
+  opacity: .96;
+}
+.runner-controls .dpad-btn svg { height: 52%; width: 58%; fill: #fff6cf; pointer-events: none; filter: drop-shadow(0 2px #321634); }
+.runner-controls .dpad-btn span { color: white; opacity: 1; font-weight: 900; pointer-events: none; }
+.runner-controls .dpad-jump { background: linear-gradient(#ff8041,#c22128); border-radius: 50%; }
+.runner-controls .dpad-slash { background: linear-gradient(#209ba4,#19325e); border-radius: 50%; }
+.runner-controls .dpad-btn:is(:active,.held) { transform: translateY(3px); box-shadow: inset 0 3px 6px #26142d; filter: brightness(1.22); }
+#slashWrapper .slash-pause-btn { font-size: 0; }
+#slashWrapper .slash-pause-btn::before { content: ''; display: block; box-sizing: content-box; flex: none; height: 16px; width: 5px; border-inline: 5px solid #fff4ca; margin: auto; }
+.battle-overlay .cb-btn, .daily-practice .daily-controls button {
+  border: 2px solid #ffe3a2; background: linear-gradient(#187e91,#193263);
+  color: #fffbe5; font-weight: 800;
+  box-shadow: inset 0 2px #ffffff30,0 3px #21102b,0 4px 10px #150a2660;
+}
+.battle-overlay .cb-hint, .battle-overlay .cb-demo-next, .battle-overlay .cb-jump {
+  background: linear-gradient(#f35f2e,#a52229); text-shadow: 0 1px #601023;
+}
+.battle-overlay .cb-coach { background: #1b122de8; border: 1px solid #ffd78d75; color: #fff5d8; }
+.cb-demo { background: radial-gradient(ellipse at 50% 0%,#47507a,#22172e 90%); box-shadow: inset 0 0 0 4px #25142d, inset 0 0 0 5px #ffcc7a70,0 9px 26px #13052299; }
+.campaign-card { border: 3px solid #ffc85d; box-shadow: 0 0 0 4px #33172b,0 18px 55px #18071de0; }
+.campaign-art { background-position: center; border-bottom: 3px solid #db8836; }
+.campaign-art img { filter: drop-shadow(0 3px #ffe2a4) drop-shadow(0 8px 5px #29102780); }
+.endless-battle-overlay.daily-practice.active {
+  background: linear-gradient(#210e37ab,#32163a47 40%,#1b1029e0), url('../assets/backgrounds/arena-3.jpg') center/cover;
+}
+.daily-controls { padding: 6px; background: #201632ed; border: 1px solid #ffda85; border-radius: 21px; }
+.daily-art > img { filter: drop-shadow(0 3px #ffdd82) drop-shadow(0 6px 6px #2b091f80); }
+.daily-practice .ebe-blank { background: #211530d9; border-color: #ffdfaa; }
+.daily-practice .ebe-blank-filled { color: #fff8dc; background: #125b53; }
+.daily-practice .ebe-tile:not(.ebe-tile-used,.ebe-tile-wrong), .cb-demo-tile:not([data-demo-cue],:disabled) {
+  color: #fff6d8; background: linear-gradient(#365688,#1c2046); border-color: #ffdf8b;
+  box-shadow: 0 4px #402036, inset 0 3px #ffffff35;
+}
+.daily-practice .ebe-result { background: #24112f; color: #ffe19a; }
+@media (max-height: 360px) {
+  .daily-practice .daily-controls { padding: 2px; }
+  .daily-practice .daily-art > img { width: 42px; }
+}
+@media (orientation:portrait) and (max-height:735px) {
+  #modeChooser.active { --menu: min(88vw, 46dvh); gap: 1.4dvh; }
+  .mc-duel { width: 41dvh; }
+  #modeChooser .mc-play-sub { display: none; }
+  #modeChooser .mc-landscape-tip { font-size: 11px; margin-top: 10px; }
 }

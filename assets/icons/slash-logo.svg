@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 224" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Samurice Dino Slash</title>
+  <defs>
+    <linearGradient id="rice" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".56" stop-color="#fff9da"/><stop offset="1" stop-color="#ffca74"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff7a5"/><stop offset=".5" stop-color="#ffcc39"/><stop offset="1" stop-color="#ff8926"/>
+    </linearGradient>
+    <path id="s" d="M62 7Q42 -4 16 3Q-2 10 2 34Q4 47 30 54Q46 59 37 66Q28 71 5 58L0 81Q19 91 43 86Q66 82 63 57Q62 42 39 35Q20 29 26 23Q34 17 57 29Z"/>
+    <path id="a" d="M0 87L20 1H53L74 87H48L45 72H27L24 87ZM30 53H42L36 21Z"/>
+    <path id="i" d="M0 1H26V87H0Z"/>
+    <path id="u" d="M0 1H25V56Q25 67 34 67Q43 67 43 56V1H68V56Q68 88 34 88Q0 88 0 56Z"/>
+    <path id="m" d="M0 87L3 1H30L44 42L57 1H84L88 87H65L63 42L52 75H35L24 42L23 87Z"/>
+    <path id="r" d="M0 87V1H36Q69 1 67 31Q67 48 52 54L73 87H44L28 59H25V87ZM25 20V40H32Q42 40 42 30Q42 20 32 20Z"/>
+    <path id="c" d="M63 7L56 30Q26 11 26 44Q26 76 57 57L65 80Q53 90 31 87Q0 84 0 44Q0 3 34 1Q52 -1 63 7Z"/>
+    <path id="e" d="M0 1H61L59 22H25V34H54V53H25V66H62L60 87H0Z"/>
+    <path id="d" d="M0 1H31Q71 1 71 44Q71 87 31 87H0ZM25 22V66H29Q45 66 45 44Q45 22 29 22Z"/>
+    <path id="n" d="M0 87V1H23L47 44V1H70V87H46L23 44V87Z"/>
+    <path id="o" d="M0 44Q0 0 37 0Q74 0 74 44Q74 88 37 88Q0 88 0 44ZM26 44Q26 67 37 67Q48 67 48 44Q48 21 37 21Q26 21 26 44Z"/>
+    <path id="l" d="M0 1H25V66H57L54 87H0Z"/>
+    <path id="h" d="M0 1H25V33H45V1H70V87H45V55H25V87H0Z"/>
+    <g id="top">
+      <use xlink:href="#s"/><use xlink:href="#a" x="64"/><use xlink:href="#m" x="141"/><use xlink:href="#u" x="235"/><use xlink:href="#r" x="310"/><use xlink:href="#i" x="386"/><use xlink:href="#c" x="419"/><use xlink:href="#e" x="488"/>
+    </g>
+    <g id="bottom">
+      <use xlink:href="#d"/><use xlink:href="#i" x="77"/><use xlink:href="#n" x="110"/><use xlink:href="#o" x="186"/><use xlink:href="#s" x="290"/><use xlink:href="#l" x="360"/><use xlink:href="#a" x="415"/><use xlink:href="#s" x="491"/><use xlink:href="#h" x="560"/>
+    </g>
+  </defs>
+  <g transform="rotate(-4 300 112)">
+    <path fill="#9b1e27" d="M14 114L537 85L506 96L592 91L557 106L583 104L540 159L583 166L171 204L201 193L14 202L69 180L3 186L51 155Z"/>
+    <path fill="#ed3b25" d="M6 134L591 97L520 125L561 120L538 144L568 142L36 193L75 171L21 174L67 146Z"/>
+    <g transform="translate(36 26) skewX(-9)">
+      <use xlink:href="#top" stroke="#281422" stroke-width="18" y="8"/>
+      <use xlink:href="#top" stroke="#301727" stroke-width="16"/>
+      <use xlink:href="#top" stroke="#a53a21" stroke-width="4" fill="#a53a21" y="6"/>
+      <use xlink:href="#top" fill="url(#rice)"/>
+    </g>
+    <g transform="translate(78 121) skewX(-14) scale(.72)">
+      <use xlink:href="#bottom" stroke="#44111e" stroke-width="16" y="6"/>
+      <use xlink:href="#bottom" stroke="#341324" stroke-width="13"/>
+      <use xlink:href="#bottom" fill="url(#gold)"/>
+    </g>
+    <path d="M33 214Q255 179 593 174Q263 197 33 214" fill="#fff8b7"/>
+    <path fill="#fff" d="M118 9l4 14 14 4-14 4-4 14-4-14-14-4 14-4zm378 142 4 11 12 4-12 3-4 13-3-13-12-3 12-4z"/>
+  </g>
+</svg>

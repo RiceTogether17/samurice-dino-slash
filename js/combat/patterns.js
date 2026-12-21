@@ -53,7 +53,7 @@
   function drawRune(ctx, x, y, r, text, opts = {}) {
     const { state = 'idle', glow = false, scale = 1 } = opts;
     const colors = {
-      idle:   ['#2E4A8F', '#16224A'],
+      idle:   ['#4765a7', '#211c47'],
       next:   ['#FFB300', '#E65100'],
       done:   ['#43A047', '#1B5E20'],
       wrong:  ['#E53935', '#8E0000'],
@@ -71,13 +71,22 @@
     g.addColorStop(0, colors[0]);
     g.addColorStop(1, colors[1]);
     ctx.fillStyle = g;
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.strokeStyle = state === 'next' ? '#fffac3' : '#ffda85';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.roundRect(-r, -r * 0.8, r * 2, r * 1.6, r * 0.42);
-    ctx.fill();
+    ctx.save();
+    ctx.shadowColor = '#261028'; ctx.shadowOffsetY = 4; ctx.shadowBlur = 2;
+    ctx.fill(); ctx.restore();
     ctx.stroke();
     ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#ffffff5e'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-r * .74, -r * .55);
+    ctx.quadraticCurveTo(0, -r * .72, r * .74, -r * .55); ctx.stroke();
+    ctx.fillStyle = '#fff0ae';
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.arc(side * r * .78, r * .54, 1.6, 0, TAU); ctx.fill();
+    }
     ctx.fillStyle = '#fff';
     ctx.font = `700 ${Math.round(r * 0.9)}px "Andika", system-ui`;
     ctx.textAlign = 'center';
@@ -602,6 +611,13 @@
       ctx.fillStyle = '#EAF2FF';
       const cue = round.which === 'vowel-pattern' ? round.word.word
         : round.which === 'letter-sound' ? 'FIND THE LETTER' : round.which.toUpperCase() + ' SOUND';
+      const cueWidth = ctx.measureText(cue).width;
+      const inset = round.pictureCue ? Math.min(54, Math.max(30, env.H * .084)) + 8 : 0;
+      ctx.fillStyle = '#20162de6'; ctx.strokeStyle = '#ffc97e'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - cueWidth / 2 - inset - 13, env.field.y - 35, cueWidth + inset + 26, 32, 16);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff4cf';
       ctx.fillText(cue, cx, env.field.y - 12);
       if (round.pictureCue) {
         const size = Math.min(54, Math.max(30, env.H * 0.084));
