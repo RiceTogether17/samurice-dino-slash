@@ -530,7 +530,9 @@ class SlashGame {
 
   _prepareMenuArt(mode) {
     const menu = {
-      'mode-select': ['bonus-training'],
+      'mode-select': ['bonus-training', 'riku-title', 'trex-attack', 'giri', 'item-comp-baby-rex',
+        'item-sword-fire', 'item-hat-crown', 'medal-unlocked', 'secret-scroll', 'sound-sprout'],
+      'world-map': PHONICS_DATA.WORLDS.flatMap(w => [PHONICS_DATA.getStage(w.startId).bg, 'mini-w' + w.id]),
       'review-done': ['arena-1'],
       'endless-gameover': ['arena-1'],
       'daily': ['arena-2'],
@@ -2290,13 +2292,14 @@ class SlashGame {
     const selected = PHONICS_DATA.WORLDS[this._worldSel] || PHONICS_DATA.WORLDS[0];
     const stage = PHONICS_DATA.getStage(selected.startId);
     UI.scene(ctx, this.sprites[stage.bg], W, H, this._sceneHolders.worldMap || (this._sceneHolders.worldMap = {}), `world-${selected.id}`, 1.05);
-    UI.heading(ctx, 'THE READING JOURNEY', W, W < 600 ? 60 : 20, { size: Math.min(26, W * 0.052) });
+    const short = H < 470, narrow = W < 600 && !short;
+    UI.heading(ctx, 'THE READING JOURNEY', W, short ? 14 : narrow ? 60 : 20, { size: short ? 19 : Math.min(26, W * .052) });
     const cleared = PHONICS_DATA.stageList.filter(s => !!this.progress.getStage(s.id).completedAt).length;
-    UI.text(ctx, `Six worlds. Thirty adventures. One brave reader.`, W / 2, W < 600 ? 104 : 67, W - 40, 12, UI.THEME.muted, 'center');
-    const cols = W >= 660 ? 3 : 2, rows = Math.ceil(6 / cols);
-    const gap = 12, left = 20, top = W < 600 ? 128 : 94;
+    if (!short) UI.text(ctx, 'Six worlds. Thirty adventures. One brave reader.', W / 2, narrow ? 104 : 67, W - 40, 12, UI.THEME.muted, 'center');
+    const cols = W >= 540 ? 3 : 2, rows = Math.ceil(6 / cols);
+    const gap = short ? 8 : 12, left = short ? 12 : 20, top = short ? 60 : narrow ? 128 : 94;
     const cw = (W - left * 2 - gap * (cols - 1)) / cols;
-    const ch = Math.max(65, (H - top - 100 - gap * (rows - 1)) / rows);
+    const ch = Math.max(65, (H - top - (short ? 74 : 100) - gap * (rows - 1)) / rows);
     this._mapNodeRects = [];
     PHONICS_DATA.WORLDS.forEach((world, i) => {
       const r = { x: left + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch };
@@ -2314,19 +2317,28 @@ class SlashGame {
       shade.addColorStop(1, 'rgba(9,20,27,0.97)');
       ctx.fillStyle = shade; ctx.fillRect(r.x, r.y, r.w, r.h);
       const done = world.stageIds.filter(id => !!this.progress.getStage(id).completedAt).length;
-      UI.panel(ctx, { x: r.x + 8, y: r.y + 8, w: Math.min(122, cw - 16), h: 26 });
-      UI.text(ctx, `${String(world.id).padStart(2, '0')}  /  ${done === 5 ? 'COMPLETE' : unlocked ? 'EXPLORE' : 'LOCKED'}`, r.x + 14, r.y + 21, cw - 28, 10, UI.THEME.gold);
-      UI.wrapText(ctx, world.name, r.x + 14, r.y + ch - (cw < 230 ? 63 : 42), cw - 28, cw < 230 ? 14 : 16, UI.THEME.rice);
+      const compact = ch < 125;
+      const icon = Math.min(cw * .55, ch - (compact ? 36 : 86));
+      UI.portrait(ctx, this.sprites['mini-w' + world.id], r.x + cw - icon - 6, r.y + (compact ? 2 : 36), icon, icon);
+      UI.panel(ctx, { x: r.x + 7, y: r.y + 7, w: Math.min(106, cw - 14), h: 24 });
+      UI.text(ctx, `${String(world.id).padStart(2, '0')}  /  ${done === 5 ? 'COMPLETE' : unlocked ? 'EXPLORE' : 'LOCKED'}`, r.x + 14, r.y + 19, cw - 28, 10, UI.THEME.gold);
+      if (compact) {
+        ctx.font = '800 14px ' + UI.THEME.font;
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff9e8';
+        ctx.fillText(world.name, r.x + 12, r.y + ch - 20, cw - 24);
+      } else {
+        UI.wrapText(ctx, world.name, r.x + 14, r.y + ch - 46, cw - 28, cw < 230 ? 14 : 16, UI.THEME.rice);
+      }
       for (let j = 0; j < 5; j++) {
         ctx.fillStyle = j < done ? UI.THEME.gold : 'rgba(255,255,255,0.25)';
-        ctx.beginPath(); ctx.roundRect(r.x + 14 + j * ((cw - 28) / 5), r.y + ch - 22, (cw - 38) / 5, 4, 2); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(r.x + 14 + j * ((cw - 28) / 5), r.y + ch - 12, (cw - 38) / 5, 4, 2); ctx.fill();
       }
       ctx.restore();
       ctx.save(); ctx.strokeStyle = sel ? UI.THEME.gold : UI.THEME.stroke; ctx.lineWidth = sel ? 2.5 : 1;
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 16); ctx.stroke(); ctx.restore();
     });
     const unlocked = this.progress.isUnlocked(selected.startId);
-    const footerY = H - 81;
+    const footerY = H - (short ? 61 : 81);
     UI.text(ctx, `${cleared} / 30 stages cleared`, 22, footerY + 8, W * 0.43, 13, UI.THEME.rice);
     UI.text(ctx, unlocked ? selected.skill : `Clear World ${selected.id - 1} to continue`, 22, footerY + 32, W * 0.48, 11, UI.THEME.muted);
     const r = { x: W * 0.55, y: footerY, w: W * 0.45 - 20, h: 48 };
@@ -2882,7 +2894,8 @@ class SlashGame {
     // PLAY does not drop the player from a painted scene into a flat gradient.
     UI.scene(ctx, this.sprites['bonus-training'], W, H, this._sceneHolders.modeSelect, 'modeselect');
 
-    const afterHeading = UI.heading(ctx, 'CHOOSE YOUR ADVENTURE', W, 16);
+    const afterHeading = UI.heading(ctx, 'CHOOSE YOUR ADVENTURE', W, W < 580 && H >= 460 ? 60 : 12,
+      { size: Math.min(24, W * .045, H * .058) });
     // Left, not right: the fullscreen and close buttons are DOM elements
     // floating over the top-right of the canvas and would cover it.
     UI.chip(ctx, `${this.progress.getRiceGrains()} rice`, 12, 14);
@@ -2917,19 +2930,26 @@ class SlashGame {
     ];
 
     this._modeSelectRects = [];
-    const colW = Math.min((W - 48) / 2, 260);
+    const colW = Math.min((W - 36) / 2, 305);
     const gridW = colW * 2 + 12;
     const x0 = (W - gridW) / 2;
 
-    const heroH = Math.min(64, H * 0.14);
+    const heroH = Math.min(138, H * 0.17);
     const heroRect = { x: x0, y: afterHeading + 6, w: gridW, h: heroH };
-    UI.card(ctx, heroRect, { ...primary, labelSize: 20, subSize: 12 });
+    UI.card(ctx, heroRect, { ...primary, labelSize: Math.min(27, heroH * .36), subSize: 12 });
+    const group = Math.min(heroH - 6, gridW * .24);
+    const right = x0 + gridW - 30;
+    UI.portrait(ctx, this.sprites['trex-attack'], right - group, heroRect.y + heroH - group - 3, group, group);
+    UI.portrait(ctx, this.sprites['riku-title'], right - group * 1.52, heroRect.y + heroH - group * .79 - 3, group * .75, group * .75);
     this._modeSelectRects.push({ ...heroRect, action: primary.action });
 
     const rows = Math.ceil(rest.length / 2);
     const gridTop = heroRect.y + heroH + 10;
     const avail = H - gridTop - 44;
-    const cellH = Math.max(38, Math.min(52, (avail - (rows - 1) * 8) / rows));
+    const cellH = Math.max(32, Math.min(122, (avail - (rows - 1) * 8) / rows));
+    const icons = { review: 'giri', endless: 'item-comp-baby-rex', daily: 'phonics-coin',
+      shop: 'item-sword-fire', leaderboard: 'item-hat-crown', achievements: 'medal-unlocked',
+      dashboard: 'secret-scroll', tutorial: 'sound-sprout' };
 
     rest.forEach((m, i) => {
       const r = {
@@ -2937,7 +2957,18 @@ class SlashGame {
         y: gridTop + Math.floor(i / 2) * (cellH + 8),
         w: colW, h: cellH,
       };
-      UI.card(ctx, r, { ...m, labelSize: 14, subSize: 10.5 });
+      const stacked = colW < 220 && cellH >= 78;
+      const icon = Math.min(54, stacked ? cellH - 44 : colW >= 220 ? cellH - 7 : 0);
+      UI.card(ctx, r, { ...m, label: '', sub: '', chevron: colW >= 220 });
+      if (icon) UI.portrait(ctx, this.sprites[icons[m.action]], stacked ? r.x + colW / 2 - icon / 2 : r.x + 9,
+        stacked ? r.y + 5 : r.y + (cellH - icon) / 2, icon, icon);
+      const centre = stacked || !icon;
+      const x = centre ? r.x + colW / 2 : r.x + icon + 17;
+      const y = r.y + cellH / 2 + (stacked ? icon / 2 : 0);
+      const width = centre ? colW - 10 : colW - icon - 42;
+      const align = centre ? 'center' : 'left';
+      UI.text(ctx, m.label, x, y - 8, width, colW >= 250 ? 16 : 13, m.locked ? UI.THEME.muted : '#fff2ca', align);
+      UI.text(ctx, m.sub, x, y + 9, width, colW >= 250 ? 12 : 10, UI.THEME.muted, align);
       this._modeSelectRects.push({ ...r, action: m.action });
     });
 

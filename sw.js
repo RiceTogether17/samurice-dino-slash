@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 'use strict';
 
-const CACHE_VERSION = 'samurice-v66';
+const CACHE_VERSION = 'samurice-v67';
 const CACHE_NAME    = `${CACHE_VERSION}-static`;
 
 // Assets that should be pre-cached at install time (critical path).
@@ -54,6 +54,9 @@ const PRECACHE_URLS = [
   './assets/words/moon.webp',
   './assets/sprites/riku-strike.webp',
   './assets/sprites/riku-title.webp',
+  './assets/icons/slash-logo.svg',
+  './assets/dinosaurs/trex-attack.webp',
+  './assets/backgrounds/arena-3.jpg',
   './assets/sprites/phonics-coin.webp',
   './assets/icons/riku-icon-192.png',
   './assets/icons/riku-icon-512.png',

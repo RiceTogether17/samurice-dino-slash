@@ -824,6 +824,18 @@ class PhonemeCoin {
     // Bake each letter overlay once; each coin costs one draw per frame.
     const spr = PhonemeCoin._sprite(this.label || this.phoneme, r, art);
     ctx.drawImage(spr, cx - r * 1.5, cy - r * 1.5);
+    if (window.LOW_FX || window.REDUCED_MOTION) return;
+    const glint = Math.sin(this._age * .055 + this._bob);
+    if (glint > .4) {
+      ctx.save();
+      ctx.translate(cx + r * .64, cy - r * .73);
+      ctx.scale(r * (glint - .4), r * (glint - .4));
+      ctx.fillStyle = '#fffbe2';
+      ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(.15, -.15); ctx.lineTo(.8, 0);
+      ctx.lineTo(.15, .15); ctx.lineTo(0, 1); ctx.lineTo(-.15, .15);
+      ctx.lineTo(-.8, 0); ctx.lineTo(-.15, -.15); ctx.fill();
+      ctx.restore();
+    }
   }
 
   static _sprite(phoneme, r, art) {
@@ -3490,19 +3502,23 @@ class RunnerEngine {
     const cx = p.screenX + p.w / 2, cy = p.y + p.h * 0.55;
     const rad = p.w * 0.72;
     const dir = p._facing;
-    const a0 = -1.2 + f * 2.2;
     ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(dir * rad, rad);
+    ctx.rotate(-1.45 + f * 2.65);
+    const blade = window.TrailGear?.blade(this._gear) || '#ffb924';
     ctx.globalAlpha = Math.sin(f * Math.PI);
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(4, p.w * 0.06);
-    const blade = window.TrailGear?.blade(this._gear);
-    if (blade) ctx.strokeStyle = blade;
-    ctx.shadowColor = blade || '#B3E5FC'; ctx.shadowBlur = 14;
-    ctx.beginPath();
-    if (dir === 1) ctx.arc(cx, cy, rad, a0 - 0.9, a0);
-    else ctx.arc(cx, cy, rad, Math.PI - a0, Math.PI - a0 + 0.9);
-    ctx.stroke();
+    if (!window.LOW_FX && !window.REDUCED_MOTION) {
+      ctx.shadowColor = blade; ctx.shadowBlur = 11;
+      ctx.fillStyle = blade;
+      ctx.beginPath(); ctx.moveTo(-.2, -1.08);
+      ctx.quadraticCurveTo(1.25, -1.09, 1.04, .48);
+      ctx.quadraticCurveTo(.77, -.87, -.2, -1.08); ctx.fill();
+    }
+    ctx.fillStyle = '#fffbe5';
+    ctx.beginPath(); ctx.moveTo(-.15, -1.07);
+    ctx.quadraticCurveTo(1.29, -.99, 1.04, .48);
+    ctx.quadraticCurveTo(1.04, -.8, -.15, -1.07); ctx.fill();
     ctx.restore();
   }
 
@@ -3901,9 +3917,22 @@ class RunnerEngine {
           // Stage 1 scenery is intentionally quieter than the ground,
           // ledges and cue boards. The wash only affects the backdrop.
           if (this.soundFork) {
-            g.globalAlpha = .2;
+            g.globalAlpha = .09;
             g.fillStyle = '#eaf3e5';
             g.fillRect(0, 0, tw, th);
+          }
+          // Bake the light into each mirrored tile, behind every obstacle.
+          const sky = ['#fff4b8', '#d4ff9d', '#ffe3e4', '#93f9ef', '#e1faff', '#ff7a36'][this.stage.world - 1] || '#ffdda2';
+          g.globalAlpha = .65;
+          const light = g.createRadialGradient(tw * .69, th * .15, 0, tw * .69, th * .15, tw * .3);
+          light.addColorStop(0, sky); light.addColorStop(1, sky + '00');
+          g.fillStyle = light; g.fillRect(0, 0, tw, th);
+          const ray = g.createLinearGradient(0, 0, 0, th * .8);
+          ray.addColorStop(0, sky); ray.addColorStop(1, sky + '00');
+          g.fillStyle = ray; g.globalAlpha = .26;
+          for (const [x, w] of [[.56,.012],[.585,.08],[.68,.022],[.74,.04]]) {
+            g.beginPath(); g.moveTo(tw * x, 0); g.lineTo(tw * (x + w), 0);
+            g.lineTo(tw * (x + w * 1.8 - .3), th); g.lineTo(tw * (x - .3), th); g.fill();
           }
           return c;
         };
@@ -3921,10 +3950,22 @@ class RunnerEngine {
         ctx.drawImage(this._bgTiles[((i % 2) + 2) % 2], x, 0);
       }
 
-      // Layer 2: mid-ground tinted overlay for depth
-      ctx.save();
-      ctx.globalAlpha = 0.0;  // bg image is clear; add procedural mid layer below
-      ctx.restore();
+      // Small silhouettes cross the distant sky at a fraction of camera speed.
+      if (!window.LOW_FX && !window.REDUCED_MOTION && [1, 3, 5].includes(this.stage.world)) {
+        ctx.save();
+        ctx.fillStyle = '#2a233c99';
+        const phase = (this._age * .31 + this.camOffset * .07) % (this.W + 220);
+        for (let i = 0; i < 5; i++) {
+          const x = this.W * .74 - phase + i * 24;
+          const y = this.H * .29 + (i % 2 ? -1 : 1) * i * 5;
+          const h = 3.5 * Math.sin(this._age * .08 + i);
+          ctx.beginPath(); ctx.moveTo(x - 9, y - h);
+          ctx.quadraticCurveTo(x - 3, y - 3, x, y);
+          ctx.quadraticCurveTo(x + 3, y - 3, x + 9, y - h);
+          ctx.lineTo(x, y + 2); ctx.fill();
+        }
+        ctx.restore();
+      }
 
       // Procedural depth layers hug the ground line so they read as
       // hazy shrubs/hills, not floating blobs over the painted sky
@@ -4232,20 +4273,33 @@ class RunnerEngine {
     const h = this._shortScreen() ? 40 : 46;
     const left = 62, right = W - 113, span = right - left;
     const middle = (left + right) / 2;
-    UI.panel(ctx, { x: 8, y: 6, w: W - 16, h });
-    UI.text(ctx, '♥'.repeat(Math.max(0, p.hp)), left, h * .52, span * .38, compact ? 15 : 20, '#FF9389');
+    const rail = ctx.createLinearGradient(0, 6, 0, h + 6);
+    rail.addColorStop(0, '#403353f5'); rail.addColorStop(1, '#15142bf5');
+    UI.panel(ctx, { x: 8, y: 6, w: W - 16, h }, rail, '#ffda8b');
+    const heart = Math.min(10, span * .33 / Math.max(1, p.hp) / 2.4);
+    for (let i = 0; i < p.hp; i++) {
+      ctx.save(); ctx.translate(left + (i * 2.4 + 1) * heart, 6 + h * .4);
+      ctx.scale(heart, heart);
+      ctx.fillStyle = '#ff5361'; ctx.strokeStyle = '#ffcb9b'; ctx.lineWidth = .12;
+      ctx.beginPath(); ctx.moveTo(0, .92);
+      ctx.bezierCurveTo(-2, -.41, -.5, -1.4, 0, -.54);
+      ctx.bezierCurveTo(.5, -1.4, 2, -.41, 0, .92); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.arc(-.5, -.39, .18, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
     const count = `${this.collectedCoinIds.size}/${this.coins.length} sounds`;
-    UI.text(ctx, count, right, h * .52, span * .55, compact ? 11 : 13, UI.THEME.gold, 'right');
-    if (!this._relaxedMode) UI.text(ctx, `${this.timeLeft}s`, middle, h * .52, span * .18, 10, UI.THEME.muted, 'center');
-    const meterW = W - 28, meterY = h;
-    ctx.fillStyle = 'rgba(10,24,31,0.65)'; ctx.fillRect(14, meterY, meterW, 3);
-    ctx.fillStyle = this.stage.accentColor || UI.THEME.gold; ctx.fillRect(14, meterY, meterW * pct, 3);
+    UI.text(ctx, count, right, h * .52, span * .48, compact ? 12 : 16, '#ffe58d', 'right');
+    if (!this._relaxedMode) UI.text(ctx, `${this.timeLeft}s`, middle - span * .06, h * .52, span * .18, 11, UI.THEME.muted, 'center');
+    const meterW = span, meterY = h - 4;
+    ctx.fillStyle = '#77607a'; ctx.fillRect(left, meterY, meterW, 4);
+    ctx.fillStyle = '#ffa92a'; ctx.fillRect(left, meterY, meterW * pct, 4);
+    ctx.fillStyle = '#fff1a0'; ctx.beginPath(); ctx.arc(left + meterW * pct, meterY + 2, 4, 0, Math.PI * 2); ctx.fill();
     if (this.checkpoint && this.checkpoint.worldX < this.flag.worldX) {
       ctx.fillStyle = this.checkpoint.activated ? '#80f6b0' : '#ffedb5';
-      ctx.fillRect(14 + this.checkpoint.worldX / this.flag.worldX * meterW - 1, meterY - 1, 3, 5);
+      ctx.fillRect(left + this.checkpoint.worldX / this.flag.worldX * meterW - 1, meterY - 2, 3, 8);
     }
     const active = p.powerUp ? 'Star' : p.shieldActive ? 'Shield ready' : p.canDoubleJump ? 'Double jump' : '';
-    if (active) UI.chip(ctx, active, 12, this._hudBottom() + 8, { size: 11 });
+    if (active && this._age > 285) UI.chip(ctx, active, 12, this._hudBottom() + 8, { size: 11 });
     ctx.restore();
 
     // ── Pause overlay (drawn after HUD so it covers everything)
@@ -4303,7 +4357,7 @@ class RunnerEngine {
       : Math.max(0, 1 - (this._age - LABEL_HOLD) / LABEL_FADE);
     if (labelAlpha > 0.01 && !(this.soundFork?.lowReward && this.soundFork.revealed)) {
       const stageLabel = (this.stage.world
-        ? `${this.stage.worldIcon || ''} ${this.stage.world}-${this.stage.local}: ${this.stage.name}`
+        ? `${this.stage.world}-${this.stage.local}   ${this.stage.name}`
         : `Stage ${this.stage.id}: ${this.stage.name}`).trim();
       ctx.save();
       ctx.globalAlpha = labelAlpha;
@@ -4315,11 +4369,12 @@ class RunnerEngine {
       const ty = this._hudBottom() + 26;
       const tw = Math.min(ctx.measureText(stageLabel).width, this.W - 40);
       const tx = (this.W - tw) / 2;
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.roundRect(tx - 7, ty - 17, tw + 14, 24, 12);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillStyle = '#632133'; ctx.strokeStyle = '#ffe098'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx - 19, ty - 19); ctx.lineTo(tx + tw + 19, ty - 19);
+      ctx.lineTo(tx + tw + 12, ty - 6); ctx.lineTo(tx + tw + 19, ty + 7);
+      ctx.lineTo(tx - 19, ty + 7); ctx.lineTo(tx - 12, ty - 6);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff5d5';
       ctx.fillText(stageLabel, tx, ty, tw);
       ctx.restore();
     }
