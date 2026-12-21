@@ -4951,13 +4951,16 @@ class EndlessRunnerEngine {
   }
 
   bindDpad(leftBtn, rightBtn, jumpBtn) {
-    if (this._dpadAbort) this._dpadAbort.abort();
-    this._dpadAbort = new AbortController();
-    const sig = { signal: this._dpadAbort.signal };
+    // The buttons get their own controller. Sharing _dpadAbort with
+    // _bindInput meant binding the buttons aborted the keyboard, canvas-tap
+    // and mouse listeners: Space, P and tapping the track did nothing.
+    if (this._buttonAbort) this._buttonAbort.abort();
+    this._buttonAbort = new AbortController();
+    const sig = { signal: this._buttonAbort.signal };
     // Only jump button matters for endless
     const doJump  = (e) => { e.preventDefault(); if (this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
     const endJump = (e) => { e.preventDefault(); this.player.releaseJump(); jumpBtn.classList.remove('held'); };
-    jumpBtn.addEventListener('touchstart', doJump,  { passive:false, signal:this._dpadAbort.signal });
+    jumpBtn.addEventListener('touchstart', doJump,  { passive:false, signal:this._buttonAbort.signal });
     jumpBtn.addEventListener('touchend',   endJump, sig);
     jumpBtn.addEventListener('touchcancel',endJump, sig);
     jumpBtn.addEventListener('mousedown',  doJump,  sig);
@@ -6114,6 +6117,7 @@ class EndlessRunnerEngine {
 
   destroy() {
     if (this._dpadAbort) this._dpadAbort.abort();
+    if (this._buttonAbort) this._buttonAbort.abort();
   }
 }
 
