@@ -361,7 +361,7 @@ function check(name, ok, detail = '') {
   check('Endless jumps on Space', await page.evaluate(() => _slashGameInstance.endlessRunner.player.vy < 0));
   await page.keyboard.press('KeyP');
   check('Endless pauses on P', await page.evaluate(() => _slashGameInstance.endlessRunner._paused === true));
-  await page.evaluate(() => { window.__endless = _slashGameInstance.endlessRunner; window.__endless._paused = false; exitSlash(); });
+  await page.evaluate(() => { window.__endless = _slashGameInstance.endlessRunner; window.__endless._paused = false; window.exitSlash(); });
   await page.keyboard.press('KeyP');
   check('leaving the game stops the Endless run listening', await page.evaluate(() => window.__endless._paused === false));
   await page.evaluate(() => window.launchSlashGame());
