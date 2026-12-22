@@ -415,3 +415,45 @@ test('portrait camera shows more trail without rescaling controls or altering th
   wide.player.jump();
   assert.equal(phone.player.vy, wide.player.vy);
 });
+
+test('Hear clue plays a real challenge on approach when the trail has no model', () => {
+  const { RunnerEngine } = load(null);
+  for (const [id, expected] of [[13, 'ship'], [29, 'crash']]) {
+    for (const [w, h] of [[390, 844], [844, 390]]) {
+      const e = new RunnerEngine(canvas, stage(id), {}, null, w, h, {}, null);
+      const { soundFork: f, player: p } = e;
+      const calls = [];
+      e.audio = {
+        playWord(word) { calls.push(['word', word]); },
+        playBlendSequence(sounds) { calls.push(['blend', Array.from(sounds)]); },
+      };
+      assert.equal(f.modelWord, undefined);
+      const moveTo = x => { p.worldX = x - p.w / 2; };
+      moveTo(f.x0 - 60 * p.k);
+      assert.equal(e._forkClue(), null);
+      moveTo(f.x0 - 46 * p.k);
+      assert.equal(e._forkClue(), 'choice');
+      e._speakForkCue('model'); // an absent example cannot override the clue
+      assert.deepEqual(calls, []);
+      e._speakForkCue();
+      assert.equal(f.cueHighlight, 'choice');
+      assert.equal(f.clueHeard, false, 'manual replay does not suppress the automatic cue');
+      const word = e.stage.words.find(word => word.word === expected);
+      assert.deepEqual(calls, [id === 13
+        ? ['word', expected]
+        : ['blend', Array.from(PHONICS_DATA.soundsOf(word))]]);
+      moveTo(f.to + 1);
+      assert.equal(e._forkClue(), null);
+    }
+  }
+});
+
+test('First Sound Forest still offers the worked example before the challenge', () => {
+  const { RunnerEngine } = load(null);
+  const e = new RunnerEngine(canvas, stage(1), {}, null, 390, 844, {}, null);
+  const { soundFork: f, player: p } = e;
+  p.worldX = f.x0 - p.w / 2;
+  assert.equal(e._forkClue(), 'model');
+  p.worldX = f.x1 - p.w / 2;
+  assert.equal(e._forkClue(), 'choice');
+});
