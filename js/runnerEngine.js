@@ -6162,13 +6162,18 @@ Object.assign(RunnerEngine.prototype, {
     const f = this.soundFork, p = this.player;
     if (!f?.cueWord) return null;
     const x = p.worldX + p.w / 2;
-    if (x >= f.x1 - 30 * p.k && x <= f.to) return 'choice';
-    if (x >= f.x0 - 50 * p.k && x < f.x1 - 70 * p.k) return 'model';
+    const modelStart = f.x0 - 50 * p.k;
+    const choiceStart = f.x1 - 30 * p.k;
+    // Some trails start straight with the challenge, with no example to replay.
+    const replayStart = f.modelWord ? choiceStart : Math.min(modelStart, choiceStart);
+    if (x >= replayStart && x <= f.to) return 'choice';
+    if (f.modelWord && x >= modelStart && x < f.x1 - 70 * p.k) return 'model';
     return null;
   },
   _speakForkCue(kind = this._forkClue()) {
-    if (!kind || this._paused || !this.soundFork) return;
     const f = this.soundFork;
+    if (this._paused || this.done || !f
+        || !(kind === 'choice' ? f.cueWord : kind === 'model' && f.modelWord)) return;
     f.cueHighlight = kind;
     f.cueHighlightUntil = this._age + 72;
     if (!this.audio) return;
