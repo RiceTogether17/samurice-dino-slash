@@ -2582,6 +2582,9 @@ function buildAuthoredLevel(layout, stageData, canvasH, sprites) {
 // ─────────────────────────────────────────────────────────────
 // RUNNER ENGINE — main class
 // ─────────────────────────────────────────────────────────────
+// Stable per-kind slots survive the live arrays' removal of defeated enemies.
+const RUNNER_ENEMY_GROUPS = ['minions', 'shellDinos', 'spinyDinos', 'bombMinions', 'flyingEnemies'];
+
 class RunnerEngine {
   get _tip() { return this._currentTip; }
   set _tip(tip) {
@@ -2675,6 +2678,9 @@ class RunnerEngine {
     this.shellDinos       = level.shellDinos  || [];
     this.spinyDinos       = level.spinyDinos  || [];
     this.bombMinions      = level.bombMinions || [];
+    for (const key of RUNNER_ENEMY_GROUPS) {
+      this[key].forEach((enemy, slot) => { enemy._runSlot = slot; });
+    }
     this.flag             = level.flag;
     this.levelW           = level.totalWidth;
     this.pits             = level.pits || [];
@@ -3294,11 +3300,42 @@ class RunnerEngine {
     for (const c of this.coins) {
       if (this.collectedCoinIds.has(`${c.wordId}-${c.phIdx}`)) c.collected = true;
     }
-    // Levels are built deterministically, so objects line up by index.
-    for (const key of ['minions', 'shellDinos', 'spinyDinos', 'bombMinions', 'flyingEnemies']) {
-      const a = old[key] || [], b = this[key] || [];
-      if (a.length !== b.length) continue;
-      b.forEach((e, i) => { if (a[i].defeated) { e.defeated = true; e.deathFrames = 999; } });
+    // Enemies are removed from the arrays after their defeat animations.
+    // Match their original layout slots, not the compacted live indexes.
+    // A missing slot is already gone; a surviving enemy keeps its phase.
+    for (const key of RUNNER_ENEMY_GROUPS) {
+      const survivors = new Map(old[key].map(e => [e._runSlot, e]));
+      ArrayOps.compact(this[key], e => survivors.has(e._runSlot));
+      for (const e of this[key]) {
+        const previous = survivors.get(e._runSlot);
+        for (const prop of ['defeated', 'deathFrames', '_age', 'armor', '_armorBroken',
+                            'inShell', '_wakeTimer', '_shellKickTimer', '_bobPhase']) {
+          if (prop in previous) e[prop] = previous[prop];
+        }
+        for (const prop of ['worldX', 'vx', 'shellVx']) {
+          if (prop in previous) e[prop] = previous[prop] * s;
+        }
+        if ('worldY' in previous) {
+          e.worldY = this.groundY + (previous.worldY - old.groundY) * s;
+        }
+      }
+    }
+    // A spent question block cannot be hit again, so carry its still-bouncing
+    // reward across as well. Claimed rewards must not become collectible again.
+    for (const previous of old.powerUps) {
+      if (previous.collected) continue;
+      const item = new PowerUpItem(previous.worldX * s,
+        this.groundY + (previous.worldY - old.groundY) * s,
+        previous.type, previous.spriteKey, previous.label);
+      item.sprites = this.sprites;
+      item._groundY = this.groundY;
+      item.w = Math.max(1, Math.round(previous.w * s));
+      item.h = Math.max(1, Math.round(previous.h * s));
+      item._age = previous._age;
+      item.vx = previous.vx * s;
+      item.vy = previous.vy * s;
+      item._gravity = previous._gravity * s;
+      this.powerUps.push(item);
     }
     const qa = old.questionBlocks || [], qb = this.questionBlocks || [];
     if (qa.length === qb.length) qb.forEach((q, i) => { q.hit = qa[i].hit; });
@@ -3307,7 +3344,7 @@ class RunnerEngine {
       this._checkpointWorldX = Math.round(old._checkpointWorldX * s);
     }
     const op = old.player, p = this.player;
-    for (const k of ['hp', 'shieldActive', 'powerUp', '_starTimer', 'invincible', 'canDoubleJump', '_facing', '_hurtPose', '_runCycle', 'damageTaken']) {
+    for (const k of ['hp', 'shieldActive', 'powerUp', '_starTimer', 'invincible', 'canDoubleJump', 'boostFrames', '_facing', '_hurtPose', '_runCycle', 'damageTaken']) {
       if (k in op) p[k] = op[k];
     }
     // Stand Riku on solid ground at the same point of the journey; if that
