@@ -15,7 +15,7 @@ function load(stored) {
   const sb = loadScript('js/core/settings.js', { capture: ['Settings'] });
   if (stored != null) sb.localStorage.setItem('samurice_relaxed', stored);
   const eng = loadScript('js/runnerEngine.js', {
-    capture: ['RunnerEngine', 'EndlessRunnerEngine', 'R_GROUND_H', 'makeSoundGateQuestion'],
+    capture: ['RunnerEngine', 'EndlessRunnerEngine', 'R_GROUND_H', 'makeSoundGateQuestion', 'PowerUpItem'],
     STAGE_LAYOUTS, ArrayOps, Input, PHONICS_DATA, Settings: sb.Settings,
     document: { addEventListener: noop, removeEventListener: noop, createElement: () => ({ getContext: () => ({}) }) },
     AbortController: class { constructor() { this.signal = {}; } abort() {} },
@@ -116,6 +116,50 @@ test('turning the phone mid-stage keeps Riku on screen and keeps the run', () =>
   if (old.minions.length) assert.ok(e.minions[0].defeated, 'a beaten enemy stays beaten');
   if (old.checkpoint) assert.ok(e.checkpoint.activated && e._checkpointWorldX > 0);
   assert.equal(e.pitFalls, old.pitFalls, 'a resize is not counted as a fall');
+});
+
+test('turning the phone never respawns cleared enemies or loses unclaimed block rewards', () => {
+  const { RunnerEngine, PowerUpItem } = load(null);
+  const old = new RunnerEngine(canvas, stage(4), {}, null, 390, 844, {}, null);
+  assert.ok(old.minions.length >= 2);
+  const first = old.minions[0];
+  first.defeat(); first.deathFrames = 46;
+  // This is the same compaction the live runner performs after the death animation.
+  ArrayOps.compact(old.minions, enemy => !enemy.isGone());
+  const survivor = old.minions[0];
+  survivor.worldX += 12;
+  survivor.vx = Math.abs(survivor.vx);
+  const count = old.minions.length;
+  const shell = old.shellDinos[0];
+  assert.ok(shell);
+  assert.equal(shell.takeStompHit(), 'shell');
+  shell._wakeTimer = 90;
+  old.player.boostFrames = 77;
+  const unclaimed = new PowerUpItem(500, old.groundY - 50, 'shield-item', null, 'Shield');
+  unclaimed._age = 20;
+  unclaimed._groundY = old.groundY;
+  const claimed = new PowerUpItem(600, old.groundY - 50, 'shield-item');
+  claimed.collected = true;
+  old.powerUps.push(unclaimed, claimed);
+  const newRunner = new RunnerEngine(canvas, stage(4), {}, null, 844, 390, {}, null);
+  newRunner.adoptRun(old);
+  assert.equal(newRunner.minions.filter(e => !e.defeated).length, count);
+  const enemy = newRunner.minions.find(e => !e.defeated);
+  assert.ok(Math.abs(enemy.worldX - survivor.worldX * 390 / 844) < 1);
+  assert.ok(enemy.vx > 0, 'the survivor keeps moving in the same direction');
+  assert.equal(newRunner.shellDinos[0].inShell, true);
+  assert.equal(newRunner.shellDinos[0]._wakeTimer, 90);
+  assert.equal(newRunner.player.boostFrames, 77);
+  assert.equal(newRunner.powerUps.length, 1);
+  assert.equal(newRunner.powerUps[0].label, 'Shield');
+  assert.equal(newRunner.powerUps[0]._age, 20);
+  assert.ok(Math.abs(newRunner.powerUps[0].worldX - unclaimed.worldX * 390 / 844) < 1);
+  assert.equal(newRunner.powerUps[0].collected, false);
+  const again = new RunnerEngine(canvas, stage(4), {}, null, 390, 844, {}, null);
+  again.adoptRun(newRunner);
+  assert.equal(again.minions.filter(e => !e.defeated).length, count);
+  assert.equal(again.powerUps.length, 1);
+  assert.ok(Math.abs(again.powerUps[0].worldX - unclaimed.worldX) < 1);
 });
 
 test('turning the phone during Endless keeps the track and Riku on screen', () => {
