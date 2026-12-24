@@ -4955,10 +4955,13 @@ class EndlessRunnerEngine {
   }
 
   // ── Input ─────────────────────────────────────────────────────
+  _acceptRunInput() { return !this.done && !this._inBattle; }
+
   _bindInput() {
     this._dpadAbort = new AbortController();
     const sig = { signal: this._dpadAbort.signal };
     const onKey = (e) => {
+      if (!this._acceptRunInput() || e.defaultPrevented || e.target?.closest?.('button, input, select, textarea, a')) return;
       const a = Input.actionOf(e.code);
       if (a === 'pause') { e.preventDefault(); if (e.type === 'keydown' && !e.repeat) this._togglePause(); return; }
       if (a !== 'jump' || this._paused) return;
@@ -4972,17 +4975,19 @@ class EndlessRunnerEngine {
     const onTouch = (e) => {
       if (e.type === 'touchstart') {
         e.preventDefault();
+        if (!this._acceptRunInput() || this._paused || !e.touches?.length) return;
         this._touchStartY = e.touches[0].clientY;
         this.player.jump(this.audio);
       }
-      if (e.type === 'touchend') { this.player.releaseJump(); }
+      if (e.type === 'touchend' || e.type === 'touchcancel') { this.player.releaseJump(); this._touchStartY = null; }
     };
     this.canvas.addEventListener('touchstart', onTouch, { passive:false, signal:this._dpadAbort.signal });
     this.canvas.addEventListener('touchend',   onTouch, sig);
+    this.canvas.addEventListener('touchcancel', onTouch, sig);
 
     // Mouse click for desktop
     this.canvas.addEventListener('mousedown', (e) => {
-      if (!this._inBattle) this.player.jump(this.audio);
+      if (this._acceptRunInput() && !this._paused) this.player.jump(this.audio);
     }, sig);
     this.canvas.addEventListener('mouseup', () => this.player.releaseJump(), sig);
   }
@@ -4995,7 +5000,7 @@ class EndlessRunnerEngine {
     this._buttonAbort = new AbortController();
     const sig = { signal: this._buttonAbort.signal };
     // Only jump button matters for endless
-    const doJump  = (e) => { e.preventDefault(); if (this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
+    const doJump  = (e) => { e.preventDefault(); if (!this._acceptRunInput() || this._paused) return; this.player.jump(this.audio); jumpBtn.classList.add('held'); };
     const endJump = (e) => { e.preventDefault(); this.player.releaseJump(); jumpBtn.classList.remove('held'); };
     jumpBtn.addEventListener('touchstart', doJump,  { passive:false, signal:this._buttonAbort.signal });
     jumpBtn.addEventListener('touchend',   endJump, sig);
@@ -6069,6 +6074,11 @@ class EndlessRunnerEngine {
     // pause button — both invisible. Same safe area as the campaign runner.
     const SAFE_L = 62;
     const SAFE_R = W - 116;
+    const span = SAFE_R - SAFE_L;
+    const middle = SAFE_L + span / 2;
+    const labelWidth = span * .29;
+    const heartSize = Math.min(20, span * .29 / 3);
+    const heartStep = Math.min(26, span * .32 / 3);
 
     ctx.fillStyle = 'rgba(10,6,12,0.5)';
     ctx.beginPath(); ctx.roundRect(6, 6, W - 12, 46, 13); ctx.fill();
@@ -6077,28 +6087,28 @@ class EndlessRunnerEngine {
     ctx.font = `800 ${fontSize - 2}px ${font}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = THEME ? THEME.gold : '#F2C14E';
-    ctx.fillText(`🌾 ${this.grains}`, SAFE_L, 12);
+    ctx.fillText(`🌾 ${this.grains}`, SAFE_L, 12, labelWidth);
     if (this._riceScoreMult > 1) {
       ctx.font = `700 ${fontSize - 6}px ${font}`;
       ctx.fillStyle = THEME ? THEME.muted : 'rgba(255,255,255,0.7)';
-      ctx.fillText(`x${this._riceScoreMult.toFixed(1)}`, SAFE_L, 31);
+      ctx.fillText(`x${this._riceScoreMult.toFixed(1)}`, SAFE_L, 31, labelWidth);
     }
 
     // ── Distance and score ────────────────────────────────────
     ctx.textAlign = 'center';
     ctx.fillStyle = THEME ? THEME.rice : '#fff';
     ctx.font = `900 ${fontSize + 2}px ${font}`;
-    ctx.fillText(`${this._distM}m`, W / 2, 10);
+    ctx.fillText(`${this._distM}m`, middle, 10, span * .36);
     ctx.font = `700 ${fontSize - 5}px ${font}`;
     ctx.fillStyle = THEME ? THEME.muted : 'rgba(255,255,255,0.7)';
-    ctx.fillText(this.score.toLocaleString(), W / 2, 30);
+    ctx.fillText(this.score.toLocaleString(), middle, 30, span * .36);
 
     // ── Hearts ────────────────────────────────────────────────
     ctx.textAlign = 'left';
-    ctx.font = '20px serif';
+    ctx.font = `${heartSize}px serif`;
     for (let i = 0; i < 3; i++) {
       ctx.globalAlpha = i < this.player.hp ? 1 : 0.18;
-      ctx.fillText('❤️', SAFE_R - 3 * 26 + i * 26, 14);
+      ctx.fillText('❤️', SAFE_R - 3 * heartStep + i * heartStep, 14 + (20 - heartSize) / 2, heartStep);
     }
     ctx.globalAlpha = 1;
 
@@ -6167,19 +6177,28 @@ class EndlessRunnerEngine {
  */
 EndlessRunnerEngine.prototype.relayout = function (W, H) {
   const dy = (H - E_GROUND_H) - this.groundY;
-  this.W = W; this.H = H;
-  if (!dy) return;
-  this.groundY += dy;
-  for (const list of [this._platforms, this._spikes, this._grains, this._powerItems, this._pterodactyls, this._gates]) {
-    for (const o of list || []) if (typeof o.y === 'number') o.y += dy;
-  }
   const p = this.player;
-  if (p) {
-    const feet = p.y + p.h + dy;
-    p.h = Math.round(H * 0.14);
-    p.w = Math.round(p.h * 0.8);
-    p.y = feet - p.h;
+  const oldCentre = p.x + p.w / 2;
+  this.W = W; this.H = H;
+  const feet = p.y + p.h + dy;
+  this.groundY += dy;
+  p.h = Math.round(H * 0.14);
+  p.w = Math.round(p.h * 0.8);
+  p.x = Math.round(W * 0.28);
+  p.y = feet - p.h;
+  // Keep Riku on the left in either orientation, with the same distance
+  // to every existing obstacle and the next generated chunk.
+  const dx = p.x + p.w / 2 - oldCentre;
+  this._nextChunkX += dx;
+  for (const list of [this._platforms, this._spikes, this._grains, this._powerItems, this._pterodactyls, this._gates]) {
+    for (const o of list) {
+      o.screenX += dx;
+      o.y += dy;
+      // Flying hazards derive y from _baseY on every simulation step.
+      if (typeof o._baseY === 'number') o._baseY += dy;
+    }
   }
+  for (const particle of this._particles) { particle.x += dx; particle.y += dy; }
 };
 // Endless pauses with the same panel as the campaign.
 EndlessRunnerEngine.prototype._drawPauseOverlay = RunnerEngine.prototype._drawPauseOverlay;

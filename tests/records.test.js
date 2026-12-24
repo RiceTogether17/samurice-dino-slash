@@ -71,12 +71,14 @@ test('a word built by the auto-blend power-up is not recorded as the child blend
     addCombo: (p) => combos.push(p ? 'perfect' : 'good'), breakCombo: () => combos.push('break'),
     resumeAfterBattle() {},
   };
-  const game = { progress: t, endlessRunner: runner, endlessBattle: { word: { word: 'cat', phonemes: ['c', 'a', 't'] } } };
+  let pauseVisible = false;
+  const game = { progress: t, endlessRunner: runner, _showPauseBtn: () => { pauseVisible = true; }, endlessBattle: { word: { word: 'cat', phonemes: ['c', 'a', 't'] } } };
   SlashGame.prototype._onEndlessBattleDone.call(game, 'assisted', 1.2);
   assert.equal(t.data.totalWordsBlended || 0, 0);
   assert.equal(t.data.totalPerfectBlends || 0, 0);
   assert.equal(combos.length, 0, 'no combo either way');
   assert.equal(game.state, 'endless-runner', 'and the run goes on');
+  assert.ok(pauseVisible, 'running pause control restored');
 
   game.endlessBattle = { word: { word: 'cat' } };
   SlashGame.prototype._onEndlessBattleDone.call(game, 'perfect', 1.2);

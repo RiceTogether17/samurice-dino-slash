@@ -760,6 +760,8 @@ class SlashGame {
       this._lastTouchAt = performance.now();
       if (this._swallowClick) { this._swallowClick = false; return; }
       const p = Input.canvasPoint(this.canvas, this.W, this.H, e.touches[0]);
+      // A tap on the pause panel is not a jump, even when it resumes the run.
+      if (this.state === 'endless-runner' && this.endlessRunner?._paused) e.stopImmediatePropagation();
       if (p) this._handleCanvasClick(p.x, p.y);
     };
     this.canvas.addEventListener('click', this._canvasClick);
@@ -1869,7 +1871,7 @@ class SlashGame {
       this.battle._stopBlendTimer?.();
     }
     if (s === 'endless-runner' && this.endlessRunner && !this.endlessRunner._paused) {
-      this.endlessRunner._paused = true;
+      this.endlessRunner._togglePause();
     }
     if (s === 'review' && this.review && !this.review._paused) {
       this.review._paused = true;
@@ -3069,6 +3071,7 @@ class SlashGame {
       this.state = 'endless-runner'; return;
     }
     document.getElementById('runnerControls')?.classList.add('hidden');
+    this._hidePauseBtn();
     this.endlessBattle = new EndlessBattleEngine(
       this.canvas, document.getElementById('battleOverlay'),
       gateData.word, this.sprites, this.audio, this.W, this.H,
@@ -3120,6 +3123,7 @@ class SlashGame {
       runner.resumeAfterBattle(success);
     }
     document.getElementById('runnerControls')?.classList.remove('hidden');
+    this._showPauseBtn();
     this.state = 'endless-runner';
   }
   _endEndlessRun() {
