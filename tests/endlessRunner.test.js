@@ -88,3 +88,55 @@ test('Endless HUD leaves separate spaces for rice, distance and hearts at phone 
     assert.ok(labels.at(-1).right <= W - 116 + .001);
   }
 });
+
+test('Endless entry requests matching first-stage backdrops and ground for every world', () => {
+  const { SlashGame, SLASH_SPRITES } = loadScript('js/slashGame.js', {
+    capture: ['SlashGame', 'SLASH_SPRITES'], PHONICS_DATA,
+    document: { getElementById: () => null, addEventListener: noop, querySelector: () => null },
+    EndlessRunnerEngine: class {},
+  });
+  const requests = [];
+  const game = {
+    _requestArt(keys, priority = 'low') { requests.push({ keys, priority }); },
+    _showPauseBtn: noop,
+  };
+  SlashGame.prototype._startEndlessRunner.call(game);
+  assert.equal(requests[0].priority, 'high');
+  for (const w of PHONICS_DATA.WORLDS) {
+    const bg = PHONICS_DATA.getStage(w.startId).bg;
+    const owner = requests.find(r => r.keys.includes(bg));
+    assert.ok(owner, bg);
+    assert.ok(owner.keys.includes('ground-w' + w.id));
+    assert.ok(SLASH_SPRITES[bg]);
+    assert.ok(SLASH_SPRITES['ground-w' + w.id]);
+  }
+  assert.ok(requests.every(r => r.keys.every(Boolean)));
+});
+
+test('Endless terrain tiles stop at clipped and overlapping gaps, on either screen width', () => {
+  for (const W of [390, 844]) {
+    const e = makeEndless(W);
+    const ground = { complete: true, naturalWidth: 900, naturalHeight: 600 };
+    e.sprites['ground-w1'] = ground;
+    e._platforms = [];
+    e._spikes = [
+      { type: 'gap', screenX: -20, w: 70 },
+      { type: 'gap', screenX: 150, w: 60 },
+      { type: 'gap', screenX: 200, w: 50 },
+      { type: 'gap', screenX: W - 40, w: 100 },
+    ];
+    const tiles = [];
+    const ctx = { fillRect: noop,
+      drawImage(img, _sx, _sy, _sw, _sh, x, _y, w) {
+        if (img === ground) tiles.push([x, x + w]);
+      },
+    };
+    e._drawEndlessTerrain(ctx, 1, e._currentZone);
+    assert.ok(tiles.length > 0);
+    assert.equal(tiles[0][0], 50);
+    assert.equal(tiles.at(-1)[1], W - 40);
+    for (const [a, b] of tiles) {
+      assert.ok((a >= 50 && b <= 150) || (a >= 250 && b <= W - 40));
+    }
+  }
+});

@@ -3007,9 +3007,14 @@ class SlashGame {
   }
   // ── ENDLESS RUNNER ────────────────────────────────────────────
   _startEndlessRunner() {
-    // Endless can rotate through each background; it requests these only on entry.
+    // World summaries have no bg field: resolve the art from their first stage.
+    // Give the opening scenery priority; the rest loads only on Endless entry.
+    const scenery = PHONICS_DATA.WORLDS.map(w => [
+      PHONICS_DATA.getStage(w.startId).bg, `ground-w${w.id}`,
+    ]);
+    this._requestArt(scenery[0], 'high');
     this._requestArt([...RUNNER_COMMON_SPRITES, 'endless-spikes', 'endless-gate',
-      ...PHONICS_DATA.WORLDS.map(w => w.bg)]);
+      ...scenery.slice(1).flat()]);
     // Show controls; hide left/right for endless mode (auto-run)
     const rc = document.getElementById('runnerControls');
     if (rc) rc.classList.remove('hidden');

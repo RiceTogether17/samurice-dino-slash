@@ -5688,29 +5688,17 @@ class EndlessRunnerEngine {
     ctx.fillStyle = this._skyGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Scenic endless backdrop: cycle campaign maps (including bonus map)
-    // as distance increases so more environment art gets used in gameplay.
-    const bgCycle = [
-      'stage-1-rice-paddy', 'stage-2-bamboo', 'stage-3-cherry-temple',
-      'stage-4-ruins', 'stage-5-mountain-terraces', 'stage-6-volcanic',
-      'bonus-training',
-    ];
-    const bgKey = bgCycle[Math.floor(this._distM / 220) % bgCycle.length];
+    // Keep the scene, terrain and distance-based zone label in agreement.
+    // Assets can still be loading (or unavailable offline): the fallback
+    // below is intentionally playable immediately.
+    const world = E_ZONES.indexOf(zone) + 1;
+    const bgKey = PHONICS_DATA.getStage(PHONICS_DATA.worldStartId(world))?.bg;
     const bgSp = this.sprites[bgKey];
-    if (bgSp && bgSp.complete && bgSp.naturalWidth > 0) {
-      const ar = bgSp.naturalWidth / bgSp.naturalHeight;
+    if (artReady(bgSp)) {
       const drawH = this.groundY;
-      const drawW = drawH * ar;
-      // Pre-scale the large painted map to screen size once per zone —
-      // per-frame drawImage then blits 1:1 with no resampling cost.
-      //
-      // The tile is the map followed by a mirrored copy of itself. These are
-      // painted campaign backdrops, not tileable textures: their left and
-      // right edges have nothing to do with each other, so repeating the map
-      // straight put a hard vertical seam on screen every `drawW` pixels.
-      // Against its own mirror every edge meets itself and the join
-      // disappears, whatever the art does.
-      const tileW = Math.max(1, Math.round(drawW));
+      const tileW = Math.max(1, Math.round(drawH * bgSp.naturalWidth / bgSp.naturalHeight));
+      // Mirror the painted map to join like edges; pre-scale it once per
+      // zone/height, keeping the per-frame blits at screen resolution.
       if (!this._bgScaled || this._bgScaledKey !== bgKey + '@' + Math.round(drawH)) {
         const c = document.createElement('canvas');
         c.width = tileW * 2; c.height = Math.max(1, Math.round(drawH));
@@ -5721,56 +5709,23 @@ class EndlessRunnerEngine {
         g.scale(-1, 1);
         g.drawImage(bgSp, 0, 0, tileW, c.height);
         g.restore();
-        this._bgScaled    = c;
+        this._bgScaled = c;
         this._bgScaledKey = bgKey + '@' + Math.round(drawH);
       }
       const pairW = this._bgScaled.width;
       const scrollX = -((this._worldX * 0.22) % pairW);
-      ctx.save();
-      ctx.globalAlpha = 0.40;
-      for (let x = scrollX; x < W + pairW; x += pairW) {
-        ctx.drawImage(this._bgScaled, x, 0);
-      }
-      ctx.restore();
+      for (let x = scrollX; x < W; x += pairW) ctx.drawImage(this._bgScaled, x, 0);
+      // Muted background contrast keeps the moving hazards readable.
+      ctx.fillStyle = 'rgba(19,24,31,0.12)';
+      ctx.fillRect(0, 0, W, this.groundY);
+    } else {
+      this._drawClouds(ctx, zone);
+      this._drawBgDecor(ctx, zone);
     }
 
-    // Zone transition overlay
-    if (this._zoneFlash > 60) {
-      ctx.fillStyle = `rgba(255,255,255,${(this._zoneFlash - 60) / 120})`;
-      ctx.fillRect(0, 0, W, H);
-    }
-
-    // ── Clouds / background decor ─────────────────────────────
-    this._drawClouds(ctx, zone);
-    this._drawBgDecor(ctx, zone);
-
-    // ── Ground ────────────────────────────────────────────────
-    // Detect gap regions
-    const gapRects = this._spikes.filter(s => s.type === 'gap');
-    ctx.fillStyle = zone.groundTop;
-    ctx.fillRect(0, this.groundY, W, 8);
-    ctx.fillStyle = zone.groundCol;
-    ctx.fillRect(0, this.groundY + 8, W, H - this.groundY);
-    // Paint gaps (sky color over ground)
-    for (const g of gapRects) {
-      ctx.fillStyle = zone.skyBot;
-      ctx.fillRect(g.screenX, this.groundY, g.w, H);
-      // Jagged edges
-      ctx.fillStyle = zone.groundCol;
-      ctx.fillRect(g.screenX - 10, this.groundY, 10, H);
-      ctx.fillRect(g.screenX + g.w, this.groundY, 10, H);
-    }
-
-    // ── Platforms ─────────────────────────────────────────────
-    for (const p of this._platforms) {
-      ctx.fillStyle = '#8B6914';
-      ctx.fillRect(p.screenX, p.y, p.w, p.h);
-      ctx.fillStyle = zone.groundTop;
-      ctx.fillRect(p.screenX, p.y, p.w, 6);
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.15)';
-      ctx.fillRect(p.screenX + 4, p.y + p.h, p.w, 5);
-    }
+    // Unlike a white screen flash, the zone name alone works for all
+    // motion preferences and never washes out the incoming obstacle.
+    this._drawEndlessTerrain(ctx, world, zone);
 
     // ── Spikes ────────────────────────────────────────────────
     for (const s of this._spikes) {
@@ -5909,6 +5864,61 @@ class EndlessRunnerEngine {
         ctx.fillStyle = color;
         ctx.fillText(mb.text, 0, 0);
         ctx.restore();
+      }
+    }
+  }
+
+  _drawEndlessTerrain(ctx, world, zone) {
+    const gy = this.groundY, W = this.W, bottom = this.H;
+    const art = this.sprites[`ground-w${world}`];
+    const platform = this.sprites[world <= 3 ? 'platform-bamboo' : 'platform-stone'];
+    // Leave the entire collision gap unobstructed: never draw a grass
+    // strip across it, even if two gaps overlap or one runs off-screen.
+    const gaps = this._spikes.filter(s => s.type === 'gap')
+      .map(s => [Math.max(0, s.screenX), Math.min(W, s.screenX + s.w)])
+      .filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+    const drawSolid = (a, b) => {
+      if (b <= a) return;
+      ctx.fillStyle = zone.groundCol;
+      ctx.fillRect(a, gy, b - a, bottom - gy);
+      ctx.fillStyle = zone.groundTop;
+      ctx.fillRect(a, gy, b - a, 8);
+      if (artReady(art)) {
+        const surface = ART_SURFACE.ground[world - 1];
+        const h = (bottom - gy) / (1 - surface);
+        drawStripX(ctx, art, a, gy - h * surface, b - a, h, -this._worldX);
+      }
+      // A narrow high-contrast lip communicates the actual standing line.
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(a, gy, b - a, 2);
+    };
+    let edge = 0;
+    ctx.fillStyle = '#13232b';
+    ctx.fillRect(0, gy, W, bottom - gy);
+    for (const [a, b] of [...gaps, [W, W]]) {
+      drawSolid(edge, a);
+      edge = Math.max(edge, b);
+    }
+    // The dark shaft descends below the run's collision plane. Visible
+    // edges frame the pit rather than narrowing the jump opening.
+    for (const [a, b] of gaps) {
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(a, gy, Math.min(3, b - a), bottom - gy);
+      ctx.fillRect(Math.max(a, b - 3), gy, Math.min(3, b - a), bottom - gy);
+    }
+
+    for (const p of this._platforms) {
+      if (p.screenX + p.w < 0 || p.screenX > W) continue;
+      // Same registration as the campaign: the top of the hit box is
+      // the visible platform surface, regardless of the loaded art.
+      if (artReady(platform)) {
+        const h = p.h * 1.25;
+        drawStripX(ctx, platform, p.screenX, p.y - h * ART_SURFACE.platform, p.w, h, p.screenX);
+      } else {
+        ctx.fillStyle = '#8B6914';
+        ctx.fillRect(p.screenX, p.y, p.w, p.h);
+        ctx.fillStyle = zone.groundTop;
+        ctx.fillRect(p.screenX, p.y, p.w, 6);
       }
     }
   }
