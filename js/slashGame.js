@@ -1876,8 +1876,9 @@ class SlashGame {
     if (s === 'review' && this.review && !this.review._paused) {
       this.review._paused = true;
     }
-    // endless-battle has no explicit pause but its timer is performance.now() based;
-    // nothing more to do — user must manually resume via pause button.
+    if (s === 'endless-battle' && this.endlessBattle && !this.endlessBattle._paused) {
+      this.endlessBattle._togglePause();
+    }
   }
 
   // ── Shell music — the menus should never be silent ───────────
@@ -3076,17 +3077,29 @@ class SlashGame {
       this.state = 'endless-runner'; return;
     }
     document.getElementById('runnerControls')?.classList.add('hidden');
-    this._hidePauseBtn();
+    this._showPauseBtn();
     this.endlessBattle = new EndlessBattleEngine(
       this.canvas, document.getElementById('battleOverlay'),
       gateData.word, this.sprites, this.audio, this.W, this.H,
       (result, timeUsed) => this._onEndlessBattleDone(result, timeUsed),
       gateData.autoBlend,
-      gateData.slowMoBonus || 0
+      gateData.slowMoBonus || 0, false, () => this._quitEndlessBattle()
     );
     this.state = 'endless-battle';
     // Draw a static frame of the runner in background
     if (runner) runner.draw();
+  }
+  _quitEndlessBattle() {
+    this.endlessBattle?.destroy();
+    this.endlessBattle = null;
+    this.overlay.classList.remove('active', 'endless-battle-overlay', 'ebe-paused', 'ebe-shake', 'ebe-gate-result');
+    this.overlay.classList.add('hidden');
+    this.overlay.innerHTML = '';
+    this._stopEndlessRunner();
+    this._hidePauseBtn();
+    this.audio?.stopSpeech?.();
+    this.audio?.stopMusic();
+    this.state = 'mode-select';
   }
   _updateEndlessBattle() {
     const battle = this.endlessBattle;
@@ -3433,11 +3446,12 @@ class SlashGame {
     this.state = 'daily';
   }
   _updateDaily() {
-    if (this._dailyBattle) {
-      this._dailyBattle.update(this._frameDtSec || 1 / 60);
+    const battle = this._dailyBattle;
+    if (battle) {
+      // Its play-time result callback can clear _dailyBattle inside update().
+      battle.update(this._frameDtSec || 1 / 60);
       this._drawDailyBg();
-      this._dailyBattle.drawFX();
-      if (this._dailyBattle.isDone()) { /* handled by callback */ }
+      battle.drawFX();
     } else {
       this._drawDaily();
     }
@@ -3906,6 +3920,8 @@ document.addEventListener('keydown', (e) => {
     } else if (s === 'endless-runner' && _slashGameInstance.endlessRunner) {
       // Same key, same pause, in every mode (Endless had only its button).
       _slashGameInstance.endlessRunner._togglePause();
+    } else if (s === 'endless-battle' && _slashGameInstance.endlessBattle && !e.repeat) {
+      _slashGameInstance.endlessBattle._togglePause();
     }
   }
   // Q while paused → quit to world map
