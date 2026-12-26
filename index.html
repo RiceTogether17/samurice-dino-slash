@@ -331,7 +331,7 @@
         <!-- Pause button — visible only during active runner / battle -->
         <button id="slashPauseBtn"
                 class="slash-pause-btn hidden"
-                title="Pause (P)">⏸</button>
+                title="Pause (Esc)" aria-label="Pause or resume">⏸</button>
         <!-- Runner D-pad controls (touch only) -->
         <!-- In endless mode, left/right are hidden; only JUMP shown -->
         <div id="runnerControls" class="runner-controls hidden">
@@ -611,8 +611,11 @@ document.addEventListener('DOMContentLoaded', function() {
   // Slash game controls
   document.getElementById('slashExitBtn')?.addEventListener('click', () => {
     const game = _slashGameInstance;
-    const active = game?.state === 'runner' ? game.runner : game?.state === 'battle' ? game.battle : null;
-    // The X sits beside fullscreen. During a campaign run or fight it
+    const active = game?.state === 'runner' ? game.runner
+      : game?.state === 'battle' ? game.battle
+      : game?.state === 'endless-runner' ? game.endlessRunner
+      : game?.state === 'endless-battle' ? game.endlessBattle : null;
+    // The X sits beside fullscreen. During a run or fight it
     // opens the pause menu rather than discarding progress on one mistap.
     if (active && !active.done) {
       if (!active._paused) active._togglePause();
@@ -666,6 +669,7 @@ function _slashPause() {
   if (s === 'runner'  && _slashGameInstance.runner)  _slashGameInstance.runner._togglePause();
   if (s === 'battle'  && _slashGameInstance.battle)  _slashGameInstance.battle._togglePause();
   if (s === 'endless-runner' && _slashGameInstance.endlessRunner) _slashGameInstance.endlessRunner._togglePause();
+  if (s === 'endless-battle' && _slashGameInstance.endlessBattle) _slashGameInstance.endlessBattle._togglePause();
   if (s === 'review'  && _slashGameInstance.review)  _slashGameInstance.review._togglePause();
 }
 // ── Prevent context menu & double-tap zoom on game canvases only ──

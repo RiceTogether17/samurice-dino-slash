@@ -3526,3 +3526,75 @@ button.cb-demo-tile { cursor: pointer; touch-action: manipulation; }
   #modeChooser .mc-play-sub { display: none; }
   #modeChooser .mc-landscape-tip { font-size: 11px; margin-top: 10px; }
 }
+
+
+/* An Endless gate is a timed part of the run. Hide the question while
+   paused, keep its DOM (and tile order) intact, and give Resume a real
+   touch target without letting the pause panel answer a tile. */
+.endless-battle-overlay.ebe-paused > :not(.ebe-pause-panel) { display: none; }
+.ebe-pause-panel[hidden] { display: none; }
+.ebe-pause-panel {
+  width: min(100%, 460px);
+  padding: 14px 12px calc(12px + env(safe-area-inset-bottom));
+  color: #fff4ca;
+  text-align: center;
+  font: 700 18px system-ui, sans-serif;
+}
+.ebe-pause-panel strong { font-size: 25px; }
+.ebe-pause-panel p { margin: 5px 0 14px; font-size: 15px; }
+.ebe-pause-panel > div { display: flex; gap: 12px; justify-content: center; }
+.ebe-pause-panel button {
+  flex: 1;
+  max-width: 180px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  border: 2px solid #ffd78d;
+  color: #fff4ca;
+  background: #27445c;
+  font: 800 16px system-ui, sans-serif;
+  touch-action: manipulation;
+}
+.ebe-pause-panel button:first-child { color: #261509; background: linear-gradient(#ffe194, #e8a547); }
+.ebe-pause-panel button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+
+
+/* Put the gate above the action, not over Riku's feet. Keep the same
+   letter order and generous touch targets when the phone turns. */
+.endless-battle-overlay:not(.daily-practice) {
+  top: max(60px, calc(env(safe-area-inset-top) + 52px));
+  bottom: auto;
+  left: 8px;
+  right: 8px;
+  width: min(calc(100% - 16px), 540px);
+  margin-inline: auto;
+  max-height: min(55dvh, calc(100% - 120px));
+  padding: 8px 10px 12px;
+  border: 2px solid #e7bf6266;
+  border-radius: 18px;
+  gap: 6px;
+  overflow-y: auto;
+  animation: none;
+}
+.endless-battle-overlay:not(.daily-practice) > * { flex-shrink: 0; }
+.ebe-gate-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fff4ca;
+  text-align: center;
+  font: 800 clamp(15px, 3dvh, 20px) system-ui, sans-serif;
+}
+.ebe-gate-heading .ebe-hint { line-height: 0; }
+.ebe-gate-heading .word-picture { --word-picture-size: clamp(38px, 7dvh, 56px); }
+.endless-battle-overlay:not(.daily-practice) .ebe-blank { height: 42px; }
+.endless-battle-overlay:not(.daily-practice) .ebe-tile { min-width: 48px; height: 52px; }
+.endless-battle-overlay.ebe-gate-result .ebe-tiles { display: none; }
+@media (orientation: landscape) and (max-height: 410px) {
+  .endless-battle-overlay:not(.daily-practice) { gap: 4px; padding: 5px 8px 8px; }
+  .endless-battle-overlay:not(.daily-practice) .ebe-blank { height: 36px; }
+  .endless-battle-overlay:not(.daily-practice) .ebe-tile { height: 48px; }
+  .endless-battle-overlay:not(.daily-practice) .ebe-timer-bar { height: 8px; }
+  .ebe-pause-panel { padding: 7px 10px; }
+}

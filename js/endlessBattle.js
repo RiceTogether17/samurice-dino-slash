@@ -23,7 +23,7 @@
 
 class EndlessBattleEngine {
   // Daily has its own pace. Endless keeps the short gate timer.
-  constructor(canvas, overlay, wordObj, sprites, audio, logicalW, logicalH, onDone, autoBlend = false, slowMoBonus = 0, daily = false) {
+  constructor(canvas, overlay, wordObj, sprites, audio, logicalW, logicalH, onDone, autoBlend = false, slowMoBonus = 0, daily = false, onQuit = null) {
     this.canvas   = canvas;
     this.ctx      = canvas.getContext('2d');
     this.overlay  = overlay;
@@ -50,7 +50,9 @@ class EndlessBattleEngine {
     this._state     = 'blend'; // blend | result | done
     this._result    = null;
     this._resultAge = 0;
-    this._startTime = performance.now();
+    this._paused = false;
+    this._scheduled = [];
+    this._onQuit = onQuit;
 
     // Visual FX
     this._particles = [];
@@ -67,12 +69,15 @@ class EndlessBattleEngine {
 
     // Auto-blend mode (power-up)
     if (this._autoBlend) {
-      setTimeout(() => this._doAutoBlend(), 200);
+      this._schedule(() => this._doAutoBlend(), 200);
     } else {
       // Speak word prompt
-      if (audio) setTimeout(() => {
+      if (audio) this._schedule(() => {
         const play = () => {
-          if (this._state === 'blend' && !this._built.length && !this._replayed) audio.playWord(wordObj.word);
+          if (this._state === 'blend' && !this._paused && !this._built.length && !this._replayed) {
+            this._promptPlayed = true;
+            audio.playWord(wordObj.word);
+          }
         };
         if (this._replayed) return;
         if (daily && audio.speakCue && this._state === 'blend' && !this._built.length) audio.speakCue('Tap the sounds in order.', play);
@@ -116,7 +121,14 @@ class EndlessBattleEngine {
       art.innerHTML = '<img src="assets/sprites/giri.webp" alt="Giri">';
       art.appendChild(hint);
       ov.appendChild(art);
-    } else ov.appendChild(hint);
+    } else {
+      const heading = document.createElement('div');
+      heading.className = 'ebe-gate-heading';
+      const instruction = document.createElement('strong');
+      instruction.textContent = 'Tap the sounds in order';
+      heading.append(instruction, hint);
+      ov.appendChild(heading);
+    }
 
     // Word being built (blanks)
     this._blanksEl = document.createElement('div');
@@ -143,6 +155,60 @@ class EndlessBattleEngine {
     this._resultEl = document.createElement('div');
     this._resultEl.className = 'ebe-result hidden';
     ov.appendChild(this._resultEl);
+
+    if (!this.daily) {
+      const panel = document.createElement('div');
+      panel.className = 'ebe-pause-panel';
+      panel.hidden = true;
+      panel.setAttribute('role', 'group');
+      panel.setAttribute('aria-label', 'Dino gate paused');
+      panel.innerHTML = '<strong>Paused</strong><p>Your word and time are saved.</p><div><button type="button">Resume</button><button type="button">Quit run</button></div>';
+      this._pausePanel = panel;
+      const [resume, quit] = panel.querySelectorAll('button');
+      resume.onclick = () => this._togglePause();
+      quit.onclick = () => { if (this._paused) this._onQuit?.(); };
+      this._resumeBtn = resume;
+      ov.appendChild(panel);
+    }
+  }
+
+  // All gate callbacks use play time, not wall time. A pause during the
+  // result or the legacy Auto-Blend sequence cannot advance the run.
+  _schedule(fn, ms) {
+    if (!this._destroyed && this._state !== 'done') this._scheduled.push({ fn, left: ms / 1000 });
+  }
+
+  _tickScheduled(dt) {
+    const pending = this._scheduled;
+    this._scheduled = [];
+    for (const task of pending) {
+      if (this._destroyed || this._state === 'done') break;
+      task.left -= dt;
+      if (task.left <= 1e-8) task.fn();
+      else this._scheduled.push(task);
+    }
+  }
+
+  _togglePause() {
+    if (this.daily || this._destroyed || this._state === 'done') return;
+    this._paused = !this._paused;
+    this.overlay.classList.toggle('ebe-paused', this._paused);
+    this.overlay.classList.remove('ebe-shake');
+    if (this._pausePanel) this._pausePanel.hidden = !this._paused;
+    this.audio?.stopSpeech?.();
+    if (this._paused) {
+      this._bgFlash = null;
+      this._screenShake = 0;
+      this._resumeBtn?.focus({ preventScroll: true });
+      this.audio?.speakCue?.('Paused. Resume, or quit run.');
+    } else {
+      this.canvas.focus?.({ preventScroll: true });
+      // A spoken prompt may have been interrupted. Repeat it, without
+      // rebuilding tiles or restoring time, when the child returns.
+      if (this._state === 'blend' && this._promptPlayed && !this._built.length && !this._autoBlend) {
+        this.audio?.playWord(this.word.word);
+      }
+    }
   }
 
   _renderBlanks() {
@@ -189,7 +255,7 @@ class EndlessBattleEngine {
   }
 
   _hearTile(i) {
-    if (!this.audio) return;
+    if (!this.audio || this._paused || this._destroyed || this._state === 'done') return;
     if (this.word.chunkWord && this.audio.playPart?.(this.word, i)) return;
     if (this.word.compound) this.audio.playWord(this.word.phonemes[i]);
     else if (this.word.sight || this.word.chunkWord) this.audio.sfxCoin();
@@ -197,7 +263,7 @@ class EndlessBattleEngine {
   }
 
   _onTap(ph, idx, btn) {
-    if (this._state !== 'blend') return;
+    if (this._paused || this._state !== 'blend') return;
     if (this._usedIdx.has(idx)) return;
 
     if (this.daily) {
@@ -223,12 +289,12 @@ class EndlessBattleEngine {
       // Wrong!
       this._wrongCount++;
       btn.classList.add('ebe-tile-wrong');
-      setTimeout(() => btn.classList.remove('ebe-tile-wrong'), 400);
+      this._schedule(() => btn.classList.remove('ebe-tile-wrong'), 400);
       this.audio?.sfxWrongBlend();
       this._screenShake = 8;
       // Slide the overlay to indicate error
       this.overlay.classList.add('ebe-shake');
-      setTimeout(() => this.overlay.classList.remove('ebe-shake'), 320);
+      this._schedule(() => this.overlay.classList.remove('ebe-shake'), 320);
       if (this._wrongCount >= 3) {
         this._endMiss();
       }
@@ -270,6 +336,7 @@ class EndlessBattleEngine {
   _showResult(isPerfect, isMiss = false) {
     this._state = 'result';
     this._resultAge = 0;
+    if (!this.daily) this.overlay.classList.add('ebe-gate-result');
 
     const cx = this.W / 2;
     const cy = this.H / 2;
@@ -340,8 +407,8 @@ class EndlessBattleEngine {
       if (this.word.sight || this.word.chunkWord) this.audio.playWord(this.word.word);
       else {
         const blend = () => this.audio.playBlendSequence(PHONICS_DATA.soundsOf(this.word), this.word.word,
-          () => this._state === 'result');
-        if (this.daily) setTimeout(blend, 450);
+          () => this._state === 'result' && !this._paused);
+        if (this.daily) this._schedule(blend, 450);
         else blend();
       }
     }
@@ -352,7 +419,7 @@ class EndlessBattleEngine {
 
     // Schedule dismiss
     const dailyDelay = isMiss ? 2300 : 1700 + this._labels.length * 620;
-    setTimeout(() => this._dismiss(), this.daily ? dailyDelay : isPerfect ? 1800 : 1200);
+    this._schedule(() => this._dismiss(), this.daily ? dailyDelay : isPerfect ? 1800 : 1200);
   }
 
   // Leaving the game mid-battle: stop listening, and stop the timers that are
@@ -360,6 +427,7 @@ class EndlessBattleEngine {
   // a blend and resume a run that has gone).
   destroy() {
     this._destroyed = true;
+    this._scheduled = [];
     this._state = 'done';
     if (this._kbHandler) {
       document.removeEventListener('keydown', this._kbHandler);
@@ -368,21 +436,22 @@ class EndlessBattleEngine {
   }
 
   _dismiss() {
-    if (this._destroyed) return;
+    if (this._destroyed || this._state === 'done') return;
+    this._scheduled = [];
     this._state = 'done';
     if (this._kbHandler) {
       document.removeEventListener('keydown', this._kbHandler);
       this._kbHandler = null;
     }
     const timeUsed = this.timeLimit - Math.max(0, this._timeLeft); // play time, not wall time
-    this.overlay.classList.remove('active', 'daily-practice', 'endless-battle-overlay', 'ebe-shake');
+    this.overlay.classList.remove('active', 'daily-practice', 'endless-battle-overlay', 'ebe-shake', 'ebe-paused', 'ebe-gate-result');
     this.overlay.classList.add('hidden');
     this.overlay.innerHTML = '';
     if (this.onDone) this.onDone(this._result, timeUsed);
   }
 
   _onKeyDownEBE(e) {
-    if (this._state !== 'blend') return;
+    if (this._paused || this._state !== 'blend') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const key = e.key;
     if (key.length !== 1) return;
@@ -418,12 +487,15 @@ class EndlessBattleEngine {
         this._spawnTileParticles(btn, '#FFD700');
         this._hearTile(i);
       }
-      setTimeout(() => autoNext(i + 1), 250);
+      this._schedule(() => autoNext(i + 1), 250);
     };
     autoNext(0);
   }
 
   update(dt) {
+    if (this._paused || this._destroyed || this._state === 'done') return;
+    this._tickScheduled(dt);
+    if (this._state === 'done') return;
     this._age++;
     if (this._state === 'blend' && !this.untimed) {
       this._timeLeft -= dt;
@@ -453,6 +525,7 @@ class EndlessBattleEngine {
   }
 
   drawFX() {
+    if (this._paused || this._destroyed) return;
     // Draw canvas-layer visual effects (called from SlashGame loop)
     const ctx = this.ctx;
     const W = this.W, H = this.H;
