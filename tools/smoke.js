@@ -110,6 +110,21 @@ function check(name, ok, detail = '') {
     await phone.locator('#slashPauseBtn').tap();
     check('the demo does not cover the pause menu', !await demo.isVisible());
     await phone.locator('#slashPauseBtn').tap();
+    // Simulate the visibility event an incoming call or app switch sends.
+    await phone.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new window.Event('visibilitychange'));
+      delete document.hidden;
+    });
+    await phone.waitForFunction(() => _slashGameInstance.battle._paused && _slashGameInstance.battle._pauseResumeBtnRect);
+    check('auto-pause also hides Giri’s demo', !await demo.isVisible());
+    const resumeDemo = await phone.evaluate(() => {
+      const g = _slashGameInstance, r = g.battle._pauseResumeBtnRect, b = g.canvas.getBoundingClientRect();
+      return [b.left + (r.x + r.w / 2) * b.width / g.W, b.top + (r.y + r.h / 2) * b.height / g.H];
+    });
+    await phone.touchscreen.tap(...resumeDemo);
+    await phone.waitForFunction(() => !_slashGameInstance.battle._paused);
+    check('auto-paused demo resumes from its canvas button', await demo.isVisible());
     const snapDemo = async size => {
       if (!process.env.DEMO_SHOTS) return;
       fs.mkdirSync(process.env.DEMO_SHOTS, { recursive: true });
@@ -676,8 +691,9 @@ function check(name, ok, detail = '') {
     g.state = 'mode-select';
     g._startReview();
     if (g.state !== 'review') return { failed: 'did not enter review', due };
-    const words = g.review.stage.words.length;
-    const notAStage = g.review.stage.id === 0;
+    const engine = g.review;
+    const words = engine.stage.words.length;
+    const notAStage = engine.stage.id === 0;
 
     for (let i = 0; i < 900 && g.state === 'review'; i++) {
       const be = g.review;
@@ -694,6 +710,7 @@ function check(name, ok, detail = '') {
     return {
       due, words, notAStage,
       state: g.state,
+      disposed: engine._destroyed,
       summary: g._reviewSummary,
       after: L.stats(),
     };
@@ -704,6 +721,7 @@ function check(name, ok, detail = '') {
   check('a review clears no campaign progress', review.notAStage === true);
   check('a review ends when its word list does', review.state === 'review-done',
     review.summary ? `${review.summary.correct}/${review.summary.words} first try` : review.state);
+  check('a completed review releases its old combat input handlers', review.disposed === true);
   check('answering moves words up the ladder',
     review.after && review.after.doneToday >= review.words && review.after.due === 0,
     JSON.stringify(review.after));

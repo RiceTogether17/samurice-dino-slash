@@ -212,7 +212,7 @@
     // the coach's words go in a live region so a screen reader announces them.
     _buildOverlay() {
       if (!this.overlay) return;
-      this.overlay.classList.remove('hidden');
+      this.overlay.classList.remove('hidden', 'combat-paused');
       this.overlay.classList.add('active');
       this.overlay.innerHTML = `
         <div class="cb-strip">
@@ -2099,7 +2099,7 @@
       ctx.beginPath(); ctx.roundRect(px + 22, quitY, btnW, btnH - 6, 13); ctx.fill(); ctx.stroke();
       ctx.font = `800 ${Math.round(Math.min(15, pw * 0.055))}px ${root.UI.THEME.font}`;
       ctx.fillStyle = root.UI.THEME.muted;
-      ctx.fillText('Quit to map', cx, quitY + (btnH - 6) / 2);
+      ctx.fillText(this.stage.id === 0 ? 'Quit review' : 'Quit to map', cx, quitY + (btnH - 6) / 2);
       this._pauseQuitBtnRect = { x: px + 22, y: quitY, w: btnW, h: btnH - 6 };
       ctx.restore();
     }
@@ -2135,11 +2135,18 @@
 
     cancelPointer() { this._drag = null; this._trail = []; }
     _togglePause() {
+      if (this.done || this._destroyed) return;
       this.cancelPointer();
       this._paused = !this._paused;
+      // The canvas owns the pause menu. Hide the entire DOM input layer,
+      // including an active Giri demo, Listen menu, or guardian Jump button.
+      // Keep its nodes and the current round intact for Resume.
+      this.overlay?.classList.toggle('combat-paused', this._paused);
       if (this._demo) this.overlay.dataset.firstSoundDemo = this._paused ? 'paused' : '';
-      if (this._paused) this.audio?.speakCue?.('Paused. Resume, or quit to map.');
-      else this.audio?.stopSpeech?.();
+      if (this._paused) {
+        this.canvas.focus?.({ preventScroll: true });
+        this.audio?.speakCue?.(this.stage.id === 0 ? 'Paused. Resume, or quit review.' : 'Paused. Resume, or quit to map.');
+      } else this.audio?.stopSpeech?.();
     }
     _stopBlendTimer() { /* no timers to stop: pacing is frame-driven */ }
 
@@ -2153,6 +2160,7 @@
       this.audio?.stopSpeech?.();
       if (this.overlay) {
         delete this.overlay.dataset.firstSoundDemo;
+        this.overlay.classList.remove('combat-paused');
         this.overlay.innerHTML = '';
       }
     }

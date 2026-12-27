@@ -3598,3 +3598,8 @@ button.cb-demo-tile { cursor: pointer; touch-action: manipulation; }
   .endless-battle-overlay:not(.daily-practice) .ebe-timer-bar { height: 8px; }
   .ebe-pause-panel { padding: 7px 10px; }
 }
+
+
+/* A campaign/review pause is drawn on canvas. No phonics button or demo
+   may sit over its Resume / Quit targets, including after auto-pause. */
+.battle-overlay.combat-paused { display: none; }
