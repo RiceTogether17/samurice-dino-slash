@@ -913,9 +913,7 @@ class SlashGame {
         this.review._togglePause(); return;
       }
       if (rq && mx >= rq.x && mx <= rq.x+rq.w && my >= rq.y && my <= rq.y+rq.h) {
-        this.review._stopBlendTimer(); this.review._paused = false; this.review = null;
-        this._hidePauseBtn(); this.overlay.classList.add('hidden'); this.overlay.innerHTML = '';
-        this.audio.stopMusic(); this.state = 'mode-select'; return;
+        this._quitReview(); return;
       }
       return;
     }
@@ -1659,6 +1657,7 @@ class SlashGame {
     const rice = 10 + (this.review._correctBlends || 0) * 5;
     this.progress.addRiceGrains(rice);
     this._reviewSummary.rice = rice;
+    this.review.destroy();
     this.review = null;
     this._hidePauseBtn();
     this.overlay.classList.add('hidden');
@@ -1666,6 +1665,19 @@ class SlashGame {
     this.audio.stopMusic();
     this.state = 'review-done';
     this._reviewDoneAge = 0;
+  }
+
+  _quitReview() {
+    // Destroy the active engine before clearing the reference; otherwise
+    // its live canvas/key handlers can answer a hidden review round.
+    this.review?.destroy();
+    this.review = null;
+    this._hidePauseBtn();
+    this.overlay.classList.remove('active', 'combat-paused');
+    this.overlay.classList.add('hidden');
+    this.overlay.innerHTML = '';
+    this.audio.stopMusic();
+    this.state = 'mode-select';
   }
 
   /**
@@ -1867,14 +1879,13 @@ class SlashGame {
       this.runner._togglePause();
     }
     if (s === 'battle' && this.battle && !this.battle._paused) {
-      this.battle._paused = true;
-      this.battle._stopBlendTimer?.();
+      this.battle._togglePause();
     }
     if (s === 'endless-runner' && this.endlessRunner && !this.endlessRunner._paused) {
       this.endlessRunner._togglePause();
     }
     if (s === 'review' && this.review && !this.review._paused) {
-      this.review._paused = true;
+      this.review._togglePause();
     }
     if (s === 'endless-battle' && this.endlessBattle && !this.endlessBattle._paused) {
       this.endlessBattle._togglePause();
@@ -3906,7 +3917,7 @@ document.addEventListener('keydown', (e) => {
     _slashGameInstance.battle?._togglePause();
     return;
   }
-  if (e.key === 'Escape') {
+  if (e.key === 'Escape' && !e.repeat) {
     if (s === 'stage-select') {
       _slashGameInstance.state = 'world-map';
     } else if (s === 'menu' || s === 'world-map') {
@@ -3941,6 +3952,8 @@ document.addEventListener('keydown', (e) => {
       _slashGameInstance.audio.stopMusic();
       _slashGameInstance.battle = null;
       _slashGameInstance.state = 'world-map';
+    } else if (s === 'review' && _slashGameInstance.review?._paused) {
+      _slashGameInstance._quitReview();
     }
   }
 });
