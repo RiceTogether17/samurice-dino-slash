@@ -2809,24 +2809,42 @@ class RunnerEngine {
     document.addEventListener('keydown', this._kd);
     document.addEventListener('keyup',   this._ku);
 
-    // Mobile swipe-jump support (upward swipe anywhere on runner canvas).
-    this._touchStartY = null;
+    // Mobile swipe-jump: follow the finger that started on the playfield,
+    // not touches[0], which may be another finger holding the D-pad.
+    this._resetSwipe();
     this._swipeAbort = new AbortController();
     const sig = { signal: this._swipeAbort.signal };
     this.canvas.addEventListener('touchstart', (e) => {
-      if (!e.touches?.length) return;
-      this._touchStartY = e.touches[0].clientY;
+      if (this._paused || this._swipeTouchId != null) return;
+      const touch = e.changedTouches?.[0];
+      if (!touch) return;
+      this._swipeTouchId = touch.identifier;
+      this._touchStartY = touch.clientY;
     }, { passive: true, signal: this._swipeAbort.signal });
     this.canvas.addEventListener('touchmove', (e) => {
-      if (this._paused || this._touchStartY == null || !e.touches?.length) return;
-      const dy = e.touches[0].clientY - this._touchStartY;
-      if (dy < -45) {
+      if (this._paused || this._touchStartY == null) return;
+      const touch = Array.from(e.changedTouches || []).find(t => t.identifier === this._swipeTouchId);
+      if (!touch) return;
+      if (touch.clientY - this._touchStartY < -45) {
         this.player.jump(this.audio);
         this.audio?.sfxSwipeJump?.();
+        this._swipeJumped = true;
         this._touchStartY = null;
       }
     }, { passive: true, signal: this._swipeAbort.signal });
-    this.canvas.addEventListener('touchend', () => { this.player.releaseJump(); this._touchStartY = null; }, sig);
+    const finish = (e) => {
+      if (this._swipeTouchId == null || !Array.from(e.changedTouches || []).some(t => t.identifier === this._swipeTouchId)) return;
+      if (this._swipeJumped) this.player.releaseJump();
+      this._resetSwipe();
+    };
+    this.canvas.addEventListener('touchend', finish, sig);
+    this.canvas.addEventListener('touchcancel', finish, sig);
+  }
+
+  _resetSwipe() {
+    this._swipeTouchId = null;
+    this._touchStartY = null;
+    this._swipeJumped = false;
   }
 
   destroy() {
@@ -4430,7 +4448,7 @@ class RunnerEngine {
       this.keys.left  = false;
       this.keys.right = false;
       this.player.releaseJump();
-      this._touchStartY = null;
+      this._resetSwipe();
       this.canvas.parentElement?.querySelectorAll('.dpad-btn.held').forEach(b => b.classList.remove('held'));
     }
   }
