@@ -417,7 +417,7 @@ class SlashGame {
       if (this.runner) {
         this.runner.keys.left = this.runner.keys.right = false;
         this.runner.player.releaseJump();
-        this.runner._touchStartY = null;
+        this.runner._resetSwipe();
       }
       this.endlessRunner?.player.releaseJump?.();
       wrap.querySelectorAll('.dpad-btn.held').forEach(button => button.classList.remove('held'));
@@ -756,10 +756,10 @@ class SlashGame {
     };
     this._canvasTap = (e) => {
       if (this._campaignCard.open) return;
-      if (e.touches.length === 0) return;
+      if (!e.changedTouches?.length) return;
       this._lastTouchAt = performance.now();
       if (this._swallowClick) { this._swallowClick = false; return; }
-      const p = Input.canvasPoint(this.canvas, this.W, this.H, e.touches[0]);
+      const p = Input.canvasPoint(this.canvas, this.W, this.H, e.changedTouches[0]);
       // A tap on the pause panel is not a jump, even when it resumes the run.
       if (this.state === 'endless-runner' && this.endlessRunner?._paused) e.stopImmediatePropagation();
       if (p) this._handleCanvasClick(p.x, p.y);
