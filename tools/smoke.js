@@ -963,6 +963,77 @@ function check(name, ok, detail = '') {
     await guided.close();
   }
 
+  // The shop used to buy on touchstart, before a swipe could scroll.
+  // Use actual Chromium touch events over an affordable item at both
+  // phone sizes, then prove a deliberate tap still buys exactly once.
+  for (const [width, height] of [[844, 390], [390, 844]]) {
+    const phone = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    phone.on('pageerror', e => pageErrors.push(String(e)));
+    await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+    await phone.locator('#mc-modes-link').tap();
+    await phone.waitForFunction(() => _slashGameInstance?.state === 'mode-select'
+      && _slashGameInstance._modeSelectRects?.length);
+    const point = async r => phone.evaluate(r => {
+      const g = _slashGameInstance, b = g.canvas.getBoundingClientRect();
+      return { x: b.left + (r.x + r.w / 2) * b.width / g.W,
+        y: b.top + (r.y + r.h / 2) * b.height / g.H };
+    }, r);
+    const tap = async r => {
+      const p = await point(r);
+      await phone.touchscreen.tap(p.x, p.y);
+    };
+    const shop = await phone.evaluate(() => {
+      const g = _slashGameInstance;
+      g.progress.addRiceGrains(2000);
+      return g._modeSelectRects.find(r => r.action === 'shop');
+    });
+    await tap(shop);
+    await phone.waitForFunction(() => _slashGameInstance.state === 'shop'
+      && _slashGameInstance._shopListBand);
+    const read = () => phone.evaluate(() => {
+      const g = _slashGameInstance;
+      return { rice: g.progress.getRiceGrains(),
+        owned: g.progress.ownsItem('sword-golden'), scroll: g._shopScroll, state: g.state };
+    });
+    const buy = () => phone.evaluate(() => {
+      const r = _slashGameInstance._shopItemRects.find(r => r.item.id === 'sword-golden');
+      return { x: r.bx, y: r.by, w: r.bw, h: r.bh };
+    });
+    const cdp = await phone.context().newCDPSession(phone);
+    const at = await point(await buy());
+    const before = await read();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...at, id: 1 }] });
+    const down = await read();
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - i * 12, id: 1 }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await phone.waitForTimeout(100);
+    const after = await read();
+    check(`shop swipe never spends rice at ${width}×${height}`,
+      !down.owned && !after.owned && down.rice === before.rice
+      && after.rice === before.rice && after.state === 'shop'
+      && (width < height || after.scroll > 0));
+    // Blank space above the cards has no invisible purchase or Back target.
+    await tap({ x: 8, y: 87, w: 5, h: 5 });
+    check(`a blank shop tap stays in the shop at ${width}×${height}`,
+      (await read()).state === 'shop');
+    await tap(await buy());
+    await phone.waitForFunction(() => _slashGameInstance.progress.ownsItem('sword-golden'));
+    await phone.waitForTimeout(350);
+    check(`a deliberate shop tap spends exactly 300 rice at ${width}×${height}`,
+      (await read()).rice === before.rice - 300);
+    if (process.env.SHOP_SHOTS) {
+      fs.mkdirSync(process.env.SHOP_SHOTS, { recursive: true });
+      await phone.screenshot({ path: path.join(process.env.SHOP_SHOTS, `shop-${width}x${height}.png`) });
+    }
+    await tap(await phone.evaluate(() => _slashGameInstance._shopBackRect));
+    check(`the explicit Back button works at ${width}×${height}`, (await read()).state === 'mode-select');
+    await phone.close();
+  }
+
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
   check('no failed requests', badRequests.length === 0, badRequests.slice(0, 3).join(' | '));
 
