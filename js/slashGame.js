@@ -758,7 +758,9 @@ class SlashGame {
       if (this._campaignCard.open) return;
       if (!e.changedTouches?.length) return;
       this._lastTouchAt = performance.now();
-      if (this._swallowClick) { this._swallowClick = false; return; }
+      // Scrolling menus defer activation until a stationary finger lifts.
+      // A touch beginning over a Buy button may turn into a scroll.
+      if (SCROLLABLE[this.state]) { this._menuTouchStart(e); return; }
       const p = Input.canvasPoint(this.canvas, this.W, this.H, e.changedTouches[0]);
       // A tap on the pause panel is not a jump, even when it resumes the run.
       if (this.state === 'endless-runner' && this.endlessRunner?._paused) e.stopImmediatePropagation();
@@ -771,7 +773,10 @@ class SlashGame {
 
     // ── Page Visibility auto-pause ──────────────────────────
     this._visibilityHandler = () => {
-      if (document.hidden) this._autoPauseOnHidden();
+      if (document.hidden) {
+        this._menuUp?.();
+        this._autoPauseOnHidden();
+      }
     };
     document.addEventListener('visibilitychange', this._visibilityHandler);
   }
@@ -798,8 +803,9 @@ class SlashGame {
     };
     this.canvas.addEventListener('wheel', this._menuWheel, { passive: false });
 
-    let dragging = false, lastY = 0, moved = 0;
+    let dragging = false, lastY = 0, moved = 0, touch = null;
     const start = (y) => {
+      this._swallowClick = false;
       if (!prop()) return;
       dragging = true; lastY = y; moved = 0;
     };
@@ -810,27 +816,55 @@ class SlashGame {
       lastY = y;
       moved += Math.abs(dy);
       this._scrollBy(k, dy);
-      // Past a few pixels this is a scroll, not a tap, and the click that
-      // ends it must not also press whatever is under the finger.
       if (moved > 6) this._swallowClick = true;
     };
-    const end = () => { dragging = false; };
-
+    const end = () => { dragging = false; touch = null; };
     this._menuDown = (e) => start(e.clientY);
     this._menuMove = (e) => move(e.clientY);
     this._menuUp = end;
-    this._menuTouchStart = (e) => { if (e.touches[0]) start(e.touches[0].clientY); };
+
+    // _canvasTap calls this only when the touch began on a scrollable
+    // screen, so a finger entering the shop from the mode picker cannot
+    // also buy the item under that same finger.
+    this._menuTouchStart = (e) => {
+      if (touch) { touch.moved = true; return; }
+      const t = e.changedTouches?.[0];
+      if (!t || !prop()) return;
+      this._swallowClick = false;
+      touch = { id: t.identifier, state: this.state, x: t.clientX,
+        y: t.clientY, lastY: t.clientY, moved: false };
+    };
     this._menuTouchMove = (e) => {
-      if (!e.touches[0] || !prop()) return;
+      if (!touch || touch.state !== this.state || !prop()) return;
+      const t = Array.from(e.changedTouches || []).find(t => t.identifier === touch.id);
+      if (!t) return;
       e.preventDefault();
-      move(e.touches[0].clientY);
+      if (!touch.moved && Math.hypot(t.clientX - touch.x, t.clientY - touch.y) <= 6) return;
+      touch.moved = true;
+      this._scrollBy(prop(), touch.lastY - t.clientY);
+      touch.lastY = t.clientY;
+    };
+    this._menuTouchEnd = (e) => {
+      // A resize or hidden-page event can cancel the gesture before release.
+      // Still suppress the browser's synthetic click on that release.
+      if (prop()) this._lastTouchAt = performance.now();
+      if (!touch) return;
+      const t = Array.from(e.changedTouches || []).find(t => t.identifier === touch.id);
+      if (!t) return;
+      const gesture = touch;
+      touch = null;
+      this._lastTouchAt = performance.now();
+      if (e.type === 'touchcancel' || gesture.moved || gesture.state !== this.state
+        || this._campaignCard.open
+        || Math.hypot(t.clientX - gesture.x, t.clientY - gesture.y) > 6) return;
+      const p = Input.canvasPoint(this.canvas, this.W, this.H, t);
+      if (p) this._handleCanvasClick(p.x, p.y);
     };
     this.canvas.addEventListener('mousedown', this._menuDown);
     window.addEventListener('mousemove', this._menuMove);
     window.addEventListener('mouseup', this._menuUp);
-    this.canvas.addEventListener('touchstart', this._menuTouchStart, { passive: true });
     this.canvas.addEventListener('touchmove', this._menuTouchMove, { passive: false });
-    this.canvas.addEventListener('touchend', this._menuTouchEnd = end, { passive: true });
+    this.canvas.addEventListener('touchend', this._menuTouchEnd, { passive: true });
     this.canvas.addEventListener('touchcancel', this._menuTouchEnd);
   }
 
@@ -1860,7 +1894,6 @@ class SlashGame {
     this.canvas.removeEventListener('mousedown', this._menuDown);
     window.removeEventListener('mousemove', this._menuMove);
     window.removeEventListener('mouseup', this._menuUp);
-    this.canvas.removeEventListener('touchstart', this._menuTouchStart);
     this.canvas.removeEventListener('touchmove', this._menuTouchMove);
     this.canvas.removeEventListener('touchend', this._menuTouchEnd);
     this.canvas.removeEventListener('touchcancel', this._menuTouchEnd);
@@ -3394,7 +3427,9 @@ class SlashGame {
       this._shopItemRects.push({ x:ix, y:iy, w:itemW, h:itemH, item, bx, by, bw, bh });
     });
     });
-    UI.ghost(ctx, 'Back', W / 2, H - 34);
+    this._drawBigBack(ctx, W, H);
+    this._shopBackRect = { x: W / 2 - 80, y: H - 52, w: 160, h: 44 };
+    this._shopListBand = { top: startY, bottom: shopBottom };
   }
   _clickShop(mx, my) {
     // Tab clicks
@@ -3404,8 +3439,9 @@ class SlashGame {
       }
     }
     // Item button clicks
+    const band = this._shopListBand;
     for (const r of (this._shopItemRects || [])) {
-      if (mx >= r.bx && mx <= r.bx+r.bw && my >= r.by && my <= r.by+r.bh) {
+      if (band && my >= band.top && my <= band.bottom && mx >= r.bx && mx <= r.bx+r.bw && my >= r.by && my <= r.by+r.bh) {
         const item = r.item;
         const owned = this.progress.ownsItem(item.id);
         const equipped = this.progress.getEquipped();
@@ -3437,9 +3473,13 @@ class SlashGame {
         return;
       }
     }
-    // Back
-    const prevState = this._preShopState || 'mode-select';
-    this.state = prevState;
+    // Only the visible Back button leaves the shop. Empty space and
+    // clipped item controls are deliberately inert.
+    const back = this._shopBackRect;
+    if (back && mx >= back.x && mx <= back.x + back.w && my >= back.y && my <= back.y + back.h) {
+      this.state = this._preShopState || 'mode-select';
+      this._preShopState = null;
+    }
   }
   // ── DAILY CHALLENGE ───────────────────────────────────────────
   _startDaily() {
