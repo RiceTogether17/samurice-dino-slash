@@ -258,7 +258,12 @@ function check(name, ok, detail = '') {
   await phone.locator('#slashFsBtn').tap();
   await phone.waitForFunction(() => document.fullscreenElement === document.documentElement);
   const holdRight = async () => {
-    const b = await phone.locator('#dpadRight').boundingBox();
+    // Resume restores controls on the next rendered frame. Wait for the real
+    // touch target before measuring it; the engine's pause flag changes first.
+    const right = phone.locator('#dpadRight');
+    await right.waitFor({ state: 'visible' });
+    const b = await right.boundingBox();
+    if (!b) throw new Error('The right D-pad did not have a visible hit target');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
     await phone.waitForFunction(() => _slashGameInstance.runner.keys.right);
   };
