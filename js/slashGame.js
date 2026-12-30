@@ -370,7 +370,7 @@ class SlashGame {
     this._transFrames = 0;
     this._transMsg = '';
     this._stateEntryFade = 1.0;  // start with fade-in from title
-    this._stageStartedAt = 0;
+    this._stagePlaySteps = 0;
     this._runnerDamageTaken = 0;
     this._battleResults = null;
     this._tutorial = null; // first-play interactive runner tutorial
@@ -762,8 +762,10 @@ class SlashGame {
       // A touch beginning over a Buy button may turn into a scroll.
       if (SCROLLABLE[this.state]) { this._menuTouchStart(e); return; }
       const p = Input.canvasPoint(this.canvas, this.W, this.H, e.changedTouches[0]);
-      // A tap on the pause panel is not a jump, even when it resumes the run.
-      if (this.state === 'endless-runner' && this.endlessRunner?._paused) e.stopImmediatePropagation();
+      // A gesture that begins on Resume belongs to the pause panel,
+      // even if the finger moves after the runner has resumed.
+      if ((this.state === 'runner' && this.runner?._paused)
+        || (this.state === 'endless-runner' && this.endlessRunner?._paused)) e.stopImmediatePropagation();
       if (p) this._handleCanvasClick(p.x, p.y);
     };
     this.canvas.addEventListener('click', this._canvasClick);
@@ -1183,11 +1185,11 @@ class SlashGame {
   _beginCampaignRun({ guided = false } = {}) {
     this._campaignCard.close();
     this.canvas.focus({ preventScroll: true });
-    this._stageStartedAt = Date.now();
+    this._stagePlaySteps = 0;
     // The full tutorial is still available when a child asks for help.
     if (this.stageId === 1 && guided) {
       this._startOnboarding(() => {
-        this._stageStartedAt = Date.now();
+        this._stagePlaySteps = 0;
         this._startRunner();
         this._maybeStartTutorial();
       });
@@ -1826,8 +1828,9 @@ class SlashGame {
       if (blade) this._queueAchievementPopup({ emoji:blade.emoji, name:blade.name, desc:'Equip in the shop' });
     }
 
-    const clearSec = !this._stageRetried && this._stageStartedAt
-      ? (Date.now() - this._stageStartedAt - (this.battle?.firstSoundDemoMs || 0) - (this.battle?.practiceMs || 0)) / 1000 : null;
+    // Record only active simulation time. Neither a phone interruption nor
+    // an unscored Giri practice may cost a speed-clear badge.
+    const clearSec = this._campaignClearSeconds();
     const runnerTookHit = this._runnerDamageTaken > 0;
     const battleTookHit = this.battle ? this.battle.rikuHp < this.battle.rikuMaxHp : false;
     const masteryResult = {
@@ -1949,6 +1952,21 @@ class SlashGame {
     const clocks = this._clocks || (this._clocks = {});
     const clock = clocks[mode] || (clocks[mode] = new FixedStep());
     return clock.advance(this._frameDtSec || 1 / 60, fn);
+  }
+
+  // The replay clock counts exactly the same steps as playable physics.
+  // It is independent of wall-clock pauses, refresh rate and practice time.
+  _simulateCampaign(mode, engine) {
+    this._simulate(mode, step => {
+      if (engine.done || engine._paused) return;
+      if (mode !== 'battle' || (!engine._demo && engine.state !== 'first-sound-demo')) {
+        this._stagePlaySteps++;
+      }
+      engine.update(step);
+    });
+  }
+  _campaignClearSeconds() {
+    return !this._stageRetried && this._stagePlaySteps > 0 ? this._stagePlaySteps / 60 : null;
   }
 
   // ── MAIN LOOP ─────────────────────────────────────────────────
@@ -2402,11 +2420,12 @@ class SlashGame {
     if (!this.runner) return;
     const _dt = this._frameDtSec || (1 / 60);
 
-    if (this.runner._paused) { this.runner.draw(); return; }
+    if (this.runner._paused) { this._hideDpad(); this.runner.draw(); return; }
+    this._showDpad();
 
     // Fixed-step physics (see js/core/fixedStep.js): motion is tuned in
     // per-frame units, so it must advance in whole 1/60s steps.
-    this._simulate('runner', step => this.runner.update(step));
+    this._simulateCampaign('runner', this.runner);
     this.runner.draw();
     this._updateTutorial(_dt);
     this._drawTutorialOverlay(this.ctx);
@@ -2575,7 +2594,7 @@ class SlashGame {
     if (!this.battle) return;
     // Combat is real-time: sounds close on the player at a rate that must
     // not depend on how many frames the device managed to draw.
-    this._simulate('battle', step => this.battle.update(step));
+    this._simulateCampaign('battle', this.battle);
     this.battle.draw();
     if (this.audio && this.battle?.bossMaxHp) {
       const intensity = 1 - (this.battle.bossHp / this.battle.bossMaxHp);
@@ -3092,6 +3111,8 @@ class SlashGame {
   _updateEndlessRunner() {
     const runner = this.endlessRunner;
     if (!runner) { this.state = 'mode-select'; return; }
+    if (runner._paused) { this._hideDpad(); runner.draw(); return; }
+    this._showDpad();
     // Same clock as the campaign: the endless run's jumps are per-frame
     // physics, and its scroll used a dt scale; one fixed step keeps the two
     // in agreement at any refresh rate.

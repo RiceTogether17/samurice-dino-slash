@@ -258,7 +258,12 @@ function check(name, ok, detail = '') {
   await phone.locator('#slashFsBtn').tap();
   await phone.waitForFunction(() => document.fullscreenElement === document.documentElement);
   const holdRight = async () => {
-    const b = await phone.locator('#dpadRight').boundingBox();
+    // Resume restores controls on the next rendered frame. Wait for the real
+    // touch target before measuring it; the engine's pause flag changes first.
+    const right = phone.locator('#dpadRight');
+    await right.waitFor({ state: 'visible' });
+    const b = await right.boundingBox();
+    if (!b) throw new Error('The right D-pad did not have a visible hit target');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
     await phone.waitForFunction(() => _slashGameInstance.runner.keys.right);
   };
@@ -961,6 +966,57 @@ function check(name, ok, detail = '') {
       actual.join(',') === expected.join(','), actual.join(', '));
     await guided.getByRole('heading', { name: id === 30 ? 'Journey complete!' : 'World complete!' }).waitFor();
     await guided.close();
+  }
+
+  // A Resume gesture is not a playfield gesture. Reproduce the drag on
+  // both phone orientations while Giri's real Stage 1 clue is available.
+  for (const [width, height] of [[844, 390], [390, 844]]) {
+    const phone = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    phone.on('pageerror', e => pageErrors.push(String(e)));
+    await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+    await phone.locator('#launchSlashBtn').tap();
+    await phone.waitForFunction(() => _slashGameInstance?.state === 'runner' && _slashGameInstance.runner._age > 2);
+    await phone.evaluate(() => {
+      const r = _slashGameInstance.runner, f = r.soundFork;
+      r.player.worldX = f.x0 - r.player.w / 2 + 10 * r.player.k;
+      r.player.y = r.groundY - r.player.h;
+      r.player.vx = 0;
+    });
+    const hear = phone.locator('#hearRunnerGate'), controls = phone.locator('#runnerControls');
+    await hear.waitFor({ state: 'visible' });
+    await phone.locator('#slashPauseBtn').tap();
+    await phone.waitForFunction(() => _slashGameInstance.runner._paused && _slashGameInstance.runner._pauseResumeBtnRect);
+    const steps = await phone.evaluate(() => _slashGameInstance._stagePlaySteps);
+    await phone.waitForTimeout(300);
+    check(`pause hides clue and D-pad at ${width}×${height}`,
+      !await hear.isVisible() && !await controls.isVisible());
+    check(`pause does not consume replay time at ${width}×${height}`,
+      await phone.evaluate(n => _slashGameInstance._stagePlaySteps === n, steps));
+    const cdp = await phone.context().newCDPSession(phone);
+    const resume = await phone.evaluate(() => {
+      const g = _slashGameInstance, r = g.runner._pauseResumeBtnRect, b = g.canvas.getBoundingClientRect();
+      return { x: b.left + (r.x + r.w / 2) * b.width / g.W, y: b.top + (r.y + r.h / 2) * b.height / g.H };
+    });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...resume, id: 1 }] });
+    await phone.waitForFunction(() => !_slashGameInstance.runner._paused);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: resume.x, y: resume.y - 75, id: 1 }] });
+    check(`dragging during Resume does not jump at ${width}×${height}`, await phone.evaluate(() => {
+      const r = _slashGameInstance.runner;
+      return !r._swipeJumped && !r.player._holdingJump;
+    }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await hear.waitFor({ state: 'visible' });
+    check(`clue and movement controls return on Resume at ${width}×${height}`, await controls.isVisible());
+    if (process.env.PAUSE_SHOTS) {
+      fs.mkdirSync(process.env.PAUSE_SHOTS, { recursive: true });
+      await phone.screenshot({ path: path.join(process.env.PAUSE_SHOTS, `resumed-${width}x${height}.png`) });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...resume, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: resume.x, y: resume.y - 75, id: 2 }] });
+    check(`fresh playfield swipe still jumps at ${width}×${height}`,
+      await phone.evaluate(() => _slashGameInstance.runner._swipeJumped));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await phone.close();
   }
 
   // The shop used to buy on touchstart, before a swipe could scroll.
