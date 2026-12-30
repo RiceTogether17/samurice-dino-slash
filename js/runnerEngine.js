@@ -4449,7 +4449,7 @@ class RunnerEngine {
       this.keys.right = false;
       this.player.releaseJump();
       this._resetSwipe();
-      this.canvas.parentElement?.querySelectorAll('.dpad-btn.held').forEach(b => b.classList.remove('held'));
+      this.canvas?.parentElement?.querySelectorAll('.dpad-btn.held').forEach(b => b.classList.remove('held'));
     }
   }
 
@@ -5412,7 +5412,11 @@ class EndlessRunnerEngine {
     this._paused = !this._paused;
     if (this._paused) this.audio?.speakCue?.('Paused. Resume, or quit to map.');
     else this.audio?.stopSpeech?.();
-    if (this._paused) this.player.releaseJump?.();
+    if (this._paused) {
+      this.player.releaseJump?.();
+      this._touchStartY = null;
+      this.canvas?.parentElement?.querySelectorAll('.dpad-btn.held').forEach(b => b.classList.remove('held'));
+    }
   }
 
   update(dt = 1 / 60) {
