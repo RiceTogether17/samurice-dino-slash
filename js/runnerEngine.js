@@ -2853,6 +2853,8 @@ class RunnerEngine {
     if (this._dpadAbort) { this._dpadAbort.abort(); this._dpadAbort = null; }
     if (this._swipeAbort) { this._swipeAbort.abort(); this._swipeAbort = null; }
     this._gateAudioSeq++;
+    this._destroyed = true;
+    this.audio?.stopLearningAudio?.();
   }
 
   // ── Update ───────────────────────────────────────────────────
@@ -3699,7 +3701,7 @@ class RunnerEngine {
       this.player.shieldActive = true;
       this.audio?.sfxBoost?.();
       if (this.audio?.playAfterPickups && !word.chunkWord && !word.sight) {
-        this.audio.playAfterPickups(word.word, () => !this.done && !this._paused);
+        this.audio.playAfterPickups(word.word, () => !this.done && !this._paused && !this._destroyed);
       } else this.audio?.playWord?.(word.word);
       // Big particle burst
       for (let i = 0; i < 6; i++) {
@@ -4441,8 +4443,11 @@ class RunnerEngine {
   // ── Pause ─────────────────────────────────────────────────────
   _togglePause() {
     this._paused = !this._paused;
-    if (this._paused) this.audio?.speakCue?.('Paused. Resume, or quit to map.');
-    else this.audio?.stopSpeech?.();
+    if (this._paused) {
+      this._gateAudioSeq++;
+      this.audio?.stopLearningAudio?.();
+      this.audio?.speakCue?.('Paused. Resume, or quit to map.');
+    } else this.audio?.stopSpeech?.();
     if (this._paused) {
       // Clear held keys so player doesn't resume moving when unpaused
       this.keys.left  = false;
@@ -6265,6 +6270,7 @@ Object.assign(RunnerEngine.prototype, {
     f.cueHighlight = kind;
     f.cueHighlightUntil = this._age + 72;
     if (!this.audio) return;
+    this.audio.stopSpeech?.();
     const seq = ++this._gateAudioSeq;
     if (kind === 'choice') {
       if (f.cueMode !== 'blend') this.audio.playWord?.(f.cueWord);
@@ -6276,9 +6282,10 @@ Object.assign(RunnerEngine.prototype, {
       }
       return;
     }
+    const version = this.audio.cueVersion;
     this.audio.playWord?.(f.modelWord);
     setTimeout(() => {
-      if (this._gateAudioSeq !== seq || this.done || this._paused) return;
+      if (version !== this.audio.cueVersion || this._gateAudioSeq !== seq || this.done || this._paused) return;
       if (f.modelPair) this.audio.playWord?.(f.modelPair);
       else this.audio.playPhoneme?.(f.modelSound);
     }, 460);
@@ -6495,6 +6502,7 @@ Object.assign(RunnerEngine.prototype, {
   _gateSpeak() {
     const gate = this.soundGate;
     if (!gate || !this.audio || this._paused) return;
+    this.audio.stopSpeech?.();
     const seq = ++this._gateAudioSeq;
     if (gate.sounds.length) {
       this.audio.playBlendSequence?.(gate.sounds, null,

@@ -1183,6 +1183,7 @@ class SlashGame {
   }
 
   _beginCampaignRun({ guided = false } = {}) {
+    this.audio?.stopSpeech?.();
     this._campaignCard.close();
     this.canvas.focus({ preventScroll: true });
     this._stagePlaySteps = 0;
@@ -1199,6 +1200,7 @@ class SlashGame {
   }
 
   _leaveCampaignCard() {
+    this.audio?.stopSpeech?.();
     this._campaignCard.close();
     this._bossCheckpoint = null;
     this.state = 'world-map';
@@ -1306,11 +1308,14 @@ class SlashGame {
       model.append(caption);
       let playId = 0;
       button('Hear example', () => {
+        this.audio.stopSpeech?.();
         const id = ++playId;
-        const current = () => card.open && this.state === 'stage-brief'
+        const version = this.audio.cueVersion;
+        const sameCard = () => card.open && this.state === 'stage-brief'
           && this.stageId === stage.id && id === playId && model.contains(caption);
+        const current = () => sameCard() && version === this.audio.cueVersion;
         if (task === 'blend') this.audio.playBlendSequence(sounds, demo.word, current);
-        else if (chunks) this.audio.playChunkExample(demo, current);
+        else if (chunks) this.audio.playChunkExample(demo, sameCard);
         else if (task === 'rhyme') this.audio.speak(line);
         else if (task === 'sight-word') this.audio.playWord(demo.word);
         else {
@@ -1319,8 +1324,8 @@ class SlashGame {
             if (!current()) return;
             if (task === 'segment-it') this.audio.playBlendSequence(sounds, null, current);
             else if (task === 'vowel-pattern') {
-              this.audio.playPhoneme(demo.vowelPattern.sound);
-            } else this.audio.playPhoneme(sounds[pos]);
+              this.audio.playPhoneme(demo.vowelPattern.sound, current);
+            } else this.audio.playPhoneme(sounds[pos], current);
           }, 640);
         }
       }, false, model);
@@ -2479,6 +2484,7 @@ class SlashGame {
       this._captureBossCheckpoint();
       const { coins } = this._bossCheckpoint;
       const count = `You found ${coins.length} ${coins.length === 1 ? 'sound' : 'sounds'}.`;
+      this.runner.destroy(); this.runner = null;
       this.audio?.speakCue?.(`Time’s up! ${count}`);
       this._startTransition(
         `⏱ Time’s up!\n${count}`,

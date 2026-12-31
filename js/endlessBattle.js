@@ -426,6 +426,7 @@ class EndlessBattleEngine {
   // still due from finishing a battle nobody is playing (they would record
   // a blend and resume a run that has gone).
   destroy() {
+    this.audio?.stopSpeech?.();
     this._destroyed = true;
     this._scheduled = [];
     this._state = 'done';

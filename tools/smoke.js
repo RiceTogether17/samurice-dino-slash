@@ -1016,6 +1016,56 @@ function check(name, ok, detail = '') {
     check(`fresh playfield swipe still jumps at ${width}×${height}`,
       await phone.evaluate(() => _slashGameInstance.runner._swipeJumped));
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // Enter the late blend trail. Hold a genuine recorded /c/ decode until
+    // after pause/resume, then verify it cannot leak into the resumed run.
+    await phone.evaluate(async () => {
+      const g = _slashGameInstance;
+      g.stageId = 29;
+      g._previewStage = true;
+      g._startRunner();
+      const r = g.runner, f = r.soundFork, a = g.audio;
+      f.clueHeard = true;
+      r.player.worldX = f.x0 - r.player.w / 2 - 40 * r.player.k;
+      r.player.y = r.groundY - r.player.h;
+      const pre = a._preloadPhoneme.bind(a), realPlay = a._playBuffer.bind(a);
+      const buffer = await pre('c');
+      if (!buffer) throw new Error('Missing recorded /c/ clip');
+      delete a.buffers.ph_c;
+      const pending = new Promise(resolve => { window.releaseClue = () => {
+        a.buffers.ph_c = buffer;
+        a._preloadPhoneme = pre;
+        resolve(buffer);
+      }; });
+      window.cluePlays = [];
+      window.clueWaits = 0;
+      a._preloadPhoneme = key => {
+        if (key === 'c') { window.clueWaits++; return pending; }
+        return pre(key);
+      };
+      a._playBuffer = (...args) => {
+        const played = realPlay(...args);
+        if (played && args[0].startsWith('ph_')) window.cluePlays.push(args[0]);
+        return played;
+      };
+    });
+    await hear.waitFor({ state: 'visible' });
+    await hear.tap();
+    await phone.waitForFunction(() => window.clueWaits > 0);
+    await phone.locator('#slashPauseBtn').tap();
+    await phone.waitForFunction(() => _slashGameInstance.runner._paused);
+    await phone.locator('#slashPauseBtn').tap();
+    await phone.waitForFunction(() => !_slashGameInstance.runner._paused);
+    await phone.evaluate(() => window.releaseClue());
+    await phone.waitForTimeout(500);
+    check(`cold old blend stays silent after Resume at ${width}×${height}`,
+      await phone.evaluate(() => window.cluePlays.length === 0));
+    await hear.tap();
+    await phone.waitForFunction(() => window.cluePlays.includes('ph_sh'), { timeout: 10000 });
+    check(`fresh clue plays the four recorded sounds at ${width}×${height}`,
+      await phone.evaluate(() => window.cluePlays.join(',') === 'ph_c,ph_r,ph_a,ph_sh'));
+    if (process.env.PAUSE_SHOTS) {
+      await phone.screenshot({ path: path.join(process.env.PAUSE_SHOTS, `blend-clue-${width}x${height}.png`) });
+    }
     await phone.close();
   }
 
