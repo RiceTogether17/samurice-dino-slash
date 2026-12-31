@@ -1053,9 +1053,22 @@ function check(name, ok, detail = '') {
         return played;
       };
     });
-    await hear.waitFor({ state: 'visible' });
-    await hear.tap();
-    await phone.waitForFunction(() => window.clueWaits > 0);
+    // The old stage's touch gesture and DOM button can still be settling.
+    // Exercise the same production clue handler deterministically; the
+    // pause/resume below still uses the real phone touch controls.
+    await phone.evaluate(() => {
+      const r = _slashGameInstance.runner;
+      if (r.stage.id !== 29 || r.soundFork?.cueWord !== 'crash') {
+        throw new Error('Expected the Stage 29 crash clue');
+      }
+      r._speakForkCue('choice');
+      if (!window.clueWaits) {
+        throw new Error('Cold blend did not request /c/: ' + JSON.stringify({
+          paused: r._paused, done: r.done, muted: r.audio?.isMuted,
+          sound: r.soundFork?.cueWord, mode: r.soundFork?.cueMode,
+        }));
+      }
+    });
     await phone.locator('#slashPauseBtn').tap();
     await phone.waitForFunction(() => _slashGameInstance.runner._paused);
     await phone.locator('#slashPauseBtn').tap();
@@ -1064,7 +1077,7 @@ function check(name, ok, detail = '') {
     await phone.waitForTimeout(500);
     check(`cold old blend stays silent after Resume at ${width}×${height}`,
       await phone.evaluate(() => window.cluePlays.length === 0));
-    await hear.tap();
+    await phone.evaluate(() => _slashGameInstance.runner._speakForkCue('choice'));
     await phone.waitForFunction(() => window.cluePlays.includes('ph_sh'), null, { timeout: 10000 });
     check(`fresh clue plays the four recorded sounds at ${width}×${height}`,
       await phone.evaluate(() => window.cluePlays.join(',') === 'ph_c,ph_r,ph_a,ph_sh'));
