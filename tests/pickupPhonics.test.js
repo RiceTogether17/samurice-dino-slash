@@ -176,3 +176,101 @@ test('recorded syllables and the complete word play sequentially, including repe
   assert.deepEqual(played.map(([key]) => key), keys);
   assert.ok(played.every(([, at], i) => !i || at - played[i - 1][1] > .44));
 });
+
+test('stale decoded phoneme does not play after a prompt has been cancelled', async () => {
+  const a = Object.assign(Object.create(AudioManager.prototype), {
+    ctx: { currentTime: 1 }, buffers: {}, played: [],
+    _preload(key) { return new Promise(resolve => {
+      this.finish = () => { this.buffers[key] = { duration: .2 }; resolve(); };
+    }); },
+    _playBuffer(key) {
+      if (!this.buffers[key]) return false;
+      this.played.push(key); return true;
+    },
+  });
+  const old = a.playPhoneme('sh');
+  a.stopSpeech();
+  a.finish();
+  await old;
+  assert.deepEqual(a.played, []);
+  await a.playPhoneme('sh');
+  assert.deepEqual(a.played, ['ph_sh']);
+});
+
+test('replaying a blend cancels its delayed phonemes even when the prompt is still visible', async () => {
+  const a = Object.assign(Object.create(AudioManager.prototype), {
+    ctx: { currentTime: 1 }, buffers: {}, heard: [],
+    _preload(key) { return new Promise(resolve => {
+      this.finish = () => { this.buffers[key] = { duration: .1 }; resolve(); };
+    }); },
+    _playBuffer(key) {
+      if (!this.buffers[key]) return false;
+      this.heard.push(key); return true;
+    },
+    playWord(word) { this.heard.push(word); },
+  });
+  const stale = a.playBlendSequence(['c','r','a','sh'], 'crash');
+  a.stopSpeech();
+  a.finish();
+  await stale;
+  assert.deepEqual(a.heard, []);
+});
+
+test('cancelling learning audio drops old pickups and their final word without delaying new ones', async () => {
+  const a = Object.assign(Object.create(AudioManager.prototype), {
+    ctx: { currentTime: 1 }, buffers: {}, heard: [],
+    _preload(key) { return new Promise(resolve => {
+      this.finish = () => { this.buffers[key] = { duration: .1 }; resolve(); };
+    }); },
+    _playBuffer(key, volume, at, lane) {
+      if (!this.buffers[key]) return false;
+      this.heard.push([key, lane]); return true;
+    },
+    playWord(word) { this.heard.push(word); },
+  });
+  const stale = a.playPickupPhoneme('sh');
+  const finishOld = a.finish;
+  const done = a.playAfterPickups('fish', () => true);
+  a.stopLearningAudio();
+  const fresh = a.playPickupPhoneme('t');
+  a.finish();
+  await fresh;
+  finishOld();
+  await Promise.all([stale, done]);
+  assert.deepEqual(a.heard, [['ph_t', 'pickup']]);
+});
+
+test('ordinary cue replay stops prompt sources but preserves the independent pickup lane', () => {
+  const stopped = [];
+  const a = Object.assign(Object.create(AudioManager.prototype), {
+    _phonemeSources: new Set([{ stop: () => stopped.push('phoneme') }]),
+    _voiceSources: new Set([{ stop: () => stopped.push('voice') }]),
+    _pickupSources: new Set([{ stop: () => stopped.push('pickup') }]),
+  });
+  a.stopSpeech();
+  assert.deepEqual(stopped, ['voice', 'phoneme']);
+  assert.equal(a._pickupSources.size, 1);
+  a.stopLearningAudio();
+  assert.deepEqual(stopped, ['voice', 'phoneme', 'pickup']);
+  assert.equal(a._pickupSources.size, 0);
+});
+
+test('mute then unmute does not revive a previously requested recording', async () => {
+  const a = Object.assign(Object.create(AudioManager.prototype), {
+    ctx: { currentTime: 1 }, buffers: {}, heard: [],
+    _preload(key) { return new Promise(resolve => {
+      this.finish = () => { this.buffers[key] = { duration: .1 }; resolve(); };
+    }); },
+    _playBuffer(key) {
+      if (!this.buffers[key]) return false;
+      this.heard.push(key); return true;
+    },
+    stopMusic() {},
+  });
+  const pending = a.playPhoneme('sh');
+  a.toggleMute();
+  a.toggleMute();
+  a.finish();
+  await pending;
+  assert.deepEqual(a.heard, []);
+});

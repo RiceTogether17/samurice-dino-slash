@@ -1016,6 +1016,80 @@ function check(name, ok, detail = '') {
     check(`fresh playfield swipe still jumps at ${width}×${height}`,
       await phone.evaluate(() => _slashGameInstance.runner._swipeJumped));
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // Enter the late blend trail. Hold a genuine recorded /c/ decode until
+    // after pause/resume, then verify it cannot leak into the resumed run.
+    await phone.evaluate(async () => {
+      const g = _slashGameInstance;
+      g.stageId = 29;
+      g._previewStage = true;
+      g._startRunner();
+      const r = g.runner, f = r.soundFork, a = g.audio;
+      f.clueHeard = true;
+      r.player.worldX = f.x0 - r.player.w / 2 - 40 * r.player.k;
+      r.player.y = r.groundY - r.player.h;
+      const pre = a._preloadPhoneme.bind(a), realPlay = a._playBuffer.bind(a);
+      const buffer = await pre('c');
+      if (!buffer) throw new Error('Missing recorded /c/ clip');
+      delete a.buffers.ph_c;
+      // Startup preloads can refill ph_c on a fast browser. Force the
+      // controlled cold decode rather than relying on an empty cache race.
+      let held = true;
+      const pending = new Promise(resolve => { window.releaseClue = () => {
+        held = false;
+        a.buffers.ph_c = buffer;
+        a._preloadPhoneme = pre;
+        resolve(buffer);
+      }; });
+      window.cluePlays = [];
+      window.clueWaits = 0;
+      a._preloadPhoneme = key => {
+        if (key === 'c') { window.clueWaits++; return pending; }
+        return pre(key);
+      };
+      a._playBuffer = (...args) => {
+        if (held && args[0] === 'ph_c') return false;
+        const played = realPlay(...args);
+        if (played && args[0].startsWith('ph_')) window.cluePlays.push(args[0]);
+        return played;
+      };
+    });
+    // The old stage's touch gesture and DOM button can still be settling.
+    // Exercise the same production clue handler deterministically; the
+    // pause/resume below exercises the production pause handler.
+    await phone.evaluate(() => {
+      const r = _slashGameInstance.runner;
+      if (r.stage.id !== 29 || r.soundFork?.cueWord !== 'crash') {
+        throw new Error('Expected the Stage 29 crash clue');
+      }
+      r._speakForkCue('choice');
+      if (!window.clueWaits) {
+        throw new Error('Cold blend did not request /c/: ' + JSON.stringify({
+          paused: r._paused, done: r.done, muted: r.audio?.isMuted,
+          sound: r.soundFork?.cueWord, mode: r.soundFork?.cueMode,
+        }));
+      }
+    });
+    await phone.evaluate(() => {
+      // The pause buttons and touch gestures were exercised immediately
+      // above on Stage 1. This separate regression controls the actual
+      // runner pause state while the real recording is held in decode.
+      const r = _slashGameInstance.runner;
+      r._togglePause();
+      if (!r._paused) throw new Error('Stage 29 did not pause');
+      r._togglePause();
+      if (r._paused) throw new Error('Stage 29 did not resume');
+      window.releaseClue();
+    });
+    await phone.waitForTimeout(500);
+    check(`cold old blend stays silent after Resume at ${width}×${height}`,
+      await phone.evaluate(() => window.cluePlays.length === 0));
+    await phone.evaluate(() => _slashGameInstance.runner._speakForkCue('choice'));
+    await phone.waitForFunction(() => window.cluePlays.includes('ph_sh'), null, { timeout: 10000 });
+    check(`fresh clue plays the four recorded sounds at ${width}×${height}`,
+      await phone.evaluate(() => window.cluePlays.join(',') === 'ph_c,ph_r,ph_a,ph_sh'));
+    if (process.env.PAUSE_SHOTS) {
+      await phone.screenshot({ path: path.join(process.env.PAUSE_SHOTS, `blend-clue-${width}x${height}.png`) });
+    }
     await phone.close();
   }
 

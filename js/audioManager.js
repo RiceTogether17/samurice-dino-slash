@@ -159,6 +159,7 @@ class AudioManager {
 
   // ── Mute toggle ─────────────────────────────────────────────
   get isMuted() { return this.muted; }
+  get cueVersion() { return this._voiceSession || 0; }
 
   // ── Volume settings (persisted) ─────────────────────────────
   _loadVol(key, dflt) {
@@ -298,7 +299,7 @@ class AudioManager {
   }
 
   // ── Play a loaded buffer ─────────────────────────────────────
-  _playBuffer(key, volume = 0.8, at = 0) {
+  _playBuffer(key, volume = 0.8, at = 0, lane = 'prompt') {
     if (this.muted || !this.ctx || !this.buffers[key]) return false;
     this._resume();
     const src  = this.ctx.createBufferSource();
@@ -308,9 +309,10 @@ class AudioManager {
     src.connect(gain);
     gain.connect(this.sfxBus || this.ctx.destination);
     if (key.startsWith('ph_')) {
-      this._phonemeSources ||= new Set();
-      this._phonemeSources.add(src);
-      src.onended = () => this._phonemeSources.delete(src);
+      const sources = lane === 'pickup'
+        ? (this._pickupSources ||= new Set()) : (this._phonemeSources ||= new Set());
+      sources.add(src);
+      src.onended = () => sources.delete(src);
     }
     if (key.startsWith('word_') || key.startsWith('beat_')) {
       this._voiceSources ||= new Set();
@@ -398,9 +400,30 @@ class AudioManager {
   stopSpeech() {
     this._voiceEnd = 0;
     this._voiceSession = (this._voiceSession || 0) + 1;
-    for (const source of this._voiceSources || []) source.stop();
-    this._voiceSources?.clear();
+    this._stopSources(this._voiceSources);
+    this._stopSources(this._phonemeSources);
     window.speechSynthesis?.cancel();
+  }
+
+  _stopSources(sources) {
+    for (const source of sources || []) {
+      try { source.stop(); } catch { /* already finished */ }
+    }
+    sources?.clear();
+  }
+
+  // Pickup clips are an independent ordered lane. Cancel both scheduled and
+  // still-decoding recordings when leaving or pausing a run.
+  stopPickupAudio() {
+    this._pickupSession = (this._pickupSession || 0) + 1;
+    this._pickupPhonemeAt = 0;
+    this._pickupPhonemes = Promise.resolve();
+    this._stopSources(this._pickupSources);
+  }
+
+  stopLearningAudio() {
+    this.stopSpeech();
+    this.stopPickupAudio();
   }
 
   // Schedule short takes in pickup order. Two identical spellings can
@@ -422,12 +445,12 @@ class AudioManager {
     return this._preload(`ph_${key}`, `assets/audio/phonemes/${key}.mp3`);
   }
 
-  _playPhonemePhrase(keys, at = 0) {
+  _playPhonemePhrase(keys, at = 0, lane = 'prompt') {
     if (this.muted || !this.ctx) return at;
     let next = Math.max(this.ctx.currentTime, at);
     for (const key of keys) {
       const source = `ph_${key}`;
-      if (this._playBuffer(source, 0.8, next)) next += this.buffers[source].duration + 0.08;
+      if (this._playBuffer(source, 0.8, next, lane)) next += this.buffers[source].duration + 0.08;
     }
     return next;
   }
@@ -435,14 +458,17 @@ class AudioManager {
   // Never hand a grapheme to a speech synthesiser: it can confidently
   // read its letter names. On a cold cache, fetch/decode the recording
   // first. If it cannot play, silence (and the coin chime) is intentional.
-  playPhoneme(phoneme) {
-    if (this.muted) return 0;
+  playPhoneme(phoneme, stillCurrent = () => true) {
+    const session = this._voiceSession || 0;
+    const current = () => !this.muted && session === (this._voiceSession || 0) && stillCurrent();
+    if (!current()) return 0;
     const keys = phonemeClipKeys(phoneme);
     if (keys.length === 1 && this._playBuffer(`ph_${keys[0]}`)) {
       return this.buffers?.[`ph_${keys[0]}`]?.duration || 0;
     }
     if (!this.ctx || !keys.length) return 0;
     return Promise.all(keys.map(key => this._preloadPhoneme(key))).then(() => {
+      if (!current()) return 0;
       const now = this.ctx.currentTime;
       return Math.max(0, this._playPhonemePhrase(keys, now) - now);
     });
@@ -455,22 +481,26 @@ class AudioManager {
     if (this.muted || !this.ctx) return;
     const keys = phonemeClipKeys(phoneme);
     if (!keys.length) return;
+    const session = this._pickupSession || 0;
     const ready = Promise.all(keys.map(key => this._preloadPhoneme(key)));
     this._pickupPhonemes = (this._pickupPhonemes || Promise.resolve()).then(() => ready).then(() => {
+      if (this.muted || session !== (this._pickupSession || 0)) return;
       const now = this.ctx.currentTime;
       if (this._pickupPhonemeAt > now + 1.2) return;
-      this._pickupPhonemeAt = this._playPhonemePhrase(keys, this._pickupPhonemeAt || now);
+      this._pickupPhonemeAt = this._playPhonemePhrase(keys, this._pickupPhonemeAt || now, 'pickup');
     });
     return this._pickupPhonemes;
   }
 
   // Wait for the last coin to decode and its scheduled recording to end.
   async playAfterPickups(word, current) {
+    const session = this._pickupSession || 0;
+    const active = () => !this.muted && session === (this._pickupSession || 0) && current();
     await this._pickupPhonemes;
-    if (!current() || this.muted) return;
+    if (!active()) return;
     const remaining = (this._pickupPhonemeAt || 0) - (this.ctx?.currentTime || 0);
     if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining * 1000));
-    if (current() && !this.muted) this.playWord(word);
+    if (active()) this.playWord(word);
   }
 
   // Prefer recorded syllables. Until a voice pack is installed, model
@@ -511,15 +541,18 @@ class AudioManager {
 
   // ── PUBLIC: Segmented blend sequence then full word ──────────
   async playBlendSequence(phonemes, word, stillCurrent = () => true) {
-    if (this.muted) return;
+    const session = this._voiceSession || 0;
+    const current = () => !this.muted && session === (this._voiceSession || 0) && stillCurrent();
+    if (!current()) return;
     for (let i = 0; i < phonemes.length; i++) {
-      if (!stillCurrent()) return;
-      const duration = await this.playPhoneme(phonemes[i]);
+      if (!current()) return;
+      const duration = await this.playPhoneme(phonemes[i], current);
+      if (!current()) return;
       if (i < phonemes.length - 1 || word) {
         await new Promise(r => setTimeout(r, Math.max(420, 1000 * duration + (word && i === phonemes.length - 1 ? 150 : 70))));
       }
     }
-    if (word && stillCurrent()) this.playWord(word);
+    if (word && current()) this.playWord(word);
   }
 
   // ── SFX shortcuts ────────────────────────────────────────────
@@ -640,9 +673,7 @@ class AudioManager {
     this.muted = !this.muted;
     localStorage.setItem('samurice_muted', this.muted);
     if (this.muted) {
-      for (const source of this._phonemeSources || []) source.stop();
-      this._pickupPhonemeAt = 0;
-      this.stopSpeech();
+      this.stopLearningAudio();
       this.stopMusic();
     }
     return this.muted;
