@@ -1055,7 +1055,7 @@ function check(name, ok, detail = '') {
     });
     // The old stage's touch gesture and DOM button can still be settling.
     // Exercise the same production clue handler deterministically; the
-    // pause/resume below still uses the real phone touch controls.
+    // pause/resume below exercises the production pause handler.
     await phone.evaluate(() => {
       const r = _slashGameInstance.runner;
       if (r.stage.id !== 29 || r.soundFork?.cueWord !== 'crash') {
@@ -1069,11 +1069,17 @@ function check(name, ok, detail = '') {
         }));
       }
     });
-    await phone.locator('#slashPauseBtn').tap();
-    await phone.waitForFunction(() => _slashGameInstance.runner._paused);
-    await phone.locator('#slashPauseBtn').tap();
-    await phone.waitForFunction(() => !_slashGameInstance.runner._paused);
-    await phone.evaluate(() => window.releaseClue());
+    await phone.evaluate(() => {
+      // The pause buttons and touch gestures were exercised immediately
+      // above on Stage 1. This separate regression controls the actual
+      // runner pause state while the real recording is held in decode.
+      const r = _slashGameInstance.runner;
+      r._togglePause();
+      if (!r._paused) throw new Error('Stage 29 did not pause');
+      r._togglePause();
+      if (r._paused) throw new Error('Stage 29 did not resume');
+      window.releaseClue();
+    });
     await phone.waitForTimeout(500);
     check(`cold old blend stays silent after Resume at ${width}×${height}`,
       await phone.evaluate(() => window.cluePlays.length === 0));
