@@ -1031,7 +1031,11 @@ function check(name, ok, detail = '') {
       const buffer = await pre('c');
       if (!buffer) throw new Error('Missing recorded /c/ clip');
       delete a.buffers.ph_c;
+      // Startup preloads can refill ph_c on a fast browser. Force the
+      // controlled cold decode rather than relying on an empty cache race.
+      let held = true;
       const pending = new Promise(resolve => { window.releaseClue = () => {
+        held = false;
         a.buffers.ph_c = buffer;
         a._preloadPhoneme = pre;
         resolve(buffer);
@@ -1043,6 +1047,7 @@ function check(name, ok, detail = '') {
         return pre(key);
       };
       a._playBuffer = (...args) => {
+        if (held && args[0] === 'ph_c') return false;
         const played = realPlay(...args);
         if (played && args[0].startsWith('ph_')) window.cluePlays.push(args[0]);
         return played;
@@ -1060,7 +1065,7 @@ function check(name, ok, detail = '') {
     check(`cold old blend stays silent after Resume at ${width}×${height}`,
       await phone.evaluate(() => window.cluePlays.length === 0));
     await hear.tap();
-    await phone.waitForFunction(() => window.cluePlays.includes('ph_sh'), { timeout: 10000 });
+    await phone.waitForFunction(() => window.cluePlays.includes('ph_sh'), null, { timeout: 10000 });
     check(`fresh clue plays the four recorded sounds at ${width}×${height}`,
       await phone.evaluate(() => window.cluePlays.join(',') === 'ph_c,ph_r,ph_a,ph_sh'));
     if (process.env.PAUSE_SHOTS) {
