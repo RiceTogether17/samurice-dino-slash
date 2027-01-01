@@ -968,6 +968,67 @@ function check(name, ok, detail = '') {
     await guided.close();
   }
 
+  // Isolate these real touch presses in fresh mobile pages: pause and
+  // swipe probes elsewhere in this smoke run deliberately manipulate focus.
+  for (const [width, height] of [[844, 390], [390, 844]]) {
+    const phone = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    phone.on('pageerror', e => pageErrors.push(String(e)));
+    await phone.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+    await phone.locator('#launchSlashBtn').tap();
+    await phone.waitForFunction(() => _slashGameInstance?.state === 'runner' &&
+      _slashGameInstance.runner._age > 2 && _slashGameInstance._stateEntryFade < 0.05);
+    // Pin simulation just above a landing so browser frame timing cannot
+    // make a real touch tap miss the ten-frame jump buffer window.
+    const shortVy = await phone.evaluate(() => {
+      const r = _slashGameInstance.runner, p = r.player;
+      r.update = () => {};
+      r._setDown(r._startWorldX);
+      p.jump(); p.releaseJump();
+      const expected = p.vy;
+      r._setDown(r._startWorldX);
+      p.y -= 2 * p.k;
+      p.onGround = false;
+      p.vy = 4 * p.k;
+      return expected;
+    });
+    await phone.locator('#dpadJump').tap();
+    check(`a real early touch tap queues a jump at ${width}×${height}`, await phone.evaluate(() => {
+      const p = _slashGameInstance.runner.player;
+      return p._jumpBuffer > 0 && !p._bufferedJumpHeld;
+    }));
+    check(`released buffered touch keeps the short hop at ${width}×${height}`, await phone.evaluate(expected => {
+      const r = _slashGameInstance.runner, p = r.player;
+      p.update(r.groundY, [], r.audio);
+      return Math.abs(p.vy - expected) < 0.001 && !p._holdingJump && !p._jumpBuffer;
+    }, shortVy));
+    await phone.evaluate(() => {
+      const r = _slashGameInstance.runner, p = r.player;
+      r._setDown(r._startWorldX);
+      p.y -= 2 * p.k;
+      p.onGround = false;
+      p.vy = 4 * p.k;
+    });
+    await phone.locator('#dpadJump').tap();
+    await phone.locator('#slashPauseBtn').tap();
+    await phone.waitForFunction(() => _slashGameInstance.runner._paused);
+    check(`pausing clears a queued touch jump at ${width}×${height}`, await phone.evaluate(() =>
+      _slashGameInstance.runner.player._jumpBuffer === 0));
+    await phone.locator('#slashPauseBtn').tap();
+    await phone.waitForFunction(() => !_slashGameInstance.runner._paused);
+    check(`Resume allows a normal landing, not a surprise hop at ${width}×${height}`, await phone.evaluate(() => {
+      const r = _slashGameInstance.runner, p = r.player;
+      p.update(r.groundY, [], r.audio);
+      delete r.update;
+      return p.onGround && !p._holdingJump && p.vy === 0;
+    }));
+    if (process.env.PAUSE_SHOTS) {
+      fs.mkdirSync(process.env.PAUSE_SHOTS, { recursive: true });
+      await phone.locator('#runnerControls').waitFor({ state: 'visible' });
+      await phone.screenshot({ path: path.join(process.env.PAUSE_SHOTS, `buffered-jump-${width}x${height}.png`) });
+    }
+    await phone.close();
+  }
+
   // A Resume gesture is not a playfield gesture. Reproduce the drag on
   // both phone orientations while Giri's real Stage 1 clue is available.
   for (const [width, height] of [[844, 390], [390, 844]]) {
