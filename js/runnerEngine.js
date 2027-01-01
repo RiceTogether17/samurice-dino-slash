@@ -182,6 +182,7 @@ class RunnerPlayer {
     // Advanced movement
     this._coyoteFrames      = 0;   // frames remaining where late jump is allowed
     this._jumpBuffer        = 0;   // frames remaining for buffered jump input
+    this._bufferedJumpHeld  = false; // whether the queued press is still held at landing
     this.groundPounding     = false;
     this._groundPoundLanded = false;
     this._starTimer         = 0;   // frames of star-power remaining
@@ -207,16 +208,29 @@ class RunnerPlayer {
     if (!canJump) {
       // Buffer the jump — execute automatically the moment we land
       this._jumpBuffer = R_JUMP_BUFFER;
+      this._bufferedJumpHeld = true;
       return;
     }
     if (!this.onGround && this._coyoteFrames <= 0 && this.canDoubleJump) this._doubleJumpUsed = true;
-    this.groundPounding  = false;
-    this.vy              = R_JUMP_VEL * this.k;
-    this.onGround        = false;
-    this._coyoteFrames   = 0;
-    this._holdingJump    = true;
-    this._jumpFrames     = 0;
-    if (audio) audio.sfxJump();
+    this._launchJump(audio, true);
+  }
+
+  _launchJump(audio, held) {
+    this.cancelBufferedJump();
+    this.groundPounding = false;
+    // A queued tap released before landing must be the same short hop
+    // as a tap on the ground. A held press retains the full designed arc.
+    this.vy = R_JUMP_VEL * this.k * (held ? 1 : R_JUMP_CUT);
+    this.onGround = false;
+    this._coyoteFrames = 0;
+    this._holdingJump = held;
+    this._jumpFrames = 0;
+    audio?.sfxJump?.();
+  }
+
+  cancelBufferedJump() {
+    this._jumpBuffer = 0;
+    this._bufferedJumpHeld = false;
   }
 
   // Down key while airborne — slam to ground at maximum speed
@@ -233,6 +247,8 @@ class RunnerPlayer {
       this.vy *= R_JUMP_CUT;
     }
     this._holdingJump = false;
+    // Keep the short buffered tap, but remember its release.
+    this._bufferedJumpHeld = false;
   }
 
   // Move horizontally based on input keys; called before physics
@@ -334,13 +350,13 @@ class RunnerPlayer {
   }
 
   // Vertical physics update
-  update(groundY, platforms) {
+  update(groundY, platforms, audio = null) {
     if (this.boostFrames > 0) this.boostFrames--;
     if (this.invincible > 0)  this.invincible--;
     if (this._hurtPose > 0) this._hurtPose--;
     if (this._landSquash > 0) this._landSquash--;
     if (this._starTimer > 0 && --this._starTimer === 0) this.powerUp = null;
-    if (this._jumpBuffer > 0)  this._jumpBuffer--;
+    if (this._jumpBuffer > 0 && --this._jumpBuffer === 0) this._bufferedJumpHeld = false;
     if (this._slashFrames > 0)   this._slashFrames--;
     if (this._slashCooldown > 0) this._slashCooldown--;
 
@@ -408,14 +424,10 @@ class RunnerPlayer {
       if (this.groundPounding) {
         this.groundPounding      = false;
         this._groundPoundLanded  = true;
-        this._jumpBuffer         = 0; // don't auto-jump after ground pound
+        this.cancelBufferedJump(); // don't auto-jump after ground pound
       } else if (this._jumpBuffer > 0) {
-        // Execute the buffered jump immediately on landing
-        this._jumpBuffer   = 0;
-        this.vy            = R_JUMP_VEL * this.k;
-        this.onGround      = false;
-        this._holdingJump  = true;
-        this._jumpFrames   = 0;
+        // One press, one launch, with the same sound and height as a fresh jump.
+        this._launchJump(audio, this._bufferedJumpHeld);
       }
     }
 
@@ -2915,7 +2927,7 @@ class RunnerEngine {
     // All platforms for physics
     const allPlat = [...this.platforms, ...this.movingPlatforms];
     const visPlat = allPlat.filter(p => p.isVisible(this._viewWidth));
-    this.player.update(this.groundY, visPlat);
+    this.player.update(this.groundY, visPlat, this.audio);
     this._updateSoundFork();
     if (this._sky) this._updateSkyTrail();
 
@@ -3409,7 +3421,7 @@ class RunnerEngine {
     p._inPit = null;
     p._standingOn = null;
     p._onIcyPlatform = false;
-    p._jumpBuffer = 0;
+    p.cancelBufferedJump();
     p._coyoteFrames = 0;
     p._holdingJump = false;
     p.groundPounding = false;
@@ -4453,6 +4465,7 @@ class RunnerEngine {
       this.keys.left  = false;
       this.keys.right = false;
       this.player.releaseJump();
+      this.player.cancelBufferedJump();
       this._resetSwipe();
       this.canvas?.parentElement?.querySelectorAll('.dpad-btn.held').forEach(b => b.classList.remove('held'));
     }
