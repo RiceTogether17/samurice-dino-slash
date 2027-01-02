@@ -103,3 +103,25 @@ test('reduced motion retains the plain badge and never draws the portrait', () =
   e._drawBanner(ctx, e._layout());
   assert.deepEqual(labels, ['RICE STORM!']);
 });
+
+test('the optional studio portrait advances six authored frames without mirroring or covering answers', () => {
+  for (const [W,H] of [[390,844],[844,390]]) {
+    const e=Object.assign(battle(),{W,H});
+    const L=e._layout();
+    const studio={complete:true,naturalWidth:1152,naturalHeight:192};
+    e.sprites['riku-studio-storm']=studio;
+    const draws=[],clips=[];
+    const ctx={
+      save(){},restore(){},beginPath(){},fill(){},moveTo(){},lineTo(){},closePath(){},
+      clip(){},stroke(){},fillRect(){},fillText(){},
+      rect(...a){clips.push(a);},drawImage(...a){draws.push(a);},
+    };
+    e._drawFighter=()=>{throw Error('studio frame should be used');};
+    for(const age of [0,5,10,15,20,25,55]){
+      assert.equal(e._drawStormPortrait(ctx,L,{text:'RICE STORM!',color:'#FE8',age},1),true);
+    }
+    assert.deepEqual(draws.map(a=>a[1]),[0,192,384,576,768,960,960]);
+    assert.ok(draws.every(a=>a[3]===192&&a[4]===192&&a[7]>0&&a[8]>0));
+    assert.ok(clips.every(a=>a[1]>L.field.y+L.field.h));
+  }
+});
