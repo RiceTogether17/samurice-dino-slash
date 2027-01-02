@@ -54,6 +54,7 @@ const SLASH_SPRITES = {
   'riku-fall': 'assets/sprites/riku-fall.webp',
   'riku-land': 'assets/sprites/riku-land.webp',
   'riku-windup': 'assets/sprites/riku-windup.webp',
+  'riku-studio-storm': 'assets/sprites/riku-studio-storm.webp',
   'riku-recover': 'assets/sprites/riku-recover.webp',
   'riku-title': 'assets/sprites/riku-title.webp',
   // ── Runner entities & tiles ──────────────────────────────
@@ -518,7 +519,7 @@ class SlashGame {
     const k = stage.world;
     this._requestArt([stage.bg, `ground-w${k}`, `mini-w${k}`], 'high');
     this._requestArt(RUNNER_COMMON_SPRITES);
-    this._requestArt([stage.arenaBg, ...PHONICS_DATA.stageList.filter(s => s.world === k)
+    this._requestArt([stage.arenaBg, 'riku-studio-storm', ...PHONICS_DATA.stageList.filter(s => s.world === k)
       .map(s => s.bossFile.split('~')[0])]);
     // Pose keys follow the on-disk species name, not the stage alias.
     const bossKey = stage.bossFile.split('~')[0];

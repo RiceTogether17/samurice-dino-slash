@@ -1709,12 +1709,14 @@
       // Give the wind-up its own signature card, without moving the existing
       // dash/impact beats or drawing over the answer tiles or touch buttons.
       const wide = L.W >= L.H;
-      const w = Math.min(wide ? L.W * 0.28 : L.W * 0.68, 244);
-      const h = Math.min(60, Math.round(L.H * 0.13));
+      const w = Math.min(wide ? L.W * 0.225 : L.W * 0.68, 244);
+      const h = Math.min(60, Math.round(L.H * (wide ? 0.13 : 0.075)) - (wide ? 0 : 4));
       const x = wide ? Math.max(12, L.W * 0.022) : (L.W - w) * 0.5;
-      const y = wide ? Math.round(L.H * 0.86) - h * 0.5 : L.field.y + L.field.h + 10;
+      const y = wide ? Math.round(L.H * 0.86) - h * 0.5 : L.floorY + 6;
       const pose = this.sprites['riku-windup'] || this.sprites['riku-idle'];
-      if (w < 140 || h < 30 || !pose?.complete || !pose.naturalWidth) return false;
+      const studio = this.sprites['riku-studio-storm'];
+      const studioReady = studio?.complete && studio.naturalWidth === 1152 && studio.naturalHeight === 192;
+      if (w < 140 || h < 30 || (!studioReady && (!pose?.complete || !pose.naturalWidth))) return false;
       const edge = h * 0.25;
       const shape = () => {
         ctx.beginPath();
@@ -1744,8 +1746,18 @@
       ctx.beginPath();
       ctx.rect(x, y, w * 0.39, h);
       ctx.clip();
-      this._drawFighter(ctx, { x: x + w * 0.22, y: y + h * 1.55,
-        size: h * 1.45, maxWidth: w * 0.57 }, pose, 0);
+      if (studioReady) {
+        // Six authored Blender poses, held on the final frame. Presentation
+        // follows the existing banner clock; the attack and answer timing
+        // never wait on the artwork. No mirroring or full-screen flash.
+        const frame = Math.min(5, Math.max(0, Math.floor((b.age || 0) / 5)));
+        const side = Math.min(h * 1.18, w * 0.45);
+        ctx.drawImage(studio, frame * 192, 0, 192, 192,
+          x + w * 0.21 - side * 0.5, y + h * 0.52 - side * 0.5, side, side);
+      } else {
+        this._drawFighter(ctx, { x: x + w * 0.22, y: y + h * 1.55,
+          size: h * 1.45, maxWidth: w * 0.57 }, pose, 0);
+      }
       ctx.restore();
       ctx.font = `900 ${Math.min(23, h * 0.42)}px "Nunito", system-ui`;
       ctx.textAlign = 'center';
